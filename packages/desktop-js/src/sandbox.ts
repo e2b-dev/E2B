@@ -311,6 +311,8 @@ export class Sandbox extends SandboxBase {
    */
   async leftClick(x?: number, y?: number): Promise<void> {
     // Finite numbers only: undefined, null or NaN mean "the current pointer position".
+    this.assertClickPosition(x, y)
+
     if (Number.isFinite(x) && Number.isFinite(y)) {
       await this.moveMouse(x as number, y as number)
     }
@@ -327,6 +329,8 @@ export class Sandbox extends SandboxBase {
    */
   async doubleClick(x?: number, y?: number): Promise<void> {
     // Finite numbers only: undefined, null or NaN mean "the current pointer position".
+    this.assertClickPosition(x, y)
+
     if (Number.isFinite(x) && Number.isFinite(y)) {
       await this.moveMouse(x as number, y as number)
     }
@@ -342,6 +346,8 @@ export class Sandbox extends SandboxBase {
    */
   async rightClick(x?: number, y?: number): Promise<void> {
     // Finite numbers only: undefined, null or NaN mean "the current pointer position".
+    this.assertClickPosition(x, y)
+
     if (Number.isFinite(x) && Number.isFinite(y)) {
       await this.moveMouse(x as number, y as number)
     }
@@ -358,12 +364,26 @@ export class Sandbox extends SandboxBase {
    */
   async middleClick(x?: number, y?: number): Promise<void> {
     // Finite numbers only: undefined, null or NaN mean "the current pointer position".
+    this.assertClickPosition(x, y)
+
     if (Number.isFinite(x) && Number.isFinite(y)) {
       await this.moveMouse(x as number, y as number)
     }
 
     // --delay 0: xdotool otherwise sleeps 100 ms after the click.
     await this.commands.run('xdotool click --delay 0 2')
+  }
+
+  /**
+   * Coordinates must be passed together: with only one of them there is no
+   * position to move to, and silently skipping the move hides the mistake.
+   */
+  private assertClickPosition(x?: number, y?: number): void {
+    // Same "given" notion as the move above: a finite number is a coordinate,
+    // undefined/null/NaN mean "the current pointer position".
+    if (Number.isFinite(x) !== Number.isFinite(y)) {
+      throw new Error('Both x and y must be provided together')
+    }
   }
 
   /**
