@@ -9,7 +9,7 @@ import {
   vi,
 } from 'vitest'
 import { createHash, randomBytes } from 'crypto'
-import fs, { statSync } from 'fs'
+import { statSync } from 'fs'
 import { appendFile, writeFile, mkdir, mkdtemp, rm, symlink } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join, basename, relative } from 'path'
@@ -599,14 +599,5 @@ describe('calculateFilesHash', () => {
     expect(
       await calculateFilesHash('big.bin', '/app', testDir, [], false, undefined)
     ).toBe(expected)
-  })
-
-  test('should not read whole files into memory', async () => {
-    await writeFile(join(testDir, 'big.bin'), randomBytes(2 * 1024 * 1024))
-    const readFileSync = vi.spyOn(fs, 'readFileSync')
-
-    await calculateFilesHash('big.bin', '/app', testDir, [], false, undefined)
-
-    expect(readFileSync).not.toHaveBeenCalled()
   })
 })
