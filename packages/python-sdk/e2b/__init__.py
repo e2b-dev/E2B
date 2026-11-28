@@ -32,6 +32,7 @@ from .api import (
 from .connection_config import (
     ApiParams,
     ConnectionConfig,
+    HttpVersion,
     ProxyTypes,
     Username,
 )
@@ -43,6 +44,7 @@ from .exceptions import (
     GitUpstreamException,
     BuildException,
     FileUploadException,
+    GuestUnresponsiveException,
     InvalidArgumentException,
     NotEnoughSpaceException,
     NotFoundException,
@@ -50,7 +52,10 @@ from .exceptions import (
     ServiceBusyException,
     SandboxException,
     SandboxNotFoundException,
+    SandboxNotRunningException,
+    SandboxUnreachableException,
     TemplateException,
+    TemplateNotFoundException,
     TimeoutException,
     VolumeException,
     VolumeNotFoundException,
@@ -67,7 +72,13 @@ from .sandbox.commands.command_handle import (
     Stdout,
 )
 from .sandbox.commands.main import ProcessInfo
-from .sandbox.filesystem.filesystem import EntryInfo, FileType, WriteInfo
+from .sandbox.filesystem.filesystem import (
+    AsyncWriteData,
+    EntryInfo,
+    FileType,
+    WriteData,
+    WriteInfo,
+)
 from .sandbox.filesystem.watch_handle import (
     FilesystemEvent,
     FilesystemEventType,
@@ -82,6 +93,8 @@ from .sandbox.sandbox_api import (
     McpServer,
     SandboxEgressProxyInfo,
     SandboxEgressProxyOpts,
+    SandboxEgressProxyTLSInfo,
+    SandboxEgressProxyTLSOpts,
     SandboxIamOpts,
     SandboxIamToken,
     SandboxIamTokenType,
@@ -102,12 +115,15 @@ from .sandbox.sandbox_api import (
     SandboxNetworkTransformResolver,
     SandboxNetworkUpdate,
     SandboxOnResume,
+    SandboxOnResumeOptions,
     SandboxListOrder,
     SandboxQuery,
     SandboxState,
     SnapshotInfo,
+    SnapshotMode,
 )
 from .sandbox_async.commands.command_handle import AsyncCommandHandle
+from .sandbox_async.commands.command_input_handle import AsyncCommandInputHandle
 from .sandbox_async.filesystem.watch_handle import AsyncWatchHandle
 from .sandbox_async.main import AsyncSandbox
 from .sandbox_async.paginator import AsyncSandboxPaginator, AsyncSnapshotPaginator
@@ -130,6 +146,7 @@ from .template.logger import (
     LogEntryStart,
     default_build_logger,
 )
+from .template.dockerfile_parser import DockerfileSyntaxError
 from .template.main import TemplateBase, TemplateClass
 from .template.readycmd import (
     ReadyCmd,
@@ -143,13 +160,22 @@ from .template.types import (
     BuildInfo,
     BuildStatusReason,
     CopyItem,
+    TemplateBuildInfo,
     TemplateBuildStatus,
     TemplateBuildStatusResponse,
+    TemplateBuildWithTags,
+    TemplateDetail,
+    TemplateInfo,
     TemplateTag,
     TemplateTagInfo,
 )
 from .template_async.main import AsyncTemplate
+from .template_async.paginator import (
+    AsyncTemplateBuildPaginator,
+    AsyncTemplatePaginator,
+)
 from .template_sync.main import Template
+from .template_sync.paginator import TemplateBuildPaginator, TemplatePaginator
 
 from .volume.volume_sync import Volume
 from .volume.volume_async import AsyncVolume
@@ -171,6 +197,7 @@ __all__ = [
     # Connection config
     "ConnectionConfig",
     "VolumeConnectionConfig",
+    "HttpVersion",
     "ProxyTypes",
     "ApiParams",
     "VolumeApiParams",
@@ -182,14 +209,19 @@ __all__ = [
     "NotFoundException",
     "FileNotFoundException",
     "SandboxNotFoundException",
+    "SandboxNotRunningException",
+    "SandboxUnreachableException",
     "AuthenticationException",
     "GitAuthException",
     "GitUpstreamException",
     "InvalidArgumentException",
     "NotEnoughSpaceException",
     "TemplateException",
+    "TemplateNotFoundException",
+    "DockerfileSyntaxError",
     "BuildException",
     "FileUploadException",
+    "GuestUnresponsiveException",
     "RateLimitException",
     "VolumeException",
     "VolumeNotFoundException",
@@ -219,10 +251,14 @@ __all__ = [
     "FilesystemEventType",
     "EntryInfo",
     "WriteInfo",
+    "WriteData",
+    "AsyncWriteData",
     "FileType",
     # Network
     "SandboxEgressProxyOpts",
     "SandboxEgressProxyInfo",
+    "SandboxEgressProxyTLSOpts",
+    "SandboxEgressProxyTLSInfo",
     "SandboxNetworkOpts",
     "SandboxNetworkInfo",
     "SandboxNetworkSelector",
@@ -237,6 +273,7 @@ __all__ = [
     "SandboxLifecycle",
     "SandboxOnTimeout",
     "SandboxOnResume",
+    "SandboxOnResumeOptions",
     "ALL_TRAFFIC",
     # IAM
     "SandboxIamOpts",
@@ -251,6 +288,7 @@ __all__ = [
     "SecretNotFoundException",
     # Snapshot
     "SnapshotInfo",
+    "SnapshotMode",
     "SnapshotPaginator",
     "AsyncSnapshotPaginator",
     # Signature
@@ -266,6 +304,7 @@ __all__ = [
     "AsyncSandbox",
     "AsyncWatchHandle",
     "AsyncCommandHandle",
+    "AsyncCommandInputHandle",
     # Template
     "Template",
     "AsyncTemplate",
@@ -274,8 +313,16 @@ __all__ = [
     "CopyItem",
     "BuildInfo",
     "BuildStatusReason",
+    "TemplateBuildInfo",
     "TemplateBuildStatus",
     "TemplateBuildStatusResponse",
+    "TemplateBuildWithTags",
+    "TemplateDetail",
+    "TemplateInfo",
+    "TemplatePaginator",
+    "AsyncTemplatePaginator",
+    "TemplateBuildPaginator",
+    "AsyncTemplateBuildPaginator",
     "TemplateTag",
     "TemplateTagInfo",
     "ReadyCmd",

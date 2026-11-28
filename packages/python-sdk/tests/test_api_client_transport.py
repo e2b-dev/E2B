@@ -13,26 +13,22 @@ from pyqwest import HTTPVersion, Request, SyncRequest
 from pyqwest.httpx import AsyncPyqwestTransport, PyqwestTransport
 from transport_caches import reset_transport_caches
 
-import e2b.api as api
 import e2b.api.client_async as api_client_async
 import e2b.api.client_sync as api_client_sync
 from e2b.retry import AsyncRetryableTransport, RetryableTransport
 from e2b.api import (
-    envd_pool_shard,
     pool_idle_timeout,
     pool_max_idle_per_host,
     proxy_to_config,
 )
 from e2b.api.client_async import get_api_client as get_async_api_client
 from e2b.api.client_async import get_envd_api as get_async_envd_api
-from e2b.api.client_async import get_envd_transport as get_async_envd_transport
 from e2b.api.client_async import (
     get_pyqwest_transport as get_async_pyqwest_transport,
 )
 from e2b.api.client_async import get_transport as get_async_transport
 from e2b.api.client_sync import get_api_client as get_sync_api_client
 from e2b.api.client_sync import get_envd_api as get_sync_envd_api
-from e2b.api.client_sync import get_envd_transport as get_sync_envd_transport
 from e2b.api.client_sync import get_pyqwest_transport as get_sync_pyqwest_transport
 from e2b.api.client_sync import get_transport as get_sync_transport
 from e2b.connection_config import READ_TIMEOUT, ConnectionConfig
@@ -41,30 +37,6 @@ from e2b.connection_config import READ_TIMEOUT, ConnectionConfig
 def run_in_worker_thread(fn):
     with ThreadPoolExecutor(max_workers=1) as executor:
         return executor.submit(fn).result()
-
-
-def sandbox_config(test_api_key: str, sandbox_id: str) -> ConnectionConfig:
-    return ConnectionConfig(
-        api_key=test_api_key,
-        extra_sandbox_headers={
-            "E2b-Sandbox-Id": sandbox_id,
-            "E2b-Sandbox-Port": "49983",
-        },
-    )
-
-
-@pytest.mark.parametrize("pool_shards", [1, 4, 8])
-def test_envd_pool_shard_respects_configured_count(
-    test_api_key, monkeypatch, pool_shards
-):
-    monkeypatch.setattr(api, "envd_pool_shards", pool_shards)
-
-    assigned = {
-        envd_pool_shard(sandbox_config(test_api_key, f"sbx-{index}"))
-        for index in range(100)
-    }
-
-    assert assigned == set(range(pool_shards))
 
 
 def test_sync_api_client_proxy_uses_explicit_transport(test_api_key):
@@ -153,52 +125,26 @@ def test_sync_transports_keyed_by_http_version(test_api_key):
 
     try:
         negotiated = get_sync_transport(config)
-        http1 = get_sync_transport(config, http2=False)
-        envd_negotiated = get_sync_envd_transport(config)
-        envd_http1 = get_sync_envd_transport(config, http2=False)
+        http1 = get_sync_transport(config, http_version="1.1")
 
         assert http1 is not negotiated
-        assert envd_http1 is not envd_negotiated
-        # A config without sandbox headers resolves envd to shard zero, so it
-        # shares the generic transport for each HTTP version.
-        assert envd_negotiated is negotiated
-        assert envd_http1 is http1
-        # Each version still has one pool per proxy, and repeat calls with the
-        # same arguments reuse it.
-        assert get_sync_transport(proxied_config, http2=False) not in (
+        # Each version still has one transport per proxy, and repeat calls
+        # with the same arguments reuse it.
+        assert get_sync_transport(proxied_config, http_version="1.1") not in (
             http1,
             negotiated,
         )
-        assert get_sync_transport(config, http2=False) is http1
+        assert get_sync_transport(config, http_version="1.1") is http1
         assert get_sync_transport(config) is negotiated
-        assert get_sync_envd_transport(config, http2=False) is envd_http1
         assert (
-            get_sync_envd_transport(config, http2=False, for_streaming=True)
-            is not envd_http1
+            get_sync_transport(config, http_version="1.1", for_streaming=True)
+            is not http1
         )
-    finally:
-        reset_transport_caches()
-
-
-def test_sync_envd_transports_are_consistently_sharded_by_sandbox(
-    test_api_key, monkeypatch
-):
-    monkeypatch.setattr(api, "envd_pool_shards", 4)
-    reset_transport_caches()
-    first = sandbox_config(test_api_key, "sbx-0")
-    same_shard = sandbox_config(test_api_key, "sbx-2")
-    different_shard = sandbox_config(test_api_key, "sbx-1")
-
-    try:
-        assert envd_pool_shard(first) == envd_pool_shard(same_shard)
-        assert envd_pool_shard(first) != envd_pool_shard(different_shard)
-        assert get_sync_envd_transport(first) is get_sync_envd_transport(same_shard)
-        assert get_sync_envd_transport(first) is not get_sync_envd_transport(
-            different_shard
-        )
-        # Generic API traffic remains on shard zero rather than multiplying
-        # control-plane connections for every envd shard.
-        assert get_sync_envd_transport(first) is not get_sync_transport(first)
+        # The envd RPC clients' pyqwest transport is the one under the httpx
+        # adapter the envd HTTP API uses, so a sandbox's RPC and HTTP traffic
+        # share connections.
+        assert get_sync_pyqwest_transport(None) is negotiated._transport
+        assert get_sync_pyqwest_transport(None, http_version="1.1") is http1._transport
     finally:
         reset_transport_caches()
 
@@ -221,13 +167,40 @@ def test_sync_transports_pass_http_version_to_pyqwest(test_api_key, monkeypatch)
 
     try:
         get_sync_transport(config)
-        get_sync_transport(config, http2=False)
+        get_sync_transport(config, http_version="1.1")
         # A third pool: same version as the call above, different idle bound.
-        # (`get_envd_transport(config, http2=False)` would be a cache hit and
-        # build nothing, since it shares the control plane's pool.)
-        get_sync_envd_transport(config, http2=False, for_streaming=True)
+        get_sync_transport(config, http_version="1.1", for_streaming=True)
 
         assert captured == [None, HTTPVersion.HTTP1, HTTPVersion.HTTP1]
+    finally:
+        reset_transport_caches()
+
+
+def test_sync_transports_follow_the_http_version_option(test_api_key):
+    reset_transport_caches()
+    default = ConnectionConfig(api_key=test_api_key)
+    http1 = ConnectionConfig(api_key=test_api_key, http_version="1.1")
+
+    try:
+        assert default.http_version == "2"
+        assert get_sync_transport(default) is get_sync_transport(
+            default, http_version="2"
+        )
+        assert get_sync_transport(http1) is get_sync_transport(
+            default, http_version="1.1"
+        )
+        assert get_sync_transport(http1) is not get_sync_transport(default)
+        # The explicit argument wins over the option.
+        assert get_sync_transport(http1, http_version="2") is get_sync_transport(
+            default
+        )
+        assert get_sync_envd_api(http1, "https://sandbox.e2b.app")._transport is (
+            get_sync_transport(http1)
+        )
+        api_client = get_sync_api_client(http1).get_httpx_client()
+        assert isinstance(api_client._transport, RetryableTransport)
+        assert api_client._transport.transport is get_sync_transport(http1)
+        api_client.close()
     finally:
         reset_transport_caches()
 
@@ -397,43 +370,17 @@ async def test_async_transports_keyed_by_http_version(test_api_key):
 
     try:
         negotiated = get_async_transport(config)
-        http1 = get_async_transport(config, http2=False)
-        envd_negotiated = get_async_envd_transport(config)
-        envd_http1 = get_async_envd_transport(config, http2=False)
+        http1 = get_async_transport(config, http_version="1.1")
 
         assert http1 is not negotiated
-        assert envd_http1 is not envd_negotiated
-        # A config without sandbox headers resolves envd to shard zero, so it
-        # shares the generic transport for each HTTP version.
-        assert envd_negotiated is negotiated
-        assert envd_http1 is http1
-        assert get_async_transport(config, http2=False) is http1
+        assert get_async_transport(config, http_version="1.1") is http1
         assert get_async_transport(config) is negotiated
-        assert get_async_envd_transport(config, http2=False) is envd_http1
         assert (
-            get_async_envd_transport(config, http2=False, for_streaming=True)
-            is not envd_http1
+            get_async_transport(config, http_version="1.1", for_streaming=True)
+            is not http1
         )
-    finally:
-        reset_transport_caches()
-
-
-@pytest.mark.asyncio
-async def test_async_envd_transports_are_consistently_sharded_by_sandbox(
-    test_api_key, monkeypatch
-):
-    monkeypatch.setattr(api, "envd_pool_shards", 4)
-    reset_transport_caches()
-    first = sandbox_config(test_api_key, "sbx-0")
-    same_shard = sandbox_config(test_api_key, "sbx-2")
-    different_shard = sandbox_config(test_api_key, "sbx-1")
-
-    try:
-        assert get_async_envd_transport(first) is get_async_envd_transport(same_shard)
-        assert get_async_envd_transport(first) is not get_async_envd_transport(
-            different_shard
-        )
-        assert get_async_envd_transport(first) is not get_async_transport(first)
+        assert get_async_pyqwest_transport(None) is negotiated._transport
+        assert get_async_pyqwest_transport(None, http_version="1.1") is http1._transport
     finally:
         reset_transport_caches()
 
@@ -453,11 +400,36 @@ async def test_async_transports_pass_http_version_to_pyqwest(test_api_key, monke
 
     try:
         get_async_transport(config)
-        get_async_transport(config, http2=False)
+        get_async_transport(config, http_version="1.1")
         # A third pool: same version as the call above, different idle bound.
-        get_async_envd_transport(config, http2=False, for_streaming=True)
+        get_async_transport(config, http_version="1.1", for_streaming=True)
 
         assert captured == [None, HTTPVersion.HTTP1, HTTPVersion.HTTP1]
+    finally:
+        reset_transport_caches()
+
+
+@pytest.mark.asyncio
+async def test_async_transports_follow_the_http_version_option(test_api_key):
+    reset_transport_caches()
+    default = ConnectionConfig(api_key=test_api_key)
+    http1 = ConnectionConfig(api_key=test_api_key, http_version="1.1")
+
+    try:
+        assert get_async_transport(http1) is get_async_transport(
+            default, http_version="1.1"
+        )
+        assert get_async_transport(http1) is not get_async_transport(default)
+        assert get_async_transport(http1, http_version="2") is get_async_transport(
+            default
+        )
+        assert get_async_envd_api(http1, "https://sandbox.e2b.app")._transport is (
+            get_async_transport(http1)
+        )
+        api_client = get_async_api_client(http1).get_async_httpx_client()
+        assert isinstance(api_client._transport, AsyncRetryableTransport)
+        assert api_client._transport.transport is get_async_transport(http1)
+        await api_client.aclose()
     finally:
         reset_transport_caches()
 
@@ -571,6 +543,7 @@ class _EchoHandler(BaseHTTPRequestHandler):
             type(self).rate_limit_requests += 1
             if type(self).rate_limit_requests == 1:
                 self.send_response(429)
+                self.send_header("Should-Retry", "true")
                 self.send_header("Retry-After", "0")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -594,6 +567,7 @@ class _EchoHandler(BaseHTTPRequestHandler):
             type(self).rate_limit_bodies.append(received)
             if len(type(self).rate_limit_bodies) == 1:
                 self.send_response(429)
+                self.send_header("Should-Retry", "true")
                 self.send_header("Retry-After", "0")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -969,7 +943,7 @@ def test_sync_http1_transport_round_trips(test_api_key, echo_server, caplog):
     reset_transport_caches()
     config = ConnectionConfig(api_key=test_api_key)
     client = httpx.Client(
-        base_url=echo_server, transport=get_sync_transport(config, http2=False)
+        base_url=echo_server, transport=get_sync_transport(config, http_version="1.1")
     )
 
     try:
@@ -992,7 +966,7 @@ async def test_async_http1_transport_round_trips(test_api_key, echo_server):
     reset_transport_caches()
     config = ConnectionConfig(api_key=test_api_key)
     client = httpx.AsyncClient(
-        base_url=echo_server, transport=get_async_transport(config, http2=False)
+        base_url=echo_server, transport=get_async_transport(config, http_version="1.1")
     )
 
     try:

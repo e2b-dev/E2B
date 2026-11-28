@@ -1,4 +1,4 @@
-import { cloudflareTest } from '@cloudflare/vitest-pool-workers'
+import { cloudflareTest } from '@cloudflare/vitest-plugin'
 import { config } from 'dotenv'
 import type { ViteUserConfig } from 'vitest/config'
 
@@ -29,7 +29,7 @@ export interface CloudflareVitestConfigOptions {
 
 /**
  * Runs a package's Node suite inside Cloudflare's workerd via
- * vitest-pool-workers, against src — the same coverage as the bun and deno
+ * vitest-plugin, against src — the same coverage as the bun and deno
  * legs, but exercising the Workers runtime's fetch/streams implementations.
  */
 export function createCloudflareVitestConfig({
@@ -42,6 +42,19 @@ export function createCloudflareVitestConfig({
 
   return {
     plugins: [
+      // workerd resolves without the `node` condition, under which msw's
+      // `msw/node` entry has no export for its
+      // `@mswjs/interceptors/ClientRequest` import. vitest-pool-workers shipped
+      // this redirect to msw's fetch-based native entry until 0.21.3.
+      {
+        name: 'e2b:msw-native',
+        enforce: 'pre',
+        load(id) {
+          if (id.endsWith('msw/lib/node/index.mjs')) {
+            return 'export * from "../native/index.mjs"'
+          }
+        },
+      },
       cloudflareTest({
         miniflare: {
           compatibilityDate: '2026-03-01',
@@ -53,10 +66,6 @@ export function createCloudflareVitestConfig({
             E2B_API_KEY:
               process.env.E2B_API_KEY ?? env.parsed?.E2B_API_KEY ?? '',
             E2B_DOMAIN: process.env.E2B_DOMAIN ?? env.parsed?.E2B_DOMAIN ?? '',
-            E2B_USER_AGENT_SOURCE:
-              process.env.E2B_USER_AGENT_SOURCE ??
-              env.parsed?.E2B_USER_AGENT_SOURCE ??
-              '',
           },
         },
       }),

@@ -45,7 +45,7 @@ class OutputMessage:
 
     line: str
     """
-    The output line.
+    Raw output chunk, not necessarily one line. Newlines are preserved.
     """
     timestamp: int
     """
@@ -114,17 +114,29 @@ class Result:
         return getattr(self, item)
 
     text: Optional[str] = None
+    """Text representation of the result."""
     html: Optional[str] = None
+    """HTML representation of the data."""
     markdown: Optional[str] = None
+    """Markdown representation of the data."""
     svg: Optional[str] = None
+    """SVG representation of the data."""
     png: Optional[str] = None
+    """Base64-encoded PNG representation of the data."""
     jpeg: Optional[str] = None
+    """Base64-encoded JPEG representation of the data."""
     pdf: Optional[str] = None
+    """Base64-encoded PDF representation of the data."""
     latex: Optional[str] = None
+    """LaTeX representation of the data."""
     json: Optional[dict] = None
+    """JSON representation of the data."""
     javascript: Optional[str] = None
+    """JavaScript representation of the data."""
     data: Optional[dict] = None
+    """DataFrame data as a dictionary."""
     chart: Optional[Chart] = None
+    """Chart data as a ``Chart`` object."""
     is_main_result: bool = False
     """Whether this data is the result of the cell. Data can be produced by display calls of which can be multiple in a cell."""
     extra: Optional[dict] = None
@@ -159,7 +171,7 @@ class Result:
         self.json = json
         self.javascript = javascript
         self.data = data
-        if chart:
+        if chart is not None:
             try:
                 self.chart = _deserialize_chart(chart)
             except Exception as e:
@@ -301,9 +313,9 @@ class Logs:
     """
 
     stdout: List[str] = field(default_factory=list)
-    """List of strings printed to stdout by prints, subprocesses, etc."""
+    """Raw stdout chunks, not lines. Newlines are preserved; use ``''.join(stdout)`` to rebuild the output."""
     stderr: List[str] = field(default_factory=list)
-    """List of strings printed to stderr by prints, subprocesses, etc."""
+    """Raw stderr chunks, not lines. Newlines are preserved; use ``''.join(stderr)`` to rebuild the output."""
 
     def __init__(
         self,
@@ -400,40 +412,36 @@ class Execution:
         return json.dumps(data)
 
 
-async def aextract_exception(res: Response, include_diagnostics: bool = False):
+async def aextract_exception(res: Response):
     if res.is_success:
         return None
 
     await res.aread()
-    return extract_exception(res, include_diagnostics)
+    return extract_exception(res)
 
 
-def extract_exception(res: Response, include_diagnostics: bool = False):
+def extract_exception(res: Response):
     if res.is_success:
         return None
 
     res.read()
-    return format_exception(res, include_diagnostics)
+    return format_exception(res)
 
 
-def format_exception(res: Response, include_diagnostics: bool = False):
+def format_exception(res: Response):
     if res.is_success:
         return None
 
-    body = res.text
-    trace_id = res.headers.get("X-E2B-Trace-ID") if include_diagnostics else None
-    trace_suffix = f" (trace_id={trace_id})" if trace_id else ""
-
     if res.status_code == 404:
-        return NotFoundException(f"{body}{trace_suffix}")
+        return NotFoundException(res.text)
     elif res.status_code == 502:
         return TimeoutException(
-            f"{body}: This error is likely due to sandbox timeout. You can modify the sandbox timeout by passing 'timeout' when starting the sandbox or calling '.set_timeout' on the sandbox with the desired timeout.{trace_suffix}"
+            f"{res.text}: This error is likely due to sandbox timeout. You can modify the sandbox timeout by passing 'timeout' when starting the sandbox or calling '.set_timeout' on the sandbox with the desired timeout."
         )
     else:
-        body_separator = "" if trace_suffix and not body else " "
+        body = res.text.strip()
         return SandboxException(
-            f"{res.status_code}:{body_separator}{body}{trace_suffix}"
+            f"{res.status_code} {res.reason_phrase}{f': {body}' if body else ''}"
         )
 
 

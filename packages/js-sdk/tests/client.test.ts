@@ -176,7 +176,7 @@ test('client retries rate-limited control-plane requests', async () => {
       if (attempts === 1) {
         return new HttpResponse(null, {
           status: 429,
-          headers: { 'Retry-After': '0' },
+          headers: { 'Should-Retry': 'true', 'Retry-After': '0' },
         })
       }
       return HttpResponse.json([])
@@ -200,7 +200,7 @@ test('client replays serialized control-plane JSON after a rate limit', async ()
       if (bodies.length === 1) {
         return new HttpResponse(null, {
           status: 429,
-          headers: { 'Retry-After': '0' },
+          headers: { 'Should-Retry': 'true', 'Retry-After': '0' },
         })
       }
       return HttpResponse.json(sandboxResponse)
@@ -213,6 +213,30 @@ test('client replays serialized control-plane JSON after a rate limit', async ()
   expect(bodies).toHaveLength(2)
   expect(bodies[0]).toMatchObject({ templateID: 'base' })
   expect(bodies[1]).toEqual(bodies[0])
+})
+
+test('client retries sandbox creation after a 503', async () => {
+  let attempts = 0
+  server.use(
+    http.post(/\/sandboxes$/, () => {
+      attempts++
+      if (attempts === 1) {
+        return HttpResponse.json(
+          { code: 503, message: 'not enough capacity' },
+          {
+            status: 503,
+            headers: { 'Should-Retry': 'true', 'Retry-After': '0' },
+          }
+        )
+      }
+      return HttpResponse.json(sandboxResponse)
+    })
+  )
+  const client = new E2B({ apiKey: API_KEY_A, domain: DOMAIN_A })
+
+  await client.Sandbox.create()
+
+  assert.equal(attempts, 2)
 })
 
 test('client.Sandbox can be rebound to a variable', async () => {
@@ -322,6 +346,22 @@ test('client.Volume.create uses the client config', async () => {
 
   await client.Volume.list()
   assert.equal(lastRequest().url, `https://api.${DOMAIN_A}/volumes`)
+})
+
+test('client httpVersion is bound and carried by volumes', async () => {
+  const client = new E2B({
+    apiKey: API_KEY_A,
+    domain: DOMAIN_A,
+    httpVersion: '1.1',
+  })
+
+  assert.equal((await client.Volume.create('test-volume')).httpVersion, '1.1')
+  // A per-call value overrides the bound one.
+  assert.equal(
+    (await client.Volume.create('test-volume', { httpVersion: '2' }))
+      .httpVersion,
+    '2'
+  )
 })
 
 test('client.Template statics use the client config', async () => {

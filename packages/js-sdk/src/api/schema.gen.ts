@@ -4,6 +4,48 @@
  */
 
 export interface paths {
+    "/default-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List default templates
+         * @description Lists the platform's default templates, ordered by template ID. Deleted templates are left out. Templates that are not public are listed only to their own team and to admin callers. The build, resources and envd version are those of the newest ready build tagged `default`, the one a sandbox started from the template runs, and are zero or empty when there is none; `buildStatus` describes the newest build tagged `default` in any state. Usage fields (`spawnCount`, `buildCount`, `lastSpawnedAt`, `createdBy`) are reported only for the caller's own templates and to admin callers.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully returned the default templates */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Template"][];
+                    };
+                };
+                401: components["responses"]["401"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sandboxes": {
         parameters: {
             query?: never;
@@ -14,7 +56,7 @@ export interface paths {
         /**
          * List running sandboxes
          * @deprecated
-         * @description List all running sandboxes. Use GET /v2/sandboxes instead.
+         * @description List all running sandboxes. Returns 400 when more than 5000 running sandboxes match; use GET /v2/sandboxes to page through them.
          */
         get: {
             parameters: {
@@ -47,7 +89,7 @@ export interface paths {
         /**
          * Create sandbox
          * @deprecated
-         * @description Create a sandbox from the template. Use POST /v2/sandboxes instead.
+         * @description Create a sandbox from the template. All system communication with the sandbox is secured. Use POST /v2/sandboxes instead.
          */
         post: {
             parameters: {
@@ -148,6 +190,7 @@ export interface paths {
                 };
                 401: components["responses"]["401"];
                 404: components["responses"]["404"];
+                409: components["responses"]["409"];
                 429: components["responses"]["429"];
                 500: components["responses"]["500"];
             };
@@ -169,7 +212,7 @@ export interface paths {
         /**
          * Connect sandbox
          * @deprecated
-         * @description Returns sandbox details. If the sandbox is paused, it will be resumed. TTL is only extended. Use POST /v2/sandboxes/{sandboxID}/connect instead.
+         * @description Returns sandbox details. If the sandbox is paused, it will be resumed. TTL is only extended. Use POST /v2/sandboxes/{sandboxID}/connect instead. Answers 409 with error_code sandbox_snapshot_guest_agent_unresponsive when the paused sandbox's snapshot was taken while its guest agent was not responding and the request did not ask for `memory: false`.
          */
         post: {
             parameters: {
@@ -431,7 +474,7 @@ export interface paths {
         put?: never;
         /**
          * Pause sandbox
-         * @description Pause the sandbox
+         * @description Pause the sandbox. Answers 503 and leaves the sandbox running when it cannot be paused right now: its node is busy, it is being snapshotted, or `requireHealthyGuest` was set and the sandbox guest agent is not responding; retry later.
          */
         post: {
             parameters: {
@@ -455,6 +498,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                400: components["responses"]["400"];
                 401: components["responses"]["401"];
                 404: components["responses"]["404"];
                 409: components["responses"]["409"];
@@ -463,6 +507,55 @@ export interface paths {
                 503: components["responses"]["503"];
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{sandboxID}/paused-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the paused sandbox retention
+         * @description Replace the sandbox's paused retention (pausedRetentionSeconds); null removes it. For a paused sandbox the clock restarts: expiresAt becomes the time of the request plus the new retention, or null when the retention is removed. A running sandbox keeps the new retention for when its current run ends.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sandboxID: components["parameters"]["sandboxID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SandboxPausedRetentionRequest"];
+                };
+            };
+            responses: {
+                /** @description Successfully set the paused sandbox retention */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["400"];
+                401: components["responses"]["401"];
+                404: components["responses"]["404"];
+                409: components["responses"]["409"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -527,7 +620,7 @@ export interface paths {
         /**
          * Resume sandbox
          * @deprecated
-         * @description Resume the sandbox
+         * @description Resume the sandbox. Answers 409 when the sandbox is already running, or when its snapshot was taken while the sandbox guest agent was not responding and a plain resume would restore that memory (error_code sandbox_snapshot_guest_agent_unresponsive); resume such a sandbox without memory (`memory: false`).
          */
         post: {
             parameters: {
@@ -585,7 +678,26 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /**
+                     * @description Optional team-scoped key for retrying the request. Use 1 to 255 lowercase ASCII letters,
+                     *     digits, or hyphens (a-z, 0-9, -), such as a lowercase UUID. The HTTP method, path, query,
+                     *     and request content identify the request. When idempotency is enabled, a matching retry of
+                     *     a completed request replays its status and body, including the IDs of any resources it
+                     *     created, without repeating the operation. A failure explicitly classified as safe to retry
+                     *     (Should-Retry: true) permits a fresh attempt with the same key and request. Only one
+                     *     attempt can run at a time. A different request returns 409 with error_code
+                     *     idempotency_request_mismatch. A matching request whose original has no recorded response
+                     *     yet and is within its expected response window returns 409 with error_code
+                     *     idempotency_in_progress. A matching request whose original has no recorded response and
+                     *     whose expected response deadline has passed or is unknown returns 422 with error_code
+                     *     idempotency_outcome_unknown. These conflicts and unknown outcomes do not execute the
+                     *     request again. If the key's record is unavailable or idempotency is misconfigured, the
+                     *     request returns 503; Should-Retry tells whether to retry with the same key. After the
+                     *     retention period expires, the key can start a new operation.
+                     */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
                 path: {
                     sandboxID: components["parameters"]["sandboxID"];
                 };
@@ -606,11 +718,68 @@ export interface paths {
                         "application/json": components["schemas"]["SnapshotInfo"];
                     };
                 };
-                400: components["responses"]["400"];
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 401: components["responses"]["401"];
-                404: components["responses"]["404"];
+                /** @description Not found */
+                404: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unprocessable request */
+                422: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 429: components["responses"]["429"];
-                500: components["responses"]["500"];
+                /** @description Server error */
+                500: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -761,12 +930,31 @@ export interface paths {
         put?: never;
         /**
          * Create a secret
-         * @description Create a secret by storing a runtime marker as its first version. The response carries metadata only.
+         * @description Create a secret by storing a runtime marker as its first version. The response carries metadata only. The value is not part of the Idempotency-Key comparison: reusing a key with a different value replays the first result.
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /**
+                     * @description Optional team-scoped key for retrying the request. Use 1 to 255 lowercase ASCII letters,
+                     *     digits, or hyphens (a-z, 0-9, -), such as a lowercase UUID. The HTTP method, path, query,
+                     *     and request content identify the request. When idempotency is enabled, a matching retry of
+                     *     a completed request replays its status and body, including the IDs of any resources it
+                     *     created, without repeating the operation. A failure explicitly classified as safe to retry
+                     *     (Should-Retry: true) permits a fresh attempt with the same key and request. Only one
+                     *     attempt can run at a time. A different request returns 409 with error_code
+                     *     idempotency_request_mismatch. A matching request whose original has no recorded response
+                     *     yet and is within its expected response window returns 409 with error_code
+                     *     idempotency_in_progress. A matching request whose original has no recorded response and
+                     *     whose expected response deadline has passed or is unknown returns 422 with error_code
+                     *     idempotency_outcome_unknown. These conflicts and unknown outcomes do not execute the
+                     *     request again. If the key's record is unavailable or idempotency is misconfigured, the
+                     *     request returns 503; Should-Retry tells whether to retry with the same key. After the
+                     *     retention period expires, the key can start a new operation.
+                     */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -785,15 +973,106 @@ export interface paths {
                         "application/json": components["schemas"]["Secret"];
                     };
                 };
-                400: components["responses"]["400"];
+                /** @description Invalid request or value too large */
+                400: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 401: components["responses"]["401"];
-                403: components["responses"]["403"];
-                404: components["responses"]["404"];
-                409: components["responses"]["409"];
+                /** @description Forbidden, blocked team, or secrets unavailable */
+                403: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Backend secret not found; creation may have partially committed */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Secret name conflict or project live-secret limit reached. A quota response has error_code secret_limit_reached and, when reported by the backend, the effective cap in message. With an Idempotency-Key, also returned when the key conflicts with a different request (error_code idempotency_request_mismatch), or the matching original request has no recorded response yet and is within its expected response window (error_code idempotency_in_progress); this request was not executed again. */
+                409: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request body exceeds the size limit */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The matching original request has no recorded response and its expected response deadline has passed or is unknown (error_code idempotency_outcome_unknown); this request was not executed again */
+                422: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 429: components["responses"]["429"];
-                500: components["responses"]["500"];
-                502: components["responses"]["502"];
-                504: components["responses"]["504"];
+                /** @description Server error */
+                500: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Backend error */
+                502: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description With an Idempotency-Key, the request result is unavailable because the idempotency record could not be reserved or read, or idempotency is misconfigured; this request was not executed. Should-Retry true means a retry with the same Idempotency-Key may succeed; false means configuration must be corrected. */
+                503: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Deadline exceeded */
+                504: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -973,48 +1252,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/teams": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List teams
-         * @description List all teams
-         */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Successfully returned all teams */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Team"][];
-                    };
-                };
-                401: components["responses"]["401"];
-                429: components["responses"]["429"];
-                500: components["responses"]["500"];
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/teams/{teamID}/metrics": {
         parameters: {
             query?: never;
@@ -1035,6 +1272,7 @@ export interface paths {
                 };
                 header?: never;
                 path: {
+                    /** @description Identifier of the team, as its UUID or its public project ID (prj_) */
                     teamID: components["parameters"]["teamID"];
                 };
                 cookie?: never;
@@ -1087,6 +1325,7 @@ export interface paths {
                 };
                 header?: never;
                 path: {
+                    /** @description Identifier of the team, as its UUID or its public project ID (prj_) */
                     teamID: components["parameters"]["teamID"];
                 };
                 cookie?: never;
@@ -1127,7 +1366,7 @@ export interface paths {
         /**
          * List templates
          * @deprecated
-         * @description List all templates
+         * @description List all templates. Returns 400 when the team has more than 5000 templates; use /v2/templates to page through them.
          */
         get: {
             parameters: {
@@ -1149,6 +1388,7 @@ export interface paths {
                         "application/json": components["schemas"]["Template"][];
                     };
                 };
+                400: components["responses"]["400"];
                 401: components["responses"]["401"];
                 429: components["responses"]["429"];
                 500: components["responses"]["500"];
@@ -1268,6 +1508,63 @@ export interface paths {
                 500: components["responses"]["500"];
             };
         };
+        trace?: never;
+    };
+    "/templates/{templateID}/builds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a template's builds
+         * @description List the builds of a template, newest first. The template is given by its ID or name. A template named `aliases` is given by its ID or by its name with the team prefix.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Maximum number of items to return per page */
+                    limit?: components["parameters"]["paginationLimit"];
+                    /** @description Cursor to start the list from */
+                    nextToken?: components["parameters"]["paginationNextToken"];
+                    /** @description Comma-separated list of build statuses to include. Every status when omitted. */
+                    statuses?: components["parameters"]["templateBuildStatuses"];
+                    /** @description Comma-separated list of tags. Only the builds these tags point at are returned. Every build when omitted. */
+                    tags?: components["parameters"]["templateBuildTags"];
+                };
+                header?: never;
+                path: {
+                    templateID: components["parameters"]["templateID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully returned the template builds */
+                200: {
+                    headers: {
+                        "X-Next-Token": components["headers"]["XNextToken"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TemplateBuildWithTags"][];
+                    };
+                };
+                400: components["responses"]["400"];
+                401: components["responses"]["401"];
+                403: components["responses"]["403"];
+                404: components["responses"]["404"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/templates/{templateID}/builds/{buildID}/logs": {
@@ -1470,6 +1767,213 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/templates/{templateID}/tags/{tag}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List template tag assignments
+         * @description Lists the ready assignments of one tag of the template, newest first, with keyset cursor pagination. Returns 404 when the template does not exist or belongs to another team.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Cursor returned by the previous list response in `assigned_at|assignment_id` format. */
+                    cursor?: components["parameters"]["tagAssignmentsCursor"];
+                    /** @description Maximum number of assignment rows to return per page. */
+                    limit?: components["parameters"]["tagAssignmentsLimit"];
+                };
+                header?: never;
+                path: {
+                    tag: components["parameters"]["tag"];
+                    templateID: components["parameters"]["templateID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully returned the tag assignments */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TemplateTagAssignmentsResponse"];
+                    };
+                };
+                400: components["responses"]["400"];
+                401: components["responses"]["401"];
+                403: components["responses"]["403"];
+                404: components["responses"]["404"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/templates/{templateID}/tags/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count template tags
+         * @description Returns the number of distinct tags of the template that have at least one ready build. Returns 404 when the template does not exist or belongs to another team.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    templateID: components["parameters"]["templateID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully returned the tag count */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TemplateTagsCountResponse"];
+                    };
+                };
+                401: components["responses"]["401"];
+                403: components["responses"]["403"];
+                404: components["responses"]["404"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/templates/{templateID}/tags/exists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check template tag
+         * @description Checks whether a tag of the template has at least one ready build. Returns 404 when the template does not exist or belongs to another team.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Template tag name to check. */
+                    tag: components["parameters"]["tagQuery"];
+                };
+                header?: never;
+                path: {
+                    templateID: components["parameters"]["templateID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully checked the tag */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TemplateTagExistsResponse"];
+                    };
+                };
+                400: components["responses"]["400"];
+                401: components["responses"]["401"];
+                403: components["responses"]["403"];
+                404: components["responses"]["404"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/templates/{templateID}/tags/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List template tag groups
+         * @description Lists the template's tags that have at least one ready build, each with its most recent ready assignments, paginated over tags with a keyset cursor. Returns 404 when the template does not exist or belongs to another team.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Maximum number of ready assignment rows to return per tag. */
+                    assignmentLimit?: components["parameters"]["tagAssignmentLimit"];
+                    /** @description Substring filter on tag name. Allowed characters are `a-z`, `0-9`, `.`, `_`, `-`. */
+                    search?: components["parameters"]["tagGroupsSearch"];
+                    /** @description Sort order for the returned tag groups. */
+                    sort?: components["parameters"]["tagGroupsSort"];
+                    /** @description Cursor returned by the previous list response in `{sort}|{latest_assigned_at}|{tag}` format (sort-tagged, RFC3339Nano). */
+                    tagsCursor?: components["parameters"]["tagGroupsCursor"];
+                    /** @description Maximum number of distinct tags to return per page. */
+                    tagsLimit?: components["parameters"]["tagGroupsLimit"];
+                };
+                header?: never;
+                path: {
+                    templateID: components["parameters"]["templateID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully returned template tag groups */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TemplateTagGroupsResponse"];
+                    };
+                };
+                400: components["responses"]["400"];
+                401: components["responses"]["401"];
+                403: components["responses"]["403"];
+                404: components["responses"]["404"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/templates/aliases/{alias}": {
         parameters: {
             query?: never;
@@ -1527,12 +2031,31 @@ export interface paths {
         put?: never;
         /**
          * Assign template tags
-         * @description Assign tag(s) to a template build
+         * @description Assign tag(s) to a template build.
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /**
+                     * @description Optional team-scoped key for retrying the request. Use 1 to 255 lowercase ASCII letters,
+                     *     digits, or hyphens (a-z, 0-9, -), such as a lowercase UUID. The HTTP method, path, query,
+                     *     and request content identify the request. When idempotency is enabled, a matching retry of
+                     *     a completed request replays its status and body, including the IDs of any resources it
+                     *     created, without repeating the operation. A failure explicitly classified as safe to retry
+                     *     (Should-Retry: true) permits a fresh attempt with the same key and request. Only one
+                     *     attempt can run at a time. A different request returns 409 with error_code
+                     *     idempotency_request_mismatch. A matching request whose original has no recorded response
+                     *     yet and is within its expected response window returns 409 with error_code
+                     *     idempotency_in_progress. A matching request whose original has no recorded response and
+                     *     whose expected response deadline has passed or is unknown returns 422 with error_code
+                     *     idempotency_outcome_unknown. These conflicts and unknown outcomes do not execute the
+                     *     request again. If the key's record is unavailable or idempotency is misconfigured, the
+                     *     request returns 503; Should-Retry tells whether to retry with the same key. After the
+                     *     retention period expires, the key can start a new operation.
+                     */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -1551,11 +2074,121 @@ export interface paths {
                         "application/json": components["schemas"]["AssignedTemplateTags"];
                     };
                 };
-                400: components["responses"]["400"];
-                401: components["responses"]["401"];
-                404: components["responses"]["404"];
-                429: components["responses"]["429"];
-                500: components["responses"]["500"];
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request body read timed out before execution */
+                408: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The Idempotency-Key conflicts with a different request (error_code idempotency_request_mismatch), or the matching original request has no recorded response yet and is within its expected response window (error_code idempotency_in_progress); this request was not executed again */
+                409: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request body exceeds the size limit */
+                413: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description The matching original request has no recorded response and its expected response deadline has passed or is unknown (error_code idempotency_outcome_unknown); this request was not executed again */
+                422: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        /**
+                         * @description When present, the number of seconds to wait before retrying the request.
+                         * @example 30
+                         */
+                        "Retry-After"?: number;
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Server error. A failed commit has an uncertain outcome and omits Should-Retry; with an Idempotency-Key that error is replayed without executing again. */
+                500: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Idempotency is unavailable; the request was not executed */
+                503: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         /**
@@ -1589,6 +2222,149 @@ export interface paths {
                 500: components["responses"]["500"];
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/unstable/sandboxes/{sandboxID}/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sandbox record
+         * @description Returns the team's latest recorded run of the sandbox, including runs that have already ended, and whether its monitoring, logs and events data are still retained. Returns 404 when the team has no recorded run of the sandbox.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sandboxID: components["parameters"]["sandboxID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully returned the sandbox record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SandboxRecord"];
+                    };
+                };
+                400: components["responses"]["400"];
+                401: components["responses"]["401"];
+                403: components["responses"]["403"];
+                404: components["responses"]["404"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/unstable/teams/{teamID}/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Team limits
+         * @description Returns the team's effective resource limits. A team-authenticated request may read only its own team.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Identifier of the team, as its UUID or its public project ID (prj_) */
+                    teamID: components["parameters"]["teamID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully returned the team limits */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamLimitsResponse"];
+                    };
+                };
+                400: components["responses"]["400"];
+                401: components["responses"]["401"];
+                403: components["responses"]["403"];
+                404: components["responses"]["404"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/unstable/teams/{teamID}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Team access status
+         * @description Returns whether the team is banned or blocked, and why it is blocked. A team-authenticated request may read only its own team.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Identifier of the team, as its UUID or its public project ID (prj_) */
+                    teamID: components["parameters"]["teamID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully returned the team access status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamStatusResponse"];
+                    };
+                };
+                400: components["responses"]["400"];
+                401: components["responses"]["401"];
+                403: components["responses"]["403"];
+                404: components["responses"]["404"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1654,7 +2430,22 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /**
+                     * @description Optional team-scoped key for retrying sandbox creation. Use 1 to 255 lowercase ASCII
+                     *     letters, digits, or hyphens (a-z, 0-9, -), such as a lowercase UUID. When idempotency is enabled,
+                     *     matching retries replay a completed status and body for the retention period. A creation
+                     *     failure explicitly classified as safe to retry (Should-Retry: true) permits a fresh
+                     *     attempt with the same key and parameters. Only one attempt can run at a time.
+                     *     Different request parameters return 409 with error_code idempotency_request_mismatch.
+                     *     An in-progress request returns 409 with error_code idempotency_in_progress; an unknown
+                     *     outcome returns 422 with error_code idempotency_outcome_unknown. These retries do not execute the request again.
+                     *     Retries do not extend retention. If a fresh attempt's request deadline plus response
+                     *     persistence budget would exceed the remaining retention, the previous error is replayed.
+                     *     After the key expires, it can start a new creation.
+                     */
+                    "Idempotency-Key"?: string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -1673,12 +2464,102 @@ export interface paths {
                         "application/json": components["schemas"]["Sandbox"];
                     };
                 };
-                400: components["responses"]["400"];
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 401: components["responses"]["401"];
-                429: components["responses"]["429"];
-                500: components["responses"]["500"];
-                503: components["responses"]["503"];
-                504: components["responses"]["504"];
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The Idempotency-Key conflicts with a different request (error_code idempotency_request_mismatch), or the matching original request has no recorded response yet and is within its expected response window (error_code idempotency_in_progress); this request was not executed again */
+                409: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The matching original request has no recorded response and its expected response deadline has passed or is unknown (error_code idempotency_outcome_unknown); this request was not executed again */
+                422: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        /**
+                         * @description When present, the number of seconds to wait before retrying the request.
+                         * @example 30
+                         */
+                        "Retry-After"?: number;
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Server error */
+                500: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Backend timeout */
+                504: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -1698,7 +2579,7 @@ export interface paths {
         put?: never;
         /**
          * Connect sandbox (v2)
-         * @description Returns sandbox details. If the sandbox is paused, it will be resumed. TTL is only extended. The request body is optional; an omitted timeout defaults to 300 seconds.
+         * @description Returns sandbox details. If the sandbox is paused, it will be resumed. TTL is only extended. The request body is optional; an omitted timeout defaults to 300 seconds. Answers 409 with error_code sandbox_snapshot_guest_agent_unresponsive when the paused sandbox's snapshot was taken while its guest agent was not responding and the request did not ask for `memory: false`.
          */
         post: {
             parameters: {
@@ -1863,7 +2744,38 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Template info (v2)
+         * @description Get a template by its ID or name, with its default build and without its other builds.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    templateID: components["parameters"]["templateID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully returned the template */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TemplateV2"];
+                    };
+                };
+                400: components["responses"]["400"];
+                401: components["responses"]["401"];
+                403: components["responses"]["403"];
+                404: components["responses"]["404"];
+                429: components["responses"]["429"];
+                500: components["responses"]["500"];
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -1916,12 +2828,31 @@ export interface paths {
         put?: never;
         /**
          * Start template build (v2)
-         * @description Start the build
+         * @description Start the build. With an Idempotency-Key, replays continue to work after the build has left the waiting state.
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /**
+                     * @description Optional team-scoped key for retrying the request. Use 1 to 255 lowercase ASCII letters,
+                     *     digits, or hyphens (a-z, 0-9, -), such as a lowercase UUID. The HTTP method, path, query,
+                     *     and request content identify the request. When idempotency is enabled, a matching retry of
+                     *     a completed request replays its status and body, including the IDs of any resources it
+                     *     created, without repeating the operation. A failure explicitly classified as safe to retry
+                     *     (Should-Retry: true) permits a fresh attempt with the same key and request. Only one
+                     *     attempt can run at a time. A different request returns 409 with error_code
+                     *     idempotency_request_mismatch. A matching request whose original has no recorded response
+                     *     yet and is within its expected response window returns 409 with error_code
+                     *     idempotency_in_progress. A matching request whose original has no recorded response and
+                     *     whose expected response deadline has passed or is unknown returns 422 with error_code
+                     *     idempotency_outcome_unknown. These conflicts and unknown outcomes do not execute the
+                     *     request again. If the key's record is unavailable or idempotency is misconfigured, the
+                     *     request returns 503; Should-Retry tells whether to retry with the same key. After the
+                     *     retention period expires, the key can start a new operation.
+                     */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
                 path: {
                     buildID: components["parameters"]["buildID"];
                     templateID: components["parameters"]["templateID"];
@@ -1941,10 +2872,87 @@ export interface paths {
                     };
                     content?: never;
                 };
-                400: components["responses"]["400"];
-                401: components["responses"]["401"];
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The Idempotency-Key conflicts with a different request (error_code idempotency_request_mismatch), or the matching original request has no recorded response yet and is within its expected response window (error_code idempotency_in_progress); this request was not executed again */
+                409: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The matching original request has no recorded response and its expected response deadline has passed or is unknown (error_code idempotency_outcome_unknown); this request was not executed again */
+                422: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 429: components["responses"]["429"];
-                500: components["responses"]["500"];
+                /** @description Server error */
+                500: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -1964,12 +2972,31 @@ export interface paths {
         put?: never;
         /**
          * Create template (v3)
-         * @description Create a new template
+         * @description Create a new template.
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /**
+                     * @description Optional team-scoped key for retrying the request. Use 1 to 255 lowercase ASCII letters,
+                     *     digits, or hyphens (a-z, 0-9, -), such as a lowercase UUID. The HTTP method, path, query,
+                     *     and request content identify the request. When idempotency is enabled, a matching retry of
+                     *     a completed request replays its status and body, including the IDs of any resources it
+                     *     created, without repeating the operation. A failure explicitly classified as safe to retry
+                     *     (Should-Retry: true) permits a fresh attempt with the same key and request. Only one
+                     *     attempt can run at a time. A different request returns 409 with error_code
+                     *     idempotency_request_mismatch. A matching request whose original has no recorded response
+                     *     yet and is within its expected response window returns 409 with error_code
+                     *     idempotency_in_progress. A matching request whose original has no recorded response and
+                     *     whose expected response deadline has passed or is unknown returns 422 with error_code
+                     *     idempotency_outcome_unknown. These conflicts and unknown outcomes do not execute the
+                     *     request again. If the key's record is unavailable or idempotency is misconfigured, the
+                     *     request returns 503; Should-Retry tells whether to retry with the same key. After the
+                     *     retention period expires, the key can start a new operation.
+                     */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -1988,12 +3015,91 @@ export interface paths {
                         "application/json": components["schemas"]["TemplateRequestResponseV3"];
                     };
                 };
-                400: components["responses"]["400"];
-                401: components["responses"]["401"];
-                403: components["responses"]["403"];
-                409: components["responses"]["409"];
-                429: components["responses"]["429"];
-                500: components["responses"]["500"];
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Authentication error */
+                401: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unprocessable request */
+                422: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        /**
+                         * @description When present, the number of seconds to wait before retrying the request.
+                         * @example 30
+                         */
+                        "Retry-After"?: number;
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Server error */
+                500: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        "Should-Retry"?: boolean;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -2171,7 +3277,10 @@ export interface components {
             awsAccessKeyId: string;
             /** @description AWS Region where the ECR registry is located */
             awsRegion: string;
-            /** @description AWS Secret Access Key for ECR authentication */
+            /**
+             * Format: password
+             * @description AWS Secret Access Key for ECR authentication
+             */
             awsSecretAccessKey: string;
             /**
              * @description Type of registry authentication (enum property replaced by openapi-typescript)
@@ -2203,7 +3312,7 @@ export interface components {
             step?: string;
         };
         ConnectSandbox: {
-            /** @description Defaults to true. When false and the sandbox is paused, resume from disk state only: the sandbox cold-boots fresh and any memory in the snapshot is ignored, never modified or deleted. Disk state has crash-recovery semantics — writes not flushed before the pause may be lost. A no-op for snapshots that contain no memory. Rejected with an error in environments where this capability is not enabled, never silently downgraded to a memory restore. */
+            /** @description Defaults to true. When false and the sandbox is paused, resume from disk state only: the sandbox cold-boots fresh and any memory in the snapshot is ignored, never modified or deleted. Disk state has crash-recovery semantics — writes not flushed before the pause may be lost. A no-op for snapshots that contain no memory. Rejected with an error in environments where this capability is not enabled, never silently downgraded to a memory restore. A snapshot taken while the sandbox guest agent was not responding (envdUnresponsiveAtPause) can only be resumed this way, and needs no enablement. */
             memory?: boolean;
             /**
              * Format: int32
@@ -2212,8 +3321,12 @@ export interface components {
             timeout: number;
         };
         ConnectSandboxV2: {
-            /** @description Defaults to true. When false and the sandbox is paused, resume from disk state only: the sandbox cold-boots fresh and any memory in the snapshot is ignored, never modified or deleted. Disk state has crash-recovery semantics — writes not flushed before the pause may be lost. A no-op for snapshots that contain no memory. Rejected with an error in environments where this capability is not enabled, never silently downgraded to a memory restore. */
+            /** @description Online vCPU target for the sandbox when this connect resumes it, from its memory snapshot or by cold-booting (memory false). Defaults to the snapshot's cpuCount; for a resizable template (one with maxCpuCount) that count is lowered to the team's vCPU limit when above it. A requested count is at most the template's maxCpuCount (fixed-size templates accept only their cpuCount) and the team's vCPU limit, and is refused when resizable templates are not enabled for the team. Like memoryMB: a sandbox that is already running keeps its count and the field is ignored. For a paused sandbox, a count the snapshot or the team cannot take is refused with 400; a count it can take applies only when this connect resumes the sandbox, and is ignored when another request is already resuming it. The response's cpuCount reports the count the sandbox runs with. */
+            cpuCount?: components["schemas"]["CPUCount"];
+            /** @description Defaults to true. When false and the sandbox is paused, resume from disk state only: the sandbox cold-boots fresh and any memory in the snapshot is ignored, never modified or deleted. Disk state has crash-recovery semantics — writes not flushed before the pause may be lost. A no-op for snapshots that contain no memory. Rejected with an error in environments where this capability is not enabled, never silently downgraded to a memory restore. A snapshot taken while the sandbox guest agent was not responding (envdUnresponsiveAtPause) can only be resumed this way, and needs no enablement. */
             memory?: boolean;
+            /** @description Memory for the sandbox in MiB when this connect resumes it, from its memory snapshot or by cold-booting (memory false). Defaults to the memory the sandbox had when it was paused; at least that, and at most the template's maxMemoryMB, in steps of 128 MiB above its memoryMB. A sandbox that is already running keeps its size and the field is ignored. For a paused sandbox, a size the snapshot or the team cannot take is refused with 400; a size it can take applies only when this connect resumes the sandbox, and is ignored when another request is already resuming it. The response's memoryMB reports the size the sandbox runs with. */
+            memoryMB?: components["schemas"]["MemoryMB"];
             /**
              * Format: int32
              * @description Timeout in seconds from the current time after which the sandbox should expire
@@ -2237,6 +3350,8 @@ export interface components {
          * @description Disk size for the sandbox in MiB
          */
         DiskSizeMB: number;
+        /** @description True when the snapshot a paused sandbox would resume from was taken while the sandbox guest agent was not responding. A plain resume of it is refused with 409 and error_code sandbox_snapshot_guest_agent_unresponsive, because restoring that memory would bring the unresponsive agent back; resume it without memory (`memory: false`), which cold-boots the sandbox from its disk. Omitted for a running sandbox and for a snapshot whose agent answered. */
+        EnvdUnresponsiveAtPause: boolean;
         /** @description Version of the envd running in the sandbox */
         EnvdVersion: string;
         EnvVars: {
@@ -2248,14 +3363,17 @@ export interface components {
              * @description Error code
              */
             code: number;
-            /** @description Machine-readable semantic error code. Not a closed set; initial values: sandbox_capacity_unavailable, sandbox_placement_timeout, sandbox_no_compatible_node, sandbox_create_failed, internal_server_error. */
+            /** @description Machine-readable semantic error code. Not a closed set; initial values: sandbox_capacity_unavailable, sandbox_placement_timeout, sandbox_no_compatible_node, sandbox_create_failed (a node could not create the sandbox this time; retry), sandbox_create_refused (a node refused the sandbox for a reason no retry changes, such as a vcpu count out of bounds in the stored build; a server error, since no request field reaches that check), internal_server_error, secret_limit_reached, idempotency_request_mismatch, idempotency_in_progress, idempotency_outcome_unknown, sandbox_snapshot_guest_agent_unresponsive (a plain resume of a snapshot taken while the sandbox guest agent was not responding; resume it with memory: false). */
             error_code?: string;
             /** @description Error */
             message: string;
         };
         FromImageRegistry: components["schemas"]["AWSRegistry"] | components["schemas"]["GCPRegistry"] | components["schemas"]["GeneralRegistry"];
         GCPRegistry: {
-            /** @description Service Account JSON for GCP authentication */
+            /**
+             * Format: password
+             * @description Service Account JSON for GCP authentication
+             */
             serviceAccountJson: string;
             /**
              * @description Type of registry authentication (enum property replaced by openapi-typescript)
@@ -2264,7 +3382,10 @@ export interface components {
             type: "gcp";
         };
         GeneralRegistry: {
-            /** @description Password to use for the registry */
+            /**
+             * Format: password
+             * @description Password to use for the registry
+             */
             password: string;
             /**
              * @description Type of registry authentication (enum property replaced by openapi-typescript)
@@ -2289,9 +3410,20 @@ export interface components {
              * @description Time when the sandbox will expire
              */
             endAt: string;
+            envdUnresponsiveAtPause?: components["schemas"]["EnvdUnresponsiveAtPause"];
             envdVersion: components["schemas"]["EnvdVersion"];
+            /**
+             * Format: date-time
+             * @description When the paused sandbox will be deleted. Null while the sandbox is running or pausing, and when no retention is set.
+             */
+            expiresAt: string | null;
             memoryMB: components["schemas"]["MemoryMB"];
             metadata?: components["schemas"]["SandboxMetadata"];
+            /**
+             * Format: int64
+             * @description Seconds the sandbox may stay paused and unused before it is deleted. Null when no retention is set.
+             */
+            pausedRetentionSeconds: number | null;
             /** @description Identifier of the sandbox */
             sandboxID: string;
             /**
@@ -2363,12 +3495,19 @@ export interface components {
              */
             autoPauseMemory?: boolean;
             autoResume?: components["schemas"]["SandboxAutoResumeConfig"];
+            /** @description Online vCPU target for the sandbox. Defaults to the template's cpuCount; at most its maxCpuCount (fixed-size templates accept only their cpuCount). */
+            cpuCount?: components["schemas"]["CPUCount"];
             envVars?: components["schemas"]["EnvVars"];
             iam?: components["schemas"]["SandboxIam"];
             mcp?: components["schemas"]["Mcp"];
+            /** @description Memory for the sandbox in MiB. Defaults to the template's memoryMB; at most its maxMemoryMB, in steps of 128 MiB above memoryMB (templates without a maxMemoryMB accept only their memoryMB). */
+            memoryMB?: components["schemas"]["MemoryMB"];
             metadata?: components["schemas"]["SandboxMetadata"];
             network?: components["schemas"]["SandboxNetworkConfig"];
-            /** @description Secure all system communication with sandbox */
+            /**
+             * @deprecated
+             * @description Ignored. All system communication with the sandbox is always secured; the template's envd version must support secured access.
+             */
             secure?: boolean;
             /** @description Identifier of the required template */
             templateID: string;
@@ -2395,11 +3534,16 @@ export interface components {
              */
             autoPauseMemory?: boolean;
             autoResume?: components["schemas"]["SandboxAutoResumeConfig"];
+            /** @description Online vCPU target for the sandbox. Defaults to the template's cpuCount; at most its maxCpuCount (fixed-size templates accept only their cpuCount). */
+            cpuCount?: components["schemas"]["CPUCount"];
             envVars?: components["schemas"]["EnvVars"];
             iam?: components["schemas"]["SandboxIam"];
             mcp?: components["schemas"]["Mcp"];
+            /** @description Memory for the sandbox in MiB. Defaults to the template's memoryMB; at most its maxMemoryMB, in steps of 128 MiB above memoryMB (templates without a maxMemoryMB accept only their memoryMB). */
+            memoryMB?: components["schemas"]["MemoryMB"];
             metadata?: components["schemas"]["SandboxMetadata"];
             network?: components["schemas"]["SandboxNetworkConfig"];
+            pausedRetentionSeconds?: components["schemas"]["SandboxPausedRetentionSeconds"];
             /** @description Identifier of the required template */
             templateID: string;
             /**
@@ -2414,7 +3558,10 @@ export interface components {
             metadata?: components["schemas"]["SecretMetadata"];
             /** @description Name of the secret, unique within the project. Names are lower-cased before storage and returned in that canonical form; the sec_ prefix is reserved for secret identifiers. */
             name: string;
-            /** @description Runtime marker stored as the secret's first version. The runtime resolves it to a value at sandbox egress. */
+            /**
+             * Format: password
+             * @description Runtime marker stored as the secret's first version. The runtime resolves it to a value at sandbox egress.
+             */
             value: string;
         };
         NewVolume: {
@@ -2433,8 +3580,12 @@ export interface components {
              * @description Automatically pauses the sandbox after the timeout
              */
             autoPause?: boolean;
-            /** @description Defaults to true. When false, resume from disk state only: the sandbox cold-boots fresh and any memory in the snapshot is ignored, never modified or deleted. Disk state has crash-recovery semantics — writes not flushed before the pause may be lost. A no-op for snapshots that contain no memory. Rejected with an error in environments where this capability is not enabled, never silently downgraded to a memory restore. */
+            /** @description Online vCPU target for the resumed sandbox. Defaults to the snapshot's cpuCount; at most the template's maxCpuCount (fixed-size templates accept only their cpuCount). */
+            cpuCount?: components["schemas"]["CPUCount"];
+            /** @description Defaults to true. When false, resume from disk state only: the sandbox cold-boots fresh and any memory in the snapshot is ignored, never modified or deleted. Disk state has crash-recovery semantics — writes not flushed before the pause may be lost. A no-op for snapshots that contain no memory. Rejected with an error in environments where this capability is not enabled, never silently downgraded to a memory restore. A snapshot taken while the sandbox guest agent was not responding (envdUnresponsiveAtPause) can only be resumed this way, and needs no enablement. */
             memory?: boolean;
+            /** @description Memory for the resumed sandbox in MiB. Defaults to the memory the sandbox had when it was paused; at least that, and at most the template's maxMemoryMB, in steps of 128 MiB above its memoryMB. */
+            memoryMB?: components["schemas"]["MemoryMB"];
             /**
              * Format: int32
              * @description Time to live for the sandbox in seconds.
@@ -2450,11 +3601,15 @@ export interface components {
              * @description Identifier of the client
              */
             clientID: string;
+            /** @description Online vCPUs the sandbox runs with. A connect reports the count of the sandbox it returns, which differs from a requested cpuCount when the request was ignored. Absent from older API versions. */
+            cpuCount?: components["schemas"]["CPUCount"];
             /** @description Base domain where the sandbox traffic is accessible */
             domain?: string | null;
             /** @description Access token used for envd communication */
             envdAccessToken?: string;
             envdVersion: components["schemas"]["EnvdVersion"];
+            /** @description Memory the sandbox runs with in MiB. A connect reports the size of the sandbox it returns, which differs from a requested memoryMB when the request was ignored. While the API does not know a sandbox's size (it was started by an older API version, for example), this reports its boot RAM. Absent from older API versions. */
+            memoryMB?: components["schemas"]["MemoryMB"];
             /** @description Identifier of the sandbox */
             sandboxID: string;
             /** @description Identifier of the template from which is the sandbox created */
@@ -2492,11 +3647,23 @@ export interface components {
             endAt: string;
             /** @description Access token used for envd communication */
             envdAccessToken?: string;
+            envdUnresponsiveAtPause?: components["schemas"]["EnvdUnresponsiveAtPause"];
             envdVersion: components["schemas"]["EnvdVersion"];
+            /**
+             * Format: date-time
+             * @description When the paused sandbox will be deleted. Null while the sandbox is running or pausing, and when no retention is set.
+             */
+            expiresAt: string | null;
             lifecycle?: components["schemas"]["SandboxLifecycle"];
             memoryMB: components["schemas"]["MemoryMB"];
             metadata?: components["schemas"]["SandboxMetadata"];
             network?: components["schemas"]["SandboxNetworkConfig"];
+            /**
+             * Format: int64
+             * @description Seconds the sandbox may stay paused and unused before it is deleted. Null when no retention is set.
+             */
+            pausedRetentionSeconds: number | null;
+            pauseMode?: components["schemas"]["SandboxPauseMode"];
             /** @description Identifier of the sandbox */
             sandboxID: string;
             /**
@@ -2515,8 +3682,18 @@ export interface components {
             address: string;
             /** @description Optional SOCKS5 password (RFC 1929), max 255 bytes. */
             password?: string;
+            tls?: components["schemas"]["SandboxEgressProxyTLSConfig"];
             /** @description Optional SOCKS5 username (RFC 1929), max 255 bytes. */
             username?: string;
+        } | null;
+        /** @description TLS for the connection to the SOCKS5 proxy. The SOCKS5 negotiation and the tunneled traffic both run inside the TLS session, so the proxy credentials are not sent in the clear. This secures only the hop to the proxy; what the proxy does onward is its own concern. A half-close from the sandbox reaches the proxy as a TLS close_notify, not a TCP FIN, and a proxy that treats close_notify as a full close cuts the reply short. */
+        SandboxEgressProxyTLSConfig: {
+            /** @description One or more PEM-encoded certificates to verify the proxy against, for a proxy fronted by a private CA. These replace the system trust store, which is what is used when this is omitted. The system trust store depends on the host the orchestrator runs on, so set this to get the same verification everywhere. */
+            caCert?: string;
+            /** @description Connect to the proxy over TLS. When false, no other field in this object may be set. */
+            enabled: boolean;
+            /** @description Name to verify the proxy certificate against, and to send as SNI. Defaults to the host part of address. Set this only when the certificate does not match the address the proxy is reached at. */
+            serverName?: string;
         } | null;
         SandboxesWithMetrics: {
             sandboxes: {
@@ -2651,16 +3828,17 @@ export interface components {
             timestampUnix: number;
         };
         SandboxNetworkConfig: {
-            /** @description List of allowed destinations for egress traffic. Each entry can be a CIDR block (e.g. "8.8.8.8/32"), a bare IP address (e.g. "8.8.8.8"), or a domain name (e.g. "example.com", "*.example.com"). Allowed entries always take precedence over denied entries. */
+            /** @description List of allowed destinations for egress traffic. Each entry can be a CIDR block (e.g. "8.8.8.8/32"), a bare IP address (e.g. "8.8.8.8"), or a domain name (e.g. "example.com", "*.example.com"). Allowed entries always take precedence over denied entries. When allowOut contains a domain, the servers in dnsServers (8.8.8.8 by default) are also allowed. */
             allowOut?: string[];
-            /**
-             * @description Specify if the sandbox URLs should be accessible only with authentication.
-             * @default true
-             */
-            allowPublicTraffic?: boolean;
+            /** @description Whether sandbox URLs accept traffic without the sandbox's traffic access token. When omitted or null on create, the project's default applies, which is true unless the project changed it. */
+            allowPublicTraffic?: boolean | null;
             /** @description List of denied CIDR blocks or IP addresses for egress traffic. Domain names are not supported for deny rules. */
             denyOut?: string[];
+            /** @description DNS servers the sandbox can reach when allowOut contains a domain. Each entry must be an IPv4 address, and all traffic to it is allowed. Omit it to allow the default nameserver 8.8.8.8, or pass an empty list to allow none. This does not change the sandbox's /etc/resolv.conf. */
+            dnsServers?: string[];
             egressProxy?: components["schemas"]["SandboxEgressProxyConfig"];
+            /** @description Whether services listening only on loopback (127.0.0.1, localhost, ::1) inside the sandbox are reachable through sandbox URLs. Services listening on all interfaces are reachable either way. When omitted or null on create, the project's default applies, which is true unless the project changed it. A sandbox keeps the value it was created with through pause and resume. Setting it to false needs a template built with a recent envd: for an older template the create is refused until the template is rebuilt, and a project default of false does not apply, so its sandboxes keep exposing them. */
+            exposeLocalhostPorts?: boolean | null;
             /** @description Sandbox ports that serve HTTPS rather than plaintext HTTP. Affects how the proxy reaches the service inside the sandbox; the public URL is HTTPS either way. Certificates are not verified, so self-signed ones work. The envd port (49983) cannot be listed. */
             httpsPorts?: number[];
             /** @description Specify host mask which will be used for all sandbox requests */
@@ -2685,10 +3863,12 @@ export interface components {
         SandboxNetworkUpdateConfig: {
             /** @description Allow sandbox to access the internet. When set to false, it behaves the same as specifying denyOut to 0.0.0.0/0 in the network config. */
             allow_internet_access?: boolean;
-            /** @description List of allowed destinations for egress traffic. Each entry can be a CIDR block (e.g. "8.8.8.8/32"), a bare IP address (e.g. "8.8.8.8"), or a domain name (e.g. "example.com", "*.example.com"). Allowed entries always take precedence over denied entries. */
+            /** @description List of allowed destinations for egress traffic. Each entry can be a CIDR block (e.g. "8.8.8.8/32"), a bare IP address (e.g. "8.8.8.8"), or a domain name (e.g. "example.com", "*.example.com"). Allowed entries always take precedence over denied entries. When allowOut contains a domain, the servers in dnsServers (8.8.8.8 by default) are also allowed. */
             allowOut?: string[];
             /** @description List of denied CIDR blocks or IP addresses for egress traffic. Domain names are not supported for deny rules. */
             denyOut?: string[];
+            /** @description DNS servers the sandbox can reach when allowOut contains a domain. Each entry must be an IPv4 address, and all traffic to it is allowed. Omit it to reset to the default nameserver 8.8.8.8, or pass an empty list to allow none. This does not change the sandbox's /etc/resolv.conf. */
+            dnsServers?: string[];
             egressProxy?: components["schemas"]["SandboxEgressProxyConfig"];
             /** @description Per-domain transform rules applied to matching outbound HTTPS requests. Replaces all existing rules when provided. Keys may be exact DNS names or a single leading wildcard (for example, "*.example.com"), and are normalized to lowercase on write. Wildcards match subdomains at any depth but not the apex domain; a bare "*" is invalid. Exact rules take precedence, followed by the longest matching wildcard suffix, and matching rule sets are not merged. Broad wildcards such as "*.com" are allowed and may expose transformed credentials to every matching destination the sandbox contacts. Rules do not grant network access; configure allowOut separately to permit the destination. */
             rules?: {
@@ -2700,18 +3880,65 @@ export interface components {
          * @enum {string}
          */
         SandboxOnTimeout: "kill" | "pause";
+        SandboxPausedRetentionRequest: {
+            pausedRetentionSeconds: components["schemas"]["SandboxPausedRetentionSeconds"];
+        };
+        /**
+         * Format: int64
+         * @description Seconds a paused sandbox may stay unused before it is deleted, from 1 hour to 100 years. The clock restarts every time a run of the sandbox ends, by pause or by kill. Null means the sandbox is never deleted automatically.
+         */
+        SandboxPausedRetentionSeconds: number | null;
+        /**
+         * @description What the sandbox's latest pause saved. `full` saved the filesystem and the memory, and resuming restores the sandbox where it left off. `filesystem` saved only the filesystem, and resuming reboots the sandbox from disk. Returned for a paused sandbox once its pause has finished, and omitted while it is still pausing.
+         * @enum {string}
+         */
+        SandboxPauseMode: "full" | "filesystem";
         SandboxPauseRequest: {
             /**
              * @description Whether to capture a full memory snapshot. When false, only the filesystem is persisted and resuming the sandbox cold-boots (reboots) it from disk, losing in-memory state, running processes, and open connections. Resume it with an explicit request (connect or resume); auto-resume, which can be triggered by arbitrary traffic, refuses such a sandbox. Defaults to true.
              * @default true
              */
             memory?: boolean;
+            /**
+             * @description The pause checks that the sandbox guest agent answers before it takes the snapshot. By default an unresponsive agent is recorded on the snapshot and the pause proceeds; the sandbox then shows `envdUnresponsiveAtPause` and a later resume must ask for `memory: false`, since restoring that memory would bring the unresponsive agent back. With this true, the pause is instead refused with 503 while the agent does not answer, and the sandbox keeps running. A filesystem-only pause (`memory: false`) is always refused while the agent does not answer, whatever this says.
+             * @default false
+             */
+            requireHealthyGuest?: boolean;
+        };
+        SandboxRecord: {
+            /** @description Alias of the template */
+            alias?: string;
+            cpuCount: components["schemas"]["CPUCount"];
+            diskSizeMB: components["schemas"]["DiskSizeMB"];
+            /** @description Base domain where the sandbox traffic is accessible */
+            domain?: string | null;
+            /** @description Whether the sandbox ended more than the team's events retention window ago, so its events data is no longer available */
+            eventsRetentionExpired: boolean;
+            memoryMB: components["schemas"]["MemoryMB"];
+            /** @description Whether the sandbox ended more than the fixed retention window ago, so its monitoring and logs data is no longer available */
+            retentionExpired: boolean;
+            /** @description Identifier of the sandbox */
+            sandboxID: string;
+            /**
+             * Format: date-time
+             * @description Time when the sandbox was started
+             */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description Time when the sandbox was stopped
+             */
+            stoppedAt?: string | null;
+            /** @description Identifier of the template from which is the sandbox created */
+            templateID: string;
         };
         SandboxRefreshRequest: {
             /** @description Duration for which the sandbox should be kept alive in seconds */
             duration?: number;
         };
         SandboxSnapshotRequest: {
+            /** @description Whether to capture a full memory snapshot. When false, only the filesystem is persisted: the snapshot is smaller and faster to take, and sandboxes created from it cold-boot (start fresh from disk) instead of restoring memory, so they begin without the source sandbox's running processes, in-memory state, and open connections. The source sandbox keeps running in both cases. Defaults to true. */
+            memory?: boolean;
             /** @description Optional name for the snapshot template. If a snapshot template with this name already exists, a new build will be assigned to the existing template instead of creating a new one. */
             name?: string;
         };
@@ -2762,7 +3989,10 @@ export interface components {
         };
         SecretUpdate: {
             metadata?: components["schemas"]["SecretMetadata"];
-            /** @description Runtime marker stored as the secret's new version. The runtime resolves it to a value at sandbox egress. */
+            /**
+             * Format: password
+             * @description Runtime marker stored as the secret's new version. The runtime resolves it to a value at sandbox egress.
+             */
             value: string;
         };
         SnapshotInfo: {
@@ -2771,15 +4001,71 @@ export interface components {
             /** @description Identifier of the snapshot template including the tag. Uses namespace/alias when a name was provided (e.g. team-slug/my-snapshot:default), otherwise falls back to the raw template ID (e.g. abc123:default). */
             snapshotID: string;
         };
-        Team: {
-            /** @description API key for the team */
-            apiKey: string;
-            /** @description Whether the team is the default team */
-            isDefault: boolean;
-            /** @description Name of the team */
-            name: string;
-            /** @description Identifier of the team */
-            teamID: string;
+        /** @description The team's effective resource limits */
+        TeamLimits: {
+            /**
+             * Format: int64
+             * @description Requests per second the team may make to delete endpoints
+             */
+            apiTeamRpsDelete: number;
+            /**
+             * Format: int64
+             * @description Requests per second the team may make to list endpoints
+             */
+            apiTeamRpsList: number;
+            /**
+             * Format: int64
+             * @description Maximum number of sandboxes running at once
+             */
+            concurrentSandboxes: number;
+            /**
+             * Format: int64
+             * @description Maximum number of template builds running at once
+             */
+            concurrentTemplateBuilds: number;
+            /**
+             * Format: int64
+             * @description Free disk space a template build gets when it requests none, in MiB
+             */
+            defaultFreeDiskSizeMb: number;
+            /**
+             * Format: int64
+             * @description Disk size per sandbox, in MiB
+             */
+            diskMb: number;
+            /**
+             * Format: int64
+             * @description Number of days sandbox events are kept
+             */
+            eventsTtlDays: number;
+            /**
+             * Format: int64
+             * @description Maximum free disk space a template build may request, in MiB
+             */
+            maxFreeDiskSizeMb: number;
+            /**
+             * Format: int64
+             * @description Maximum sandbox lifetime, in hours
+             */
+            maxLengthHours: number;
+            /**
+             * Format: int64
+             * @description Maximum memory per sandbox, in MiB
+             */
+            maxRamMb: number;
+            /**
+             * Format: int64
+             * @description Maximum number of secrets the team may store
+             */
+            maxSecrets: number;
+            /**
+             * Format: int64
+             * @description Maximum vCPUs per sandbox
+             */
+            maxVcpu: number;
+        };
+        TeamLimitsResponse: {
+            limits: components["schemas"]["TeamLimits"];
         };
         /** @description Team metric with timestamp */
         TeamMetric: {
@@ -2804,6 +4090,14 @@ export interface components {
              * @description Timestamp of the metric entry in Unix time (seconds since epoch)
              */
             timestampUnix: number;
+        };
+        TeamStatusResponse: {
+            /** @description Why the team is blocked, if a reason was recorded */
+            blockedReason: string | null;
+            /** @description Whether the team is banned */
+            isBanned: boolean;
+            /** @description Whether the team is blocked */
+            isBlocked: boolean;
         };
         TeamUser: {
             /**
@@ -2839,13 +4133,22 @@ export interface components {
              */
             createdAt: string;
             createdBy: components["schemas"]["TeamUser"] | null;
+            /** @description Description of the template */
+            description?: string;
             diskSizeMB: components["schemas"]["DiskSizeMB"];
             envdVersion: components["schemas"]["EnvdVersion"];
+            /** @description Whether the template is one of the platform's default templates. A default template owned by another team carries zero or null usage fields (`spawnCount`, `buildCount`, `lastSpawnedAt`, `createdBy`). */
+            isDefault?: boolean;
             /**
              * Format: date-time
              * @description Time when the template was last used
              */
             lastSpawnedAt: string | null;
+            /** @description Maximum CPU count for resizable templates; absent for fixed-size templates. */
+            maxCpuCount?: components["schemas"]["CPUCount"];
+            /** @description Memory the template's sandboxes can grow to, in MiB; absent for templates whose memory cannot grow. */
+            maxMemoryMB?: components["schemas"]["MemoryMB"];
+            /** @description Memory in MiB a sandbox created from this template starts with: the build's memory, or for a snapshot template of a grown sandbox the size it was taken at. A create that names no memoryMB starts at this size. */
             memoryMB: components["schemas"]["MemoryMB"];
             /** @description Names of the template (namespace/alias format when namespaced) */
             names: string[];
@@ -2889,6 +4192,11 @@ export interface components {
              * @description Time when the build was finished
              */
             finishedAt?: string;
+            /** @description Maximum CPU count for resizable templates; absent for fixed-size templates. */
+            maxCpuCount?: components["schemas"]["CPUCount"];
+            /** @description Memory the template's sandboxes can grow to, in MiB; absent for templates whose memory cannot grow. */
+            maxMemoryMB?: components["schemas"]["MemoryMB"];
+            /** @description Memory in MiB a sandbox created from this build starts with: the build's memory, or for a snapshot of a grown sandbox the size it was taken at. A create that names no memoryMB starts at this size. */
             memoryMB: components["schemas"]["MemoryMB"];
             status: components["schemas"]["TemplateBuildStatus"];
             /**
@@ -2940,6 +4248,10 @@ export interface components {
              */
             alias?: string;
             cpuCount?: components["schemas"]["CPUCount"];
+            /** @description Maximum CPU count the template's sandboxes can be resized to; makes the template resizable. Must be at least cpuCount. */
+            maxCpuCount?: components["schemas"]["CPUCount"];
+            /** @description Memory the template's sandboxes can grow to, in MiB. memoryMB is what they boot with; the rest is added when a sandbox asks for it. Must be at least memoryMB, and the difference a multiple of 128 MiB. */
+            maxMemoryMB?: components["schemas"]["MemoryMB"];
             memoryMB?: components["schemas"]["MemoryMB"];
             minFreeDiskMb?: components["schemas"]["MinFreeDiskMb"];
             /** @description Name of the template. Can include a tag with colon separator (e.g. "my-template" or "my-template:v1"). If tag is included, it will be treated as if the tag was provided in the tags array. */
@@ -2948,7 +4260,7 @@ export interface components {
             tags?: string[];
             /**
              * @deprecated
-             * @description Identifier of the team
+             * @description Identifier of the team, as its UUID or its public project ID (prj_)
              */
             teamID?: string;
         };
@@ -2979,6 +4291,10 @@ export interface components {
          * @enum {string}
          */
         TemplateBuildStatus: "building" | "waiting" | "ready" | "error";
+        TemplateBuildWithTags: components["schemas"]["TemplateBuild"] & {
+            /** @description Tags of the template that point at this build. A tag points at the latest ready build it was assigned to, the build a sandbox created with that tag starts from. */
+            tags: string[];
+        };
         TemplateRequestResponseV3: {
             /**
              * @deprecated
@@ -3003,7 +4319,7 @@ export interface components {
              * @default []
              */
             args?: string[];
-            /** @description Hash of the files used in the step */
+            /** @description Hash of the files used in the step (lowercase hex SHA-256) */
             filesHash?: string;
             /**
              * @description Whether the step should be forced to run regardless of the cache
@@ -3027,6 +4343,65 @@ export interface components {
             /** @description The tag name */
             tag: string;
         };
+        TemplateTagAssignment: {
+            /**
+             * Format: date-time
+             * @description Time when the tag was assigned to the build.
+             */
+            assignedAt: string;
+            /**
+             * Format: uuid
+             * @description Identifier of the tag assignment event.
+             */
+            assignmentId: string;
+            /**
+             * Format: date-time
+             * @description Time when the assigned build was created.
+             */
+            buildCreatedAt: string;
+            /**
+             * Format: date-time
+             * @description Time when the assigned build finished.
+             */
+            buildFinishedAt: string | null;
+            /**
+             * Format: uuid
+             * @description Identifier of the assigned build.
+             */
+            buildId: string;
+        };
+        TemplateTagAssignmentsResponse: {
+            /** @description Ready assignment events for the tag, sorted latest first. */
+            data: components["schemas"]["TemplateTagAssignment"][];
+            /** @description Cursor to pass to the next list request, or `null` if there is no next page. */
+            nextCursor: string | null;
+        };
+        TemplateTagExistsResponse: {
+            /** @description Whether the template tag has at least one ready assignment. */
+            exists: boolean;
+            /** @description Normalized template tag name. */
+            normalizedTag: string;
+        };
+        TemplateTagGroup: {
+            /** @description Ready assignment events for this tag, sorted latest first. */
+            assignments: components["schemas"]["TemplateTagAssignment"][];
+            /** @description Whether more ready assignment events exist beyond the requested assignment limit. */
+            hasMore: boolean;
+            /** @description Template tag name. */
+            tag: string;
+        };
+        TemplateTagGroupsResponse: {
+            /** @description Cursor to pass as `tagsCursor` for the next page, or `null` if there is no next page. */
+            nextCursor: string | null;
+            tags: components["schemas"]["TemplateTagGroup"][];
+        };
+        TemplateTagsCountResponse: {
+            /**
+             * Format: int64
+             * @description Total distinct ready tags for the template.
+             */
+            total: number;
+        };
         TemplateUpdateRequest: {
             /** @description Whether the template is public or only accessible by the team */
             public?: boolean;
@@ -3035,19 +4410,25 @@ export interface components {
             /** @description Names of the template (namespace/alias format when namespaced) */
             names: string[];
         };
-        TemplateWithBuilds: {
+        /** @description A template with its default build. `defaultBuild` is the build a sandbox created without a tag starts from, the latest ready build tagged default; it is absent until such a build is ready. `buildStatus` is the status of the latest build tagged default in any state: it is `building` while a rebuild runs, although sandboxes still start from the default build. */
+        TemplateV2: {
             /**
-             * @deprecated
-             * @description Aliases of the template
+             * Format: int32
+             * @description Number of times the template was built
              */
-            aliases: string[];
-            /** @description List of builds for the template */
-            builds: components["schemas"]["TemplateBuild"][];
+            buildCount: number;
+            buildStatus: components["schemas"]["TemplateBuildStatus"];
             /**
              * Format: date-time
              * @description Time when the template was created
              */
             createdAt: string;
+            createdBy: components["schemas"]["TeamUser"] | null;
+            defaultBuild?: components["schemas"]["TemplateBuild"];
+            /** @description Description of the template */
+            description?: string;
+            /** @description Whether the template is one of the platform's default templates */
+            isDefault: boolean;
             /**
              * Format: date-time
              * @description Time when the template was last used
@@ -3069,6 +4450,10 @@ export interface components {
              * @description Time when the template was last updated
              */
             updatedAt: string;
+        };
+        TemplateWithBuilds: components["schemas"]["Template"] & {
+            /** @description List of builds for the template */
+            builds: components["schemas"]["TemplateBuild"][];
         };
         Volume: {
             /** @description Name of the volume */
@@ -3191,18 +4576,59 @@ export interface components {
     };
     parameters: {
         buildID: string;
+        /**
+         * @description Optional team-scoped key for retrying the request. Use 1 to 255 lowercase ASCII letters,
+         *     digits, or hyphens (a-z, 0-9, -), such as a lowercase UUID. The HTTP method, path, query,
+         *     and request content identify the request. When idempotency is enabled, a matching retry of
+         *     a completed request replays its status and body, including the IDs of any resources it
+         *     created, without repeating the operation. A failure explicitly classified as safe to retry
+         *     (Should-Retry: true) permits a fresh attempt with the same key and request. Only one
+         *     attempt can run at a time. A different request returns 409 with error_code
+         *     idempotency_request_mismatch. A matching request whose original has no recorded response
+         *     yet and is within its expected response window returns 409 with error_code
+         *     idempotency_in_progress. A matching request whose original has no recorded response and
+         *     whose expected response deadline has passed or is unknown returns 422 with error_code
+         *     idempotency_outcome_unknown. These conflicts and unknown outcomes do not execute the
+         *     request again. If the key's record is unavailable or idempotency is misconfigured, the
+         *     request returns 503; Should-Retry tells whether to retry with the same key. After the
+         *     retention period expires, the key can start a new operation.
+         */
+        idempotencyKey: string;
         /** @description Maximum number of items to return per page */
         paginationLimit: number;
         /** @description Cursor to start the list from */
         paginationNextToken: string;
         sandboxID: string;
         secretID: string;
+        tag: string;
+        /** @description Maximum number of ready assignment rows to return per tag. */
+        tagAssignmentLimit: number;
+        /** @description Cursor returned by the previous list response in `assigned_at|assignment_id` format. */
+        tagAssignmentsCursor: string;
+        /** @description Maximum number of assignment rows to return per page. */
+        tagAssignmentsLimit: number;
+        /** @description Cursor returned by the previous list response in `{sort}|{latest_assigned_at}|{tag}` format (sort-tagged, RFC3339Nano). */
+        tagGroupsCursor: string;
+        /** @description Maximum number of distinct tags to return per page. */
+        tagGroupsLimit: number;
+        /** @description Substring filter on tag name. Allowed characters are `a-z`, `0-9`, `.`, `_`, `-`. */
+        tagGroupsSearch: string;
+        /** @description Sort order for the returned tag groups. */
+        tagGroupsSort: "latest_desc" | "latest_asc" | "name_asc" | "name_desc";
+        /** @description Template tag name to check. */
+        tagQuery: string;
+        /** @description Identifier of the team, as its UUID or its public project ID (prj_) */
         teamID: string;
+        /** @description Comma-separated list of build statuses to include. Every status when omitted. */
+        templateBuildStatuses: components["schemas"]["TemplateBuildStatus"][];
+        /** @description Comma-separated list of tags. Only the builds these tags point at are returned. Every build when omitted. */
+        templateBuildTags: string[];
         templateID: string;
         volumeID: string;
     };
     requestBodies: never;
     headers: {
+        ShouldRetry: boolean;
         /** @description Cursor to fetch the next page of results, if more exist */
         XNextToken: string;
         /** @description Number of running sandboxes matching the filters, before pagination is applied. Only present when running sandboxes were requested. */

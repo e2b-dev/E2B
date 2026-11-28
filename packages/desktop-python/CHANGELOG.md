@@ -1,5 +1,29 @@
 # @e2b/desktop-python
 
+## 2.7.2
+
+### Patch Changes
+
+- 2416fdb: Require `pillow` 13 (`pillow>=13.0.0,<14`) to pick up the fixes for CVE-2026-112404 and CVE-2026-112895
+
+## 2.7.1
+
+### Patch Changes
+
+- d7ed073: Remove Python 3.10 compatibility shims (Python >=3.11 is already required).
+
+## 2.7.0
+
+### Minor Changes
+
+- 547decc: Require Python 3.11 or newer (Python 3.10 is no longer supported).
+
+## 2.6.1
+
+### Patch Changes
+
+- 4065e93: Require `urllib3>=2.8.0` so installs pick up the fixes for CVE-2026-97687 (HTTPS proxy TLS configuration ignored) and CVE-2026-97689 (unbounded chunk-size line buffering).
+
 ## 2.6.0
 
 ### Minor Changes

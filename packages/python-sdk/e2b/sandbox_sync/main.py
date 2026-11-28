@@ -3,12 +3,10 @@ import json
 import logging
 import shlex
 import uuid
-from typing import Dict, List, Optional, Union, overload
+from typing import Dict, List, Optional, Self, Union, Unpack, overload
 
 import httpx
 from packaging.version import Version
-from typing_extensions import Self, Unpack
-
 from e2b.api.client.types import Unset
 from e2b.api.client_sync import get_envd_api
 from e2b.connection_config import ApiParams, ConnectionConfig
@@ -29,7 +27,9 @@ from e2b.sandbox.sandbox_api import (
     SandboxNetworkOpts,
     SandboxNetworkUpdate,
     SandboxOnResume,
+    SandboxOnResumeOptions,
     SnapshotInfo,
+    SnapshotMode,
 )
 from e2b.sandbox.utils import class_method_variant
 from e2b.sandbox_sync.commands.command import Commands
@@ -179,6 +179,10 @@ class Sandbox(SandboxApi):
         lifecycle: Optional[SandboxLifecycle] = None,
         volume_mounts: Optional[SandboxVolumeMount] = None,
         logger: Optional[logging.Logger] = None,
+        idempotency_key: Optional[str] = None,
+        *,
+        cpu_count: Optional[int] = None,
+        memory_mb: Optional[int] = None,
         **opts: Unpack[ApiParams],
     ) -> Self:
         """
@@ -195,9 +199,15 @@ class Sandbox(SandboxApi):
         :param mcp: MCP server to enable in the sandbox
         :param network: Sandbox network configuration. ``allow_out``/``deny_out`` may also be a callable receiving a :class:`SandboxNetworkSelectorContext` (``ctx.all_traffic``, ``ctx.rules``) and returning a list of strings. Per-host transform rules are nested under ``network.rules``; a rule's ``transform`` may be a callable receiving a :class:`SandboxNetworkTransformContext` of placeholder strings (``ctx.iam.tokens[name]``).
         :param iam: Sandbox workload identity configuration. A non-empty ``tokens`` map enables workload identity for the sandbox; token definitions can be created with :meth:`Secret.iam_token`. Example: ``{"tokens": {"aws": Secret.iam_token(audience="sts.amazonaws.com", token_type="JWT-SVID")}}``. Registered tokens are exposed to ``network.rules`` ``transform`` callables as ``ctx.iam.tokens[name]`` placeholders, which the egress proxy resolves per request
-        :param lifecycle: Sandbox lifecycle configuration — ``on_timeout``: ``"kill"`` or ``"pause"`` (omitted from the request when unset, leaving the API's default, currently ``"kill"``, in effect), or an object ``{"action": "pause"|"kill", "keep_memory": bool}`` where ``keep_memory`` set to ``False`` makes a timeout auto-pause filesystem-only (cold-boots on resume; cannot be combined with ``auto_resume``); an omitted ``keep_memory`` leaves the snapshot kind to the API; ``auto_resume``: leave unset to let the API pick the behavior, set ``False`` to opt out explicitly, or ``True`` (only when ``on_timeout`` action is ``"pause"``). Example: ``{"on_timeout": {"action": "pause", "keep_memory": False}}``
+        :param lifecycle: Sandbox lifecycle configuration — ``on_timeout``: ``"kill"`` or ``"pause"`` (omitted from the request when unset, leaving the API's default, currently ``"kill"``, in effect), or an object ``{"action": "pause"|"kill", "mode": "full"|"filesystem"}`` where ``mode`` set to ``"filesystem"`` makes a timeout auto-pause filesystem-only (cold-boots on resume; cannot be combined with ``auto_resume``); an omitted ``mode`` leaves the snapshot kind to the API (``keep_memory`` is a deprecated alias); ``auto_resume``: leave unset to let the API pick the behavior, set ``False`` to opt out explicitly, or ``True`` (only when ``on_timeout`` action is ``"pause"``). Example: ``{"on_timeout": {"action": "pause", "mode": "filesystem"}}``
         :param volume_mounts: Dictionary mapping mount paths to Volume instances or volume names
         :param logger: Logger used for request and response logging for this sandbox. Accepts any standard library `logging.Logger`. When omitted, no request/response logging is emitted.
+        :param idempotency_key: Idempotency key sent as the ``Idempotency-Key``
+            header when creating a sandbox. Retries reuse it. Keys must contain
+            1–255 lowercase ASCII letters, digits or hyphens (e.g. a lowercase
+            UUID), otherwise ``InvalidArgumentException`` is raised.
+        :param cpu_count: CPUs to start with, from 1 to the template's ``max_cpu_count``. Defaults to the template's ``cpu_count``. Fixed-size templates accept only their own ``cpu_count``.
+        :param memory_mb: Memory in MiB to start with, from the template's ``memory_mb`` up to its ``max_memory_mb``, in steps of 128 MiB. Defaults to the template's ``memory_mb``. Templates without a ``max_memory_mb`` accept only their own ``memory_mb``.
 
         :return: A Sandbox instance for the new sandbox
 
@@ -230,6 +240,9 @@ class Sandbox(SandboxApi):
             lifecycle=lifecycle,
             volume_mounts=transformed_mounts,
             logger=logger,
+            idempotency_key=idempotency_key,
+            cpu_count=cpu_count,
+            memory_mb=memory_mb,
             **opts,
         )
 
@@ -261,7 +274,7 @@ class Sandbox(SandboxApi):
         self,
         timeout: Optional[int] = None,
         *,
-        on_resume: SandboxOnResume = "restore",
+        on_resume: Union[SandboxOnResume, SandboxOnResumeOptions, None] = "restore",
         **opts: Unpack[ApiParams],
     ) -> Self:
         """
@@ -281,6 +294,15 @@ class Sandbox(SandboxApi):
             deployment built from `e2b-dev/runtime` at or after the commit that added the `memory`
             field to connect/resume (2026-08-20). An older control plane drops the field and
             restores memory while answering as if the request had succeeded.
+            Pass a ``SandboxOnResumeOptions`` dict (``action``, ``memory_mb``, ``cpu_count``) to also
+            choose the memory and CPUs it resumes with. A sandbox that is already running keeps its
+            sizes and they are ignored. For a paused sandbox, a size its template or the team cannot
+            take is refused by the API; a size it can take is ignored when another request is already
+            resuming the sandbox. Read them back with ``get_info()``. The sizes need a control plane
+            built from `e2b-dev/runtime` at or after 2026-11-25; an older one drops them and resumes
+            at the paused sizes with no error. An unknown action or key, or a size that is not a
+            positive integer, raises `InvalidArgumentException`.
+        :raises GuestUnresponsiveException: when the paused sandbox's snapshot was taken while its guest agent was not responding (``envd_unresponsive_at_pause``); connect with ``on_resume="reboot"``.
         :return: A running sandbox instance
 
         @example
@@ -302,7 +324,7 @@ class Sandbox(SandboxApi):
         timeout: Optional[int] = None,
         logger: Optional[logging.Logger] = None,
         *,
-        on_resume: SandboxOnResume = "restore",
+        on_resume: Union[SandboxOnResume, SandboxOnResumeOptions, None] = "restore",
         **opts: Unpack[ApiParams],
     ) -> "Sandbox":
         """
@@ -324,6 +346,15 @@ class Sandbox(SandboxApi):
             deployment built from `e2b-dev/runtime` at or after the commit that added the `memory`
             field to connect/resume (2026-08-20). An older control plane drops the field and
             restores memory while answering as if the request had succeeded.
+            Pass a ``SandboxOnResumeOptions`` dict (``action``, ``memory_mb``, ``cpu_count``) to also
+            choose the memory and CPUs it resumes with. A sandbox that is already running keeps its
+            sizes and they are ignored. For a paused sandbox, a size its template or the team cannot
+            take is refused by the API; a size it can take is ignored when another request is already
+            resuming the sandbox. Read them back with ``get_info()``. The sizes need a control plane
+            built from `e2b-dev/runtime` at or after 2026-11-25; an older one drops them and resumes
+            at the paused sizes with no error. An unknown action or key, or a size that is not a
+            positive integer, raises `InvalidArgumentException`.
+        :raises GuestUnresponsiveException: when the paused sandbox's snapshot was taken while its guest agent was not responding (``envd_unresponsive_at_pause``); connect with ``on_resume="reboot"``.
         :return: A running sandbox instance
 
         @example
@@ -342,7 +373,7 @@ class Sandbox(SandboxApi):
         self,
         timeout: Optional[int] = None,
         *,
-        on_resume: SandboxOnResume = "restore",
+        on_resume: Union[SandboxOnResume, SandboxOnResumeOptions, None] = "restore",
         **opts: Unpack[ApiParams],
     ) -> Self:
         """
@@ -362,6 +393,15 @@ class Sandbox(SandboxApi):
             deployment built from `e2b-dev/runtime` at or after the commit that added the `memory`
             field to connect/resume (2026-08-20). An older control plane drops the field and
             restores memory while answering as if the request had succeeded.
+            Pass a ``SandboxOnResumeOptions`` dict (``action``, ``memory_mb``, ``cpu_count``) to also
+            choose the memory and CPUs it resumes with. A sandbox that is already running keeps its
+            sizes and they are ignored. For a paused sandbox, a size its template or the team cannot
+            take is refused by the API; a size it can take is ignored when another request is already
+            resuming the sandbox. Read them back with ``get_info()``. The sizes need a control plane
+            built from `e2b-dev/runtime` at or after 2026-11-25; an older one drops them and resumes
+            at the paused sizes with no error. An unknown action or key, or a size that is not a
+            positive integer, raises `InvalidArgumentException`.
+        :raises GuestUnresponsiveException: when the paused sandbox's snapshot was taken while its guest agent was not responding (``envd_unresponsive_at_pause``); connect with ``on_resume="reboot"``.
         :return: A running sandbox instance
 
         @example
@@ -409,7 +449,7 @@ class Sandbox(SandboxApi):
         (e.g. 429 to `RateLimitException`).
 
         :param timeout: Timeout for the forked sandboxes in **seconds**.
-        :param count: Number of forked sandboxes to create.
+        :param count: Number of forked sandboxes to create. An integer between 1 and 20. Omitted, the API default applies.
 
         :return: List with one entry per requested fork — a sandbox instance or an exception
 
@@ -448,7 +488,7 @@ class Sandbox(SandboxApi):
 
         :param sandbox_id: Sandbox ID
         :param timeout: Timeout for the forked sandboxes in **seconds**.
-        :param count: Number of forked sandboxes to create.
+        :param count: Number of forked sandboxes to create. An integer between 1 and 20. Omitted, the API default applies.
         :param logger: Logger used for request and response logging for the forked sandboxes. Accepts any standard library `logging.Logger`. When omitted, no request/response logging is emitted.
 
         :return: List with one entry per requested fork — a sandbox instance or an exception
@@ -485,7 +525,7 @@ class Sandbox(SandboxApi):
         (e.g. 429 to `RateLimitException`).
 
         :param timeout: Timeout for the forked sandboxes in **seconds**.
-        :param count: Number of forked sandboxes to create.
+        :param count: Number of forked sandboxes to create. An integer between 1 and 20. Omitted, the API default applies.
 
         :return: List with one entry per requested fork — a sandbox instance or an exception
 
@@ -608,6 +648,99 @@ class Sandbox(SandboxApi):
         SandboxApi._cls_set_timeout(
             sandbox_id=self.sandbox_id,
             timeout=timeout,
+            **self.connection_config.get_api_params(**opts),
+        )
+
+    @overload
+    def set_paused_retention(
+        self,
+        paused_retention: Optional[int],
+        **opts: Unpack[ApiParams],
+    ) -> None:
+        """
+        Set how long the sandbox may stay paused and unused before it is deleted,
+        replacing the retention set on create or by an earlier call.
+
+        For a paused sandbox the clock restarts: it is deleted `paused_retention`
+        seconds after this call, or never when the retention is removed. A running
+        sandbox keeps the new retention for when its current run ends.
+
+        :param paused_retention: Paused retention in **seconds**, from 1 hour
+            (``3_600``) to 100 years (``3_153_600_000``), or ``None`` to remove it.
+        """
+        ...
+
+    @overload
+    @staticmethod
+    def set_paused_retention(
+        sandbox_id: str,
+        paused_retention: Optional[int],
+        **opts: Unpack[ApiParams],
+    ) -> None:
+        """
+        Set how long the sandbox specified by sandbox ID may stay paused and unused
+        before it is deleted, replacing the retention set on create or by an earlier
+        call.
+
+        For a paused sandbox the clock restarts: it is deleted `paused_retention`
+        seconds after this call, or never when the retention is removed. A running
+        sandbox keeps the new retention for when its current run ends.
+
+        :param sandbox_id: Sandbox ID
+        :param paused_retention: Paused retention in **seconds**, from 1 hour
+            (``3_600``) to 100 years (``3_153_600_000``), or ``None`` to remove it.
+        :param api_key: E2B API key to use for authentication, defaults to ``E2B_API_KEY`` environment variable
+        :param api_headers: Additional headers to send with E2B API requests
+        :param headers: Additional headers to send with the request (deprecated, use ``api_headers``)
+        :param domain: E2B domain to use, defaults to ``E2B_DOMAIN`` environment variable
+        :param debug: Debug mode, defaults to ``E2B_DEBUG`` environment variable; the call does nothing in debug mode
+        :param request_timeout: Timeout for the request in **seconds**, defaults to 60 seconds
+        :param retries: Number of control-plane retries for retryable responses, defaults to 3
+        :param proxy: Proxy to use for the request
+        :param http_version: HTTP version for the request, defaults to ``E2B_HTTP_VERSION`` environment variable or ``"2"``
+        :param api_url: URL to use for the API (deprecated, for internal use only)
+        :param sandbox_url: URL to connect to the sandbox (deprecated)
+        :param validate_api_key: Deprecated, has no effect
+
+        :raises InvalidArgumentException: If ``paused_retention`` is not an ``int``.
+        :raises SandboxNotFoundException: If the sandbox does not exist.
+        :raises SandboxException: With status 400 if ``paused_retention`` is outside
+            the range, and with status 409 while the sandbox is changing state
+            (pausing or resuming); retry once it settles.
+        """
+        ...
+
+    @class_method_variant("_cls_set_paused_retention")
+    def set_paused_retention(
+        self,
+        paused_retention: Optional[int],
+        **opts: Unpack[ApiParams],
+    ) -> None:
+        """
+        Set how long the sandbox may stay paused and unused before it is deleted,
+        replacing the retention set on create or by an earlier call.
+
+        For a paused sandbox the clock restarts: it is deleted `paused_retention`
+        seconds after this call, or never when the retention is removed. A running
+        sandbox keeps the new retention for when its current run ends.
+
+        :param paused_retention: Paused retention in **seconds**, from 1 hour
+            (``3_600``) to 100 years (``3_153_600_000``), or ``None`` to remove it.
+
+        :raises InvalidArgumentException: If ``paused_retention`` is not an ``int``.
+        :raises SandboxNotFoundException: If the sandbox does not exist.
+        :raises SandboxException: With status 400 if ``paused_retention`` is outside
+            the range, and with status 409 while the sandbox is changing state
+            (pausing or resuming); retry once it settles.
+
+        Example::
+
+            sandbox.set_paused_retention(24 * 3600)  # delete after a day paused
+            sandbox.set_paused_retention(None)  # keep it until deleted explicitly
+        """
+        SandboxApi._cls_set_paused_retention(
+            sandbox_id=self.sandbox_id,
+            paused_retention=paused_retention,
             **self.connection_config.get_api_params(**opts),
         )
 
@@ -784,12 +917,17 @@ class Sandbox(SandboxApi):
     def pause(
         self,
         keep_memory: Optional[bool] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
+        strict: bool = False,
         **opts: Unpack[ApiParams],
     ) -> bool:
         """
         Pause the sandbox.
 
-        :param keep_memory: When `False`, the in-memory state is dropped and only the filesystem is persisted (no memory snapshot); resuming such a sandbox cold-boots (reboots) it from disk.
+        :param keep_memory: :deprecated: Use `mode` instead: `keep_memory=False` is `mode="filesystem"`, `keep_memory=True` is `mode="full"`.
+        :param mode: What the pause persists. With `"filesystem"`, the in-memory state is dropped and only the filesystem is persisted; resuming such a sandbox cold-boots (reboots) it from disk, losing running processes and open connections. Defaults to `"full"` (memory and filesystem).
+        :param strict: Refuse the pause when the sandbox's guest agent (envd) does not respond: it raises :class:`ServiceBusyException` and the sandbox keeps running. Otherwise the memory snapshot is taken anyway and marked (`envd_unresponsive_at_pause` in sandbox info); such a sandbox then resumes only with `on_resume="reboot"`, which cold-boots it from disk. A `mode="filesystem"` pause always requires a responding guest agent.
 
         :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
         """
@@ -800,13 +938,18 @@ class Sandbox(SandboxApi):
     def pause(
         sandbox_id: str,
         keep_memory: Optional[bool] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
+        strict: bool = False,
         **opts: Unpack[ApiParams],
     ) -> bool:
         """
         Pause the sandbox specified by sandbox ID.
 
         :param sandbox_id: Sandbox ID
-        :param keep_memory: When `False`, the in-memory state is dropped and only the filesystem is persisted (no memory snapshot); resuming such a sandbox cold-boots (reboots) it from disk.
+        :param keep_memory: :deprecated: Use `mode` instead: `keep_memory=False` is `mode="filesystem"`, `keep_memory=True` is `mode="full"`.
+        :param mode: What the pause persists. With `"filesystem"`, the in-memory state is dropped and only the filesystem is persisted; resuming such a sandbox cold-boots (reboots) it from disk, losing running processes and open connections. Defaults to `"full"` (memory and filesystem).
+        :param strict: Refuse the pause when the sandbox's guest agent (envd) does not respond: it raises :class:`ServiceBusyException` and the sandbox keeps running. Otherwise the memory snapshot is taken anyway and marked (`envd_unresponsive_at_pause` in sandbox info); such a sandbox then resumes only with `on_resume="reboot"`, which cold-boots it from disk. A `mode="filesystem"` pause always requires a responding guest agent.
 
         :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
         """
@@ -816,12 +959,17 @@ class Sandbox(SandboxApi):
     def pause(
         self,
         keep_memory: Optional[bool] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
+        strict: bool = False,
         **opts: Unpack[ApiParams],
     ) -> bool:
         """
         Pause the sandbox.
 
-        :param keep_memory: When `False`, the in-memory state is dropped and only the filesystem is persisted (no memory snapshot); resuming such a sandbox cold-boots (reboots) it from disk, losing running processes and open connections.
+        :param keep_memory: :deprecated: Use `mode` instead: `keep_memory=False` is `mode="filesystem"`, `keep_memory=True` is `mode="full"`.
+        :param mode: What the pause persists. With `"filesystem"`, the in-memory state is dropped and only the filesystem is persisted; resuming such a sandbox cold-boots (reboots) it from disk, losing running processes and open connections. Defaults to `"full"` (memory and filesystem).
+        :param strict: Refuse the pause when the sandbox's guest agent (envd) does not respond: it raises :class:`ServiceBusyException` and the sandbox keeps running. Otherwise the memory snapshot is taken anyway and marked (`envd_unresponsive_at_pause` in sandbox info); such a sandbox then resumes only with `on_resume="reboot"`, which cold-boots it from disk. A `mode="filesystem"` pause always requires a responding guest agent.
 
         :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
         """
@@ -829,6 +977,8 @@ class Sandbox(SandboxApi):
         return SandboxApi._cls_pause(
             sandbox_id=self.sandbox_id,
             keep_memory=keep_memory,
+            mode=mode,
+            strict=strict,
             **self.connection_config.get_api_params(**opts),
         )
 
@@ -836,6 +986,8 @@ class Sandbox(SandboxApi):
     def beta_pause(
         self,
         keep_memory: Optional[bool] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
     ) -> bool: ...
 
@@ -844,6 +996,8 @@ class Sandbox(SandboxApi):
     def beta_pause(
         sandbox_id: str,
         keep_memory: Optional[bool] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
     ) -> bool: ...
 
@@ -851,6 +1005,8 @@ class Sandbox(SandboxApi):
     def beta_pause(
         self,
         keep_memory: Optional[bool] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
     ) -> bool:
         """
@@ -858,12 +1014,14 @@ class Sandbox(SandboxApi):
 
         :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
         """
-        return self.pause(keep_memory=keep_memory, **opts)
+        return self.pause(keep_memory=keep_memory, mode=mode, **opts)
 
     @overload
     def create_snapshot(
         self,
         name: Optional[str] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
     ) -> SnapshotInfo:
         """
@@ -876,6 +1034,8 @@ class Sandbox(SandboxApi):
         Use the returned `snapshot_id` with `Sandbox.create(snapshot_id)` to create a new sandbox from the snapshot.
 
         :param name: Optional name for the snapshot template. If a snapshot template with this name already exists, a new build will be assigned to the existing template instead of creating a new one.
+        :param mode: What the snapshot persists. With `"filesystem"`, only the filesystem is persisted: the snapshot is smaller and faster to take, and sandboxes created from it cold-boot (start fresh from disk) instead of restoring memory, so they begin without the running processes, in-memory state and open connections of the source sandbox. The source sandbox keeps running either way. Defaults to `"full"` (memory and filesystem).
+        :raises SandboxException: when the API refuses a filesystem-only snapshot (``mode="filesystem"``). ``status_code`` 400 means the feature is not enabled for the team (``snapshot_filesystem_only_disabled``); 409 means the sandbox's node runs an orchestrator that predates the option (``snapshot_filesystem_only_unsupported_node``). A full memory snapshot still works in both cases; for 409, pause and resume the sandbox and retry.
 
         :return: Snapshot information including the snapshot ID and names
         """
@@ -886,6 +1046,8 @@ class Sandbox(SandboxApi):
     def create_snapshot(
         sandbox_id: str,
         name: Optional[str] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
     ) -> SnapshotInfo:
         """
@@ -895,6 +1057,8 @@ class Sandbox(SandboxApi):
 
         :param sandbox_id: Sandbox ID
         :param name: Optional name for the snapshot template. If a snapshot template with this name already exists, a new build will be assigned to the existing template instead of creating a new one.
+        :param mode: What the snapshot persists. With `"filesystem"`, only the filesystem is persisted: the snapshot is smaller and faster to take, and sandboxes created from it cold-boot (start fresh from disk) instead of restoring memory, so they begin without the running processes, in-memory state and open connections of the source sandbox. The source sandbox keeps running either way. Defaults to `"full"` (memory and filesystem).
+        :raises SandboxException: when the API refuses a filesystem-only snapshot (``mode="filesystem"``). ``status_code`` 400 means the feature is not enabled for the team (``snapshot_filesystem_only_disabled``); 409 means the sandbox's node runs an orchestrator that predates the option (``snapshot_filesystem_only_unsupported_node``). A full memory snapshot still works in both cases; for 409, pause and resume the sandbox and retry.
 
         :return: Snapshot information including the snapshot ID and names
         """
@@ -904,6 +1068,8 @@ class Sandbox(SandboxApi):
     def create_snapshot(
         self,
         name: Optional[str] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
     ) -> SnapshotInfo:
         """
@@ -916,12 +1082,15 @@ class Sandbox(SandboxApi):
         Use the returned `snapshot_id` with `Sandbox.create(snapshot_id)` to create a new sandbox from the snapshot.
 
         :param name: Optional name for the snapshot template. If a snapshot template with this name already exists, a new build will be assigned to the existing template instead of creating a new one.
+        :param mode: What the snapshot persists. With `"filesystem"`, only the filesystem is persisted: the snapshot is smaller and faster to take, and sandboxes created from it cold-boot (start fresh from disk) instead of restoring memory, so they begin without the running processes, in-memory state and open connections of the source sandbox. The source sandbox keeps running either way. Defaults to `"full"` (memory and filesystem).
+        :raises SandboxException: when the API refuses a filesystem-only snapshot (``mode="filesystem"``). ``status_code`` 400 means the feature is not enabled for the team (``snapshot_filesystem_only_disabled``); 409 means the sandbox's node runs an orchestrator that predates the option (``snapshot_filesystem_only_unsupported_node``). A full memory snapshot still works in both cases; for 409, pause and resume the sandbox and retry.
 
         :return: Snapshot information including the snapshot ID and names
         """
         return SandboxApi._cls_create_snapshot(
             sandbox_id=self.sandbox_id,
             name=name,
+            mode=mode,
             **self.connection_config.get_api_params(**opts),
         )
 
@@ -1041,7 +1210,7 @@ class Sandbox(SandboxApi):
         timeout: Optional[int] = None,
         logger: Optional[logging.Logger] = None,
         *,
-        on_resume: SandboxOnResume = "restore",
+        on_resume: Union[SandboxOnResume, SandboxOnResumeOptions, None] = "restore",
         **opts: Unpack[ApiParams],
     ) -> Self:
         params = cls._resolve_api_params(**opts)
@@ -1152,6 +1321,9 @@ class Sandbox(SandboxApi):
         lifecycle: Optional[SandboxLifecycle] = None,
         volume_mounts: Optional[list] = None,
         logger: Optional[logging.Logger] = None,
+        idempotency_key: Optional[str] = None,
+        cpu_count: Optional[int] = None,
+        memory_mb: Optional[int] = None,
         **opts: Unpack[ApiParams],
     ) -> Self:
         params = cls._resolve_api_params(**opts)
@@ -1177,6 +1349,9 @@ class Sandbox(SandboxApi):
                 lifecycle=lifecycle,
                 volume_mounts=volume_mounts,
                 logger=logger,
+                idempotency_key=idempotency_key,
+                cpu_count=cpu_count,
+                memory_mb=memory_mb,
                 **params,
             )
 

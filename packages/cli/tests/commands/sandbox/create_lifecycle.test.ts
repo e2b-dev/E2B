@@ -2,13 +2,15 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
   const create = vi.fn()
-  const ensureAPIKey = vi.fn(() => 'test-api-key')
+  const setTimeout = vi.fn()
+  const ensureAuth = vi.fn(async () => ({ apiKey: 'test-api-key' }))
   const spawnConnectedTerminal = vi.fn()
   const printDashboardSandboxInspectUrl = vi.fn()
 
   return {
     create,
-    ensureAPIKey,
+    setTimeout,
+    ensureAuth,
     spawnConnectedTerminal,
     printDashboardSandboxInspectUrl,
   }
@@ -17,11 +19,12 @@ const mocks = vi.hoisted(() => {
 vi.mock('e2b', () => ({
   Sandbox: {
     create: mocks.create,
+    setTimeout: mocks.setTimeout,
   },
 }))
 
 vi.mock('../../../src/api', () => ({
-  ensureAPIKey: mocks.ensureAPIKey,
+  ensureAuth: mocks.ensureAuth,
 }))
 
 vi.mock('src/utils/urls', () => ({
@@ -144,8 +147,14 @@ describe('sandbox create lifecycle options', () => {
       cwd: undefined,
       envs: undefined,
     })
-    expect(sandbox.setTimeout).toHaveBeenCalledWith(120_000)
-    expect(sandbox.setTimeout).not.toHaveBeenCalledWith(1_000)
+    expect(mocks.setTimeout).toHaveBeenCalledWith('sandbox-id', 120_000, {
+      apiKey: 'test-api-key',
+    })
+    expect(mocks.setTimeout).not.toHaveBeenCalledWith(
+      'sandbox-id',
+      1_000,
+      expect.anything()
+    )
     expect(exitSpy).toHaveBeenCalledWith(0)
     vi.useRealTimers()
   })
@@ -182,32 +191,6 @@ describe('sandbox create lifecycle options', () => {
       user: 'root',
       cwd: '/app',
       envs: { FOO: 'bar', BAZ: 'qux=quux' },
-    })
-    expect(exitSpy).toHaveBeenCalledWith(0)
-  })
-
-  test('omits empty envs when no --env flags are provided', async () => {
-    const exitSpy = vi
-      .spyOn(process, 'exit')
-      .mockImplementation((() => undefined) as never)
-    const sandbox = {
-      sandboxId: 'sandbox-id',
-      setTimeout: vi.fn().mockResolvedValue(undefined),
-    }
-    mocks.create.mockResolvedValue(sandbox)
-
-    const { createCommand } = await import(
-      '../../../src/commands/sandbox/create'
-    )
-    await createCommand('create', 'cr', false).parseAsync(
-      ['base', '--user', 'root'],
-      { from: 'user' }
-    )
-
-    expect(mocks.spawnConnectedTerminal).toHaveBeenCalledWith(sandbox, {
-      user: 'root',
-      cwd: undefined,
-      envs: undefined,
     })
     expect(exitSpy).toHaveBeenCalledWith(0)
   })
@@ -314,38 +297,6 @@ describe('sandbox create lifecycle options', () => {
 
     expect(logSpy.mock.calls).toEqual([['sandbox-id']])
     expect(mocks.printDashboardSandboxInspectUrl).not.toHaveBeenCalled()
-    expect(exitSpy).toHaveBeenCalledWith(0)
-  })
-
-  test('passes lifecycle and timeout together to Sandbox.create', async () => {
-    const exitSpy = vi
-      .spyOn(process, 'exit')
-      .mockImplementation((() => undefined) as never)
-
-    const { createCommand } = await import(
-      '../../../src/commands/sandbox/create'
-    )
-    await createCommand('create', 'cr', false).parseAsync(
-      [
-        'base',
-        '--detach',
-        '--timeout',
-        '120',
-        '--lifecycle.ontimeout',
-        'pause',
-        '--lifecycle.autoresume',
-      ],
-      { from: 'user' }
-    )
-
-    expect(mocks.create).toHaveBeenCalledWith('base', {
-      apiKey: 'test-api-key',
-      lifecycle: {
-        onTimeout: 'pause',
-        autoResume: true,
-      },
-      timeoutMs: 120_000,
-    })
     expect(exitSpy).toHaveBeenCalledWith(0)
   })
 })

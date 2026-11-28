@@ -8,10 +8,13 @@ import {
 import { BuildError, InvalidArgumentError } from '../errors'
 import { runtime, shellQuote } from '../utils'
 import { callableTemplate } from './callable'
+import { TemplateBuildPaginator, TemplatePaginator } from './paginator'
 import {
   assignTags,
   checkAliasExists,
   getTemplateTags,
+  getTemplateInfo,
+  deleteTemplate,
   removeTags,
   getBuildStatus,
   getFileUploadLink,
@@ -35,10 +38,13 @@ import {
   McpServerName,
   RegistryConfig,
   TemplateBuilder,
+  TemplateBuildListOpts,
   TemplateBuildStatusResponse,
   TemplateClass,
+  TemplateDetail,
   TemplateFinal,
   TemplateFromImage,
+  TemplateListOpts,
   TemplateOptions,
   TemplateTag,
   TemplateTagInfo,
@@ -51,6 +57,7 @@ import {
   padOctal,
   readDockerignore,
   readGCPServiceAccountJSON,
+  validateNameOrIdWithoutTag,
   validateRelativePath,
 } from './utils'
 
@@ -430,6 +437,122 @@ export class TemplateBase
     )
   }
 
+  /**
+   * Get a template with its default build.
+   *
+   * `defaultBuild` is the build sandboxes start from, and is not set until one
+   * is ready. `buildStatus` follows the latest build tagged `default`, so it
+   * can show a rebuild that is still running. For the build another tag points
+   * at, use `Template.listBuilds(nameOrId, { tags: [tag] })`.
+   *
+   * @param nameOrId Name or ID of one of your team's templates, without a tag
+   * @param options Authentication options
+   * @returns The template ID, names, visibility, `buildStatus` of the latest
+   * `default`-tagged build, build and spawn counts, timestamps, and
+   * `defaultBuild` (its build ID, status, `cpuCount`, `maxCpuCount`,
+   * `memoryMB`, `maxMemoryMB` and disk size); `defaultBuild` is `undefined`
+   * until a build is ready
+   * @throws InvalidArgumentError if `nameOrId` is not a name or ID, or
+   * includes a tag
+   * @throws TemplateNotFoundError if the template is not found
+   *
+   * @example
+   * ```ts
+   * const info = await Template.getInfo('my-template')
+   * console.log(info.defaultBuild?.cpuCount, info.defaultBuild?.maxCpuCount)
+   * ```
+   */
+  static async getInfo(
+    nameOrId: string,
+    options?: ConnectionOpts
+  ): Promise<TemplateDetail> {
+    validateNameOrIdWithoutTag(nameOrId)
+
+    const config = new ConnectionConfig(this.resolveOpts(options))
+    const client = new ApiClient(config)
+    return getTemplateInfo(
+      client,
+      { templateID: nameOrId },
+      config.getSignal(undefined, options?.signal)
+    )
+  }
+
+  /**
+   * List the builds of a template, newest first.
+   *
+   * @param nameOrId Name or ID of one of your team's templates, without a tag
+   * @param opts connection, filter and pagination options.
+   *
+   * @returns a {@link TemplateBuildPaginator} that yields pages of builds,
+   * each with the tags that point at it. Drain it with
+   * `while (paginator.hasNext) await paginator.nextItems()`. Fetching a page
+   * throws `TemplateNotFoundError` if the template is not found.
+   * @throws InvalidArgumentError if `nameOrId` is not a name or ID or includes
+   * a tag, a filter is not a list, a status is unknown, or a tag is empty or
+   * contains a comma
+   *
+   * @example
+   * ```ts
+   * // The build the `v2` tag points at, with its CPU counts
+   * const [build] = await Template.listBuilds('my-template', {
+   *   tags: ['v2'],
+   * }).nextItems()
+   * console.log(build?.cpuCount, build?.maxCpuCount)
+   * ```
+   */
+  static listBuilds(
+    nameOrId: string,
+    opts?: TemplateBuildListOpts
+  ): TemplateBuildPaginator {
+    return new TemplateBuildPaginator(nameOrId, this.resolveOpts(opts))
+  }
+
+  /**
+   * List the project's templates.
+   *
+   * @param opts connection and pagination options.
+   *
+   * @returns a {@link TemplatePaginator} that yields pages of templates.
+   *
+   * @example
+   * ```ts
+   * const paginator = Template.list({ limit: 50 })
+   * while (paginator.hasNext) {
+   *   const templates = await paginator.nextItems()
+   *   console.log(templates)
+   * }
+   * ```
+   */
+  static list(opts?: TemplateListOpts): TemplatePaginator {
+    return new TemplatePaginator(this.resolveOpts(opts))
+  }
+
+  /**
+   * Delete a template or snapshot.
+   *
+   * @param nameOrId Template or snapshot name or ID
+   * @param options Authentication options
+   * @returns `true` if the template was deleted, `false` if it was not found
+   * @throws TemplateError if the API returns an error other than not found
+   *
+   * @example
+   * ```ts
+   * const deleted = await Template.delete('my-template')
+   * ```
+   */
+  static async delete(
+    nameOrId: string,
+    options?: ConnectionOpts
+  ): Promise<boolean> {
+    const config = new ConnectionConfig(this.resolveOpts(options))
+    const client = new ApiClient(config)
+    return deleteTemplate(
+      client,
+      { templateID: nameOrId },
+      config.getSignal(undefined, options?.signal)
+    )
+  }
+
   fromDebianImage(variant: string = 'stable'): TemplateBuilder {
     return this.fromImage(`debian:${variant}`)
   }
@@ -613,7 +736,7 @@ export class TemplateBase
         srcString,
         dest.toString(),
         options?.user ?? '',
-        options?.mode ? padOctal(options.mode) : '',
+        options?.mode !== undefined ? padOctal(options.mode) : '',
       ]
 
       this.instructions.push({
@@ -694,7 +817,7 @@ export class TemplateBase
   ): TemplateBuilder {
     const paths = Array.isArray(path) ? path : [path]
     const args = ['mkdir', '-p']
-    if (options?.mode) {
+    if (options?.mode !== undefined) {
       args.push(`-m ${padOctal(options.mode)}`)
     }
     args.push(...paths.map((p) => shellQuote(p.toString())))
@@ -1077,7 +1200,9 @@ export class TemplateBase
         name,
         tags: options.tags,
         cpuCount: options.cpuCount,
+        maxCpuCount: options.maxCpuCount,
         memoryMB: options.memoryMB,
+        maxMemoryMB: options.maxMemoryMB,
         minFreeDiskMb: options.minFreeDiskMb,
       },
       config.getSignal(undefined, options.signal)
@@ -1133,8 +1258,8 @@ export class TemplateBase
               url,
               headers,
               ignorePatterns: [
-                ...this.fileIgnorePatterns,
                 ...readDockerignore(this.fileContextPath.toString()),
+                ...this.fileIgnorePatterns,
               ],
               resolveSymlinks: instruction.resolveSymlinks ?? RESOLVE_SYMLINKS,
               gzip: instruction.gzip ?? GZIP,
@@ -1224,10 +1349,10 @@ export class TemplateBase
             dest,
             this.fileContextPath.toString(),
             [
-              ...this.fileIgnorePatterns,
               ...(runtime === 'browser'
                 ? []
                 : readDockerignore(this.fileContextPath.toString())),
+              ...this.fileIgnorePatterns,
             ],
             instruction.resolveSymlinks ?? RESOLVE_SYMLINKS,
             stackTrace
@@ -1293,6 +1418,8 @@ export class TemplateBase
  */
 export const Template = callableTemplate(TemplateBase)
 
+export { TemplateBuildPaginator, TemplatePaginator } from './paginator'
+
 export type {
   BuildInfo,
   BuildOptions,
@@ -1301,9 +1428,15 @@ export type {
   GetBuildStatusOptions,
   McpServerName,
   TemplateBuilder,
+  TemplateBuildInfo,
+  TemplateBuildListOpts,
   TemplateBuildStatus,
   TemplateBuildStatusResponse,
+  TemplateBuildWithTags,
   TemplateClass,
+  TemplateDetail,
+  TemplateInfo,
+  TemplateListOpts,
   TemplateTag,
   TemplateTagInfo,
 } from './types'

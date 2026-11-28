@@ -6,7 +6,7 @@ import * as boxen from 'boxen'
 import { cwdRelative } from './filesystem'
 import { UserConfig } from '../user'
 
-export const primaryColor = '#FFB766'
+const primaryColor = '#FFB766'
 
 export function asFormattedConfig(config: UserConfig) {
   const email = asBold(config.identity.email)
@@ -15,17 +15,6 @@ export function asFormattedConfig(config: UserConfig) {
     : asRed('Log out and log in to get project name')
   const projectId = asBold(config.projectId)
   return `You are logged in as ${email},\nSelected project: ${project} (${projectId})`
-}
-
-export function asFormattedTeam(
-  team: e2b.components['schemas']['Team'],
-  selected: string
-) {
-  const name = asBold(team.name)
-  const id = asBold(team.teamID)
-  const isSelected =
-    team.teamID == selected ? asPrimary(' (currently selected project)') : ''
-  return `${name} (${id})${isSelected}`
 }
 
 export type SandboxTemplateRef = Pick<
@@ -95,7 +84,7 @@ export function asPython(code: string) {
   return highlight.default(code, { language: 'python', ignoreIllegals: true })
 }
 
-export const borderStyle = {
+const borderStyle = {
   topLeft: '',
   topRight: '',
   bottomLeft: '',

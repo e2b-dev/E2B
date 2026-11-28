@@ -46,7 +46,7 @@ class Chart:
     def __init__(self, **kwargs):
         self._raw_data = kwargs
         try:
-            self.type = ChartType(kwargs["type"])
+            self.type = ChartType(kwargs.get("type"))
         except ValueError:
             self.type = ChartType.UNKNOWN
         self.title = kwargs.get("title", "")
@@ -218,20 +218,21 @@ ChartTypes = Union[
 
 
 def _deserialize_chart(data: Optional[dict]) -> Optional[ChartTypes]:
-    if not data:
+    if data is None:
         return None
 
-    if data["type"] == ChartType.LINE:
+    chart_type = data.get("type")
+    if chart_type == ChartType.LINE:
         chart = LineChart(**data)
-    elif data["type"] == ChartType.SCATTER:
+    elif chart_type == ChartType.SCATTER:
         chart = ScatterChart(**data)
-    elif data["type"] == ChartType.BAR:
+    elif chart_type == ChartType.BAR:
         chart = BarChart(**data)
-    elif data["type"] == ChartType.PIE:
+    elif chart_type == ChartType.PIE:
         chart = PieChart(**data)
-    elif data["type"] == ChartType.BOX_AND_WHISKER:
+    elif chart_type == ChartType.BOX_AND_WHISKER:
         chart = BoxAndWhiskerChart(**data)
-    elif data["type"] == ChartType.SUPERCHART:
+    elif chart_type == ChartType.SUPERCHART:
         chart = SuperChart(**data)
     else:
         chart = Chart(**data)

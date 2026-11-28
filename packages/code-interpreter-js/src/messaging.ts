@@ -1,33 +1,22 @@
 import { NotFoundError, SandboxError, TimeoutError } from 'e2b'
 import { ChartTypes, deserializeChart } from './charts'
 
-export async function extractError(res: Response, includeDiagnostics = false) {
+export async function extractError(res: Response) {
   if (res.ok) {
     return
   }
 
-  const traceId = includeDiagnostics ? res.headers.get('X-E2B-Trace-ID') : null
-  const traceSuffix = traceId ? ` (trace_id=${traceId})` : ''
-
   switch (res.status) {
-    case 502: {
-      const body = await res.text()
+    case 502:
       return new TimeoutError(
-        `${body}: This error is likely due to sandbox timeout. You can modify the sandbox timeout by passing 'timeoutMs' when starting the sandbox or calling '.setTimeout' on the sandbox with the desired timeout.${traceSuffix}`
+        `${await res.text()}: This error is likely due to sandbox timeout. You can modify the sandbox timeout by passing 'timeoutMs' when starting the sandbox or calling '.setTimeout' on the sandbox with the desired timeout.`
       )
-    }
-    case 404: {
-      const body = await res.text()
-      return new NotFoundError(`${body}${traceSuffix}`)
-    }
+    case 404:
+      return new NotFoundError(await res.text())
     default: {
-      if (!includeDiagnostics) {
-        return new SandboxError(`${res.status} ${res.statusText}`)
-      }
-
       const body = (await res.text()).trim()
       return new SandboxError(
-        `${res.status} ${res.statusText}${body ? `: ${body}` : ''}${traceSuffix}`
+        `${res.status} ${res.statusText}${body ? `: ${body}` : ''}`
       )
     }
   }
@@ -39,11 +28,15 @@ export async function extractError(res: Response, includeDiagnostics = false) {
 export class OutputMessage {
   constructor(
     /**
-     * The output line.
+     * Raw output chunk, not necessarily one line. Newlines are preserved.
      */
     public readonly line: string,
     /**
-     * Unix epoch in nanoseconds.
+     * Unix epoch in nanoseconds, as sent by the backend.
+     *
+     * Nanosecond epoch values exceed `Number.MAX_SAFE_INTEGER`, so the value is
+     * only precise to a few hundred nanoseconds (currently multiples of 256 ns).
+     * Chunks emitted closer together than that may share the same timestamp.
      */
     public readonly timestamp: number,
     /**
@@ -122,15 +115,15 @@ export class Result {
    */
   readonly svg?: string
   /**
-   * PNG representation of the data.
+   * Base64-encoded PNG representation of the data.
    */
   readonly png?: string
   /**
-   * JPEG representation of the data.
+   * Base64-encoded JPEG representation of the data.
    */
   readonly jpeg?: string
   /**
-   * PDF representation of the data.
+   * Base64-encoded PDF representation of the data.
    */
   readonly pdf?: string
   /**
@@ -280,11 +273,11 @@ export class Result {
  */
 export type Logs = {
   /**
-   * List of strings printed to stdout by prints, subprocesses, etc.
+   * Raw stdout chunks, not lines. Newlines are preserved; use `stdout.join('')` to rebuild the output.
    */
   stdout: string[]
   /**
-   * List of strings printed to stderr by prints, subprocesses, etc.
+   * Raw stderr chunks, not lines. Newlines are preserved; use `stderr.join('')` to rebuild the output.
    */
   stderr: string[]
 }
@@ -363,7 +356,7 @@ export async function parseOutput(
         await onStdout({
           error: false,
           line: msg.text,
-          timestamp: new Date().getTime() * 1000,
+          timestamp: msg.timestamp,
         })
       }
       break
@@ -373,7 +366,7 @@ export async function parseOutput(
         await onStderr({
           error: true,
           line: msg.text,
-          timestamp: new Date().getTime() * 1000,
+          timestamp: msg.timestamp,
         })
       }
       break

@@ -5,6 +5,7 @@ export { ConnectionConfig } from './connectionConfig'
 export type {
   ConnectionConfigOpts,
   ConnectionOpts,
+  HttpVersion,
   Username,
 } from './connectionConfig'
 export {
@@ -17,10 +18,14 @@ export {
   NotFoundError,
   SandboxError,
   SandboxNotFoundError,
+  SandboxNotRunningError,
+  SandboxUnreachableError,
   TemplateError,
+  TemplateNotFoundError,
   TimeoutError,
   RateLimitError,
   ServiceBusyError,
+  GuestUnresponsiveError,
   BuildError,
   FileUploadError,
   VolumeError,
@@ -30,6 +35,7 @@ export {
   SecretNotFoundError,
 } from './errors'
 export type { Logger } from './logs'
+export type { UploadData } from './utils'
 
 export { getSignature } from './sandbox/signature'
 
@@ -48,7 +54,10 @@ export type {
 } from './sandbox/filesystem/watchHandle'
 
 export { CommandExitError } from './sandbox/commands/commandHandle'
+export { CommandInputHandle } from './sandbox/commands/inputHandle'
+export type { CommandStreamInputOpts } from './sandbox/commands/inputHandle'
 export type {
+  CommandOutput,
   CommandResult,
   Stdout,
   Stderr,
@@ -62,6 +71,7 @@ export type {
   SandboxApiOpts,
   SandboxConnectOpts,
   SandboxOnResume,
+  SandboxOnResumeOptions,
   SandboxForkOpts,
   SandboxMetricsOpts,
   SandboxPauseOpts,
@@ -73,7 +83,9 @@ export type {
   SandboxIamToken,
   SandboxIamTokenType,
   SandboxEgressProxyOpts,
+  SandboxEgressProxyTLSOpts,
   SandboxEgressProxyInfo,
+  SandboxEgressProxyTLSInfo,
   SandboxNetworkOpts,
   SandboxNetworkInfo,
   SandboxNetworkSelector,
@@ -92,6 +104,7 @@ export type {
   SnapshotListOpts,
   SnapshotPaginator,
   CreateSnapshotOpts,
+  SnapshotMode,
 } from './sandbox/sandboxApi'
 
 export type { McpServer } from './sandbox/mcp'
@@ -164,6 +177,7 @@ export { E2B, type E2BClientOpts } from './client'
 export default Sandbox
 
 export * from './template'
+export { DockerfileSyntaxError } from './template/dockerfileParser'
 
 export {
   ReadyCmd,

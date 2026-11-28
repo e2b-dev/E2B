@@ -24,6 +24,7 @@ export enum ScaleType {
   FUNCTION = 'function',
   FUNCTIONLOG = 'functionlog',
   ASINH = 'asinh',
+  UNKNOWN = 'unknown',
 }
 
 /**
@@ -114,11 +115,13 @@ export type ChartTypes =
   | PieChart
   | BoxAndWhiskerChart
   | SuperChart
-export function deserializeScale(scale: any): ScaleType {
-  if (Object.values(ScaleType).includes(scale)) {
-    return scale as ScaleType
-  }
-  return ScaleType.LINEAR
+  | (Chart & { type: ChartType.UNKNOWN })
+
+export function deserializeScale(scale: unknown): ScaleType {
+  return (
+    Object.values(ScaleType).find((value) => value === scale) ??
+    ScaleType.UNKNOWN
+  )
 }
 
 export function deserializePointChart(data: any): PointChart {
@@ -129,7 +132,7 @@ export function deserializePointChart(data: any): PointChart {
   } as PointChart
 }
 
-export function deserializeChart(data: any): Chart {
+export function deserializeChart(data: any): ChartTypes {
   switch (data.type) {
     case ChartType.LINE:
       return deserializePointChart(data) as LineChart
@@ -149,6 +152,10 @@ export function deserializeChart(data: any): Chart {
       } as SuperChart
     }
     default:
-      return { ...data, type: ChartType.UNKNOWN, elements: data.elements || [] } as Chart
+      return {
+        ...data,
+        type: ChartType.UNKNOWN,
+        elements: data.elements || [],
+      }
   }
 }

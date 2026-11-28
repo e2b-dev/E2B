@@ -1,14 +1,11 @@
 import datetime
 import logging
-from typing import Any, Dict, List, Optional, Union, cast
+from typing import Any, Dict, List, Optional, Unpack, Union, cast
 
 from packaging.version import Version
-from typing_extensions import Unpack
-
 from e2b.api import (
     SandboxCreateResponse,
     api_exception_from_code,
-    encode_path_param,
     handle_api_exception,
 )
 from e2b.api.client.api.sandboxes import (
@@ -22,8 +19,8 @@ from e2b.api.client.api.sandboxes import (
     post_sandboxes_sandbox_id_snapshots,
     post_sandboxes_sandbox_id_timeout,
     put_sandboxes_sandbox_id_network,
+    put_sandboxes_sandbox_id_paused_retention,
 )
-from e2b.api.client.api.templates import delete_templates_template_id
 from e2b.api.client.models import (
     ConnectSandboxV2,
     Error,
@@ -33,6 +30,7 @@ from e2b.api.client.models import (
     SandboxForkRequest,
     SandboxNetworkConfig,
     SandboxPauseRequest,
+    SandboxPausedRetentionRequest,
     SandboxVolumeMount as SandboxVolumeMountAPI,
 )
 from e2b.api.client.types import UNSET, Unset
@@ -44,6 +42,7 @@ from e2b.exceptions import (
     SandboxNotFoundException,
     TemplateException,
 )
+from e2b.retry import resolve_idempotency_key
 from e2b.sandbox.main import SandboxBase
 from e2b.sandbox.sandbox_api import (
     build_network_update_body,
@@ -56,13 +55,20 @@ from e2b.sandbox.sandbox_api import (
     SandboxNetworkOpts,
     SandboxNetworkUpdate,
     SandboxOnResume,
-    resolve_connect_memory,
+    SandboxOnResumeOptions,
+    SnapshotMode,
+    resolve_connect_resume,
+    resolve_snapshot_memory,
     SandboxQuery,
     SnapshotInfo,
     build_iam_config,
     build_lifecycle_config,
     build_network_config,
+    to_sandbox_create_response,
+    validate_fork_count,
+    validate_paused_retention,
 )
+from e2b.template_async.build_api import delete_template
 from e2b.sandbox_async.paginator import AsyncSandboxPaginator
 
 
@@ -184,6 +190,38 @@ class SandboxApi(SandboxBase):
             raise handle_api_exception(res)
 
     @classmethod
+    async def _cls_set_paused_retention(
+        cls,
+        sandbox_id: str,
+        paused_retention: Optional[int],
+        **opts: Unpack[ApiParams],
+    ) -> None:
+        # None is a removal and must reach the API as an explicit JSON null.
+        seconds = (
+            validate_paused_retention("paused_retention", paused_retention)
+            if paused_retention is not None
+            else None
+        )
+        config = ConnectionConfig(**cls._resolve_api_params(**opts))
+
+        if config.debug:
+            # Skip setting the paused retention in debug mode
+            return
+
+        api_client = get_api_client(config)
+        res = await put_sandboxes_sandbox_id_paused_retention.asyncio_detailed(
+            sandbox_id,
+            client=api_client,
+            body=SandboxPausedRetentionRequest(paused_retention_seconds=seconds),
+        )
+
+        if res.status_code == 404:
+            raise SandboxNotFoundException(f"Sandbox {sandbox_id} not found")
+
+        if res.status_code >= 300:
+            raise handle_api_exception(res)
+
+    @classmethod
     async def _cls_update_network(
         cls,
         sandbox_id: str,
@@ -219,8 +257,12 @@ class SandboxApi(SandboxBase):
         lifecycle: Optional[SandboxLifecycle] = None,
         volume_mounts: Optional[List[SandboxVolumeMountAPI]] = None,
         logger: Optional[logging.Logger] = None,
+        idempotency_key: Optional[str] = None,
+        cpu_count: Optional[int] = None,
+        memory_mb: Optional[int] = None,
         **opts: Unpack[ApiParams],
     ) -> SandboxCreateResponse:
+        key = resolve_idempotency_key(idempotency_key)
         params = cls._resolve_api_params(**opts)
         config = ConnectionConfig(logger=logger, **params)
 
@@ -235,8 +277,11 @@ class SandboxApi(SandboxBase):
             auto_pause=lifecycle_body.auto_pause,
             auto_pause_memory=lifecycle_body.auto_pause_memory,
             auto_resume=lifecycle_body.auto_resume,
+            paused_retention_seconds=lifecycle_body.paused_retention_seconds,
             metadata=metadata or {},
             timeout=timeout if timeout is not None else UNSET,
+            cpu_count=cpu_count if cpu_count is not None else UNSET,
+            memory_mb=memory_mb if memory_mb is not None else UNSET,
             env_vars=env_vars or {},
             mcp=cast(Any, mcp) or UNSET,
             allow_internet_access=(
@@ -251,6 +296,7 @@ class SandboxApi(SandboxBase):
         res = await post_v2_sandboxes.asyncio_detailed(
             body=body,
             client=api_client,
+            idempotency_key=key if key is not None else UNSET,
         )
 
         if res.status_code >= 300:
@@ -268,25 +314,7 @@ class SandboxApi(SandboxBase):
                 "You need to update the template to use the new SDK."
             )
 
-        domain = res.parsed.domain if isinstance(res.parsed.domain, str) else None
-        envd_token = (
-            res.parsed.envd_access_token
-            if isinstance(res.parsed.envd_access_token, str)
-            else None
-        )
-        traffic_token = (
-            res.parsed.traffic_access_token
-            if isinstance(res.parsed.traffic_access_token, str)
-            else None
-        )
-
-        return SandboxCreateResponse(
-            sandbox_id=res.parsed.sandbox_id,
-            sandbox_domain=domain,
-            envd_version=res.parsed.envd_version,
-            envd_access_token=envd_token,
-            traffic_access_token=traffic_token,
-        )
+        return to_sandbox_create_response(res.parsed)
 
     @classmethod
     async def _cls_get_metrics(
@@ -352,6 +380,8 @@ class SandboxApi(SandboxBase):
         cls,
         sandbox_id: str,
         name: Optional[str] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
     ) -> SnapshotInfo:
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
@@ -360,7 +390,10 @@ class SandboxApi(SandboxBase):
         res = await post_sandboxes_sandbox_id_snapshots.asyncio_detailed(
             sandbox_id,
             client=api_client,
-            body=SandboxSnapshotRequest(name=name if name else UNSET),
+            body=SandboxSnapshotRequest(
+                name=name if name else UNSET,
+                memory=resolve_snapshot_memory("mode", mode),
+            ),
         )
 
         if res.status_code == 404:
@@ -388,27 +421,20 @@ class SandboxApi(SandboxBase):
     ) -> bool:
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
-        api_client = get_api_client(config)
-        res = await delete_templates_template_id.asyncio_detailed(
-            encode_path_param(snapshot_id),
-            client=api_client,
-        )
-
-        if res.status_code == 404:
-            return False
-
-        if res.status_code >= 300:
-            raise handle_api_exception(res)
-
-        return True
+        return await delete_template(get_api_client(config), snapshot_id)
 
     @classmethod
     async def _cls_pause(
         cls,
         sandbox_id: str,
         keep_memory: Optional[bool] = None,
+        *,
+        mode: Optional[SnapshotMode] = None,
+        strict: bool = False,
         **opts: Unpack[ApiParams],
     ) -> bool:
+        memory = resolve_snapshot_memory("mode", mode, keep_memory)
+
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
@@ -416,7 +442,8 @@ class SandboxApi(SandboxBase):
             sandbox_id,
             client=api_client,
             body=SandboxPauseRequest(
-                memory=keep_memory if keep_memory is not None else UNSET
+                memory=memory,
+                require_healthy_guest=True if strict else UNSET,
             ),
         )
 
@@ -445,6 +472,7 @@ class SandboxApi(SandboxBase):
         logger: Optional[logging.Logger] = None,
         **opts: Unpack[ApiParams],
     ) -> List[Union[SandboxCreateResponse, Exception]]:
+        validate_fork_count(count)
         config = ConnectionConfig(logger=logger, **cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
@@ -494,27 +522,7 @@ class SandboxApi(SandboxBase):
                 results.append(exception)
                 continue
 
-            domain = sandbox.domain if isinstance(sandbox.domain, str) else None
-            envd_token = (
-                sandbox.envd_access_token
-                if isinstance(sandbox.envd_access_token, str)
-                else None
-            )
-            traffic_token = (
-                sandbox.traffic_access_token
-                if isinstance(sandbox.traffic_access_token, str)
-                else None
-            )
-
-            results.append(
-                SandboxCreateResponse(
-                    sandbox_id=sandbox.sandbox_id,
-                    sandbox_domain=domain,
-                    envd_version=sandbox.envd_version,
-                    envd_access_token=envd_token,
-                    traffic_access_token=traffic_token,
-                )
-            )
+            results.append(to_sandbox_create_response(sandbox))
 
         return results
 
@@ -525,10 +533,11 @@ class SandboxApi(SandboxBase):
         timeout: Optional[int] = None,
         logger: Optional[logging.Logger] = None,
         *,
-        on_resume: SandboxOnResume = "restore",
+        on_resume: Union[SandboxOnResume, SandboxOnResumeOptions, None] = "restore",
         **opts: Unpack[ApiParams],
     ) -> SandboxCreateResponse:
         # Sandbox is not running, resume it
+        resume = resolve_connect_resume(on_resume)
         config = ConnectionConfig(logger=logger, **cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
@@ -537,7 +546,9 @@ class SandboxApi(SandboxBase):
             client=api_client,
             body=ConnectSandboxV2(
                 timeout=timeout if timeout is not None else UNSET,
-                memory=resolve_connect_memory(on_resume),
+                memory=resume.memory,
+                memory_mb=resume.memory_mb,
+                cpu_count=resume.cpu_count,
             ),
         )
 
@@ -554,22 +565,4 @@ class SandboxApi(SandboxBase):
         if res.parsed is None:
             raise Exception("Body of the request is None")
 
-        domain = res.parsed.domain if isinstance(res.parsed.domain, str) else None
-        envd_token = (
-            res.parsed.envd_access_token
-            if isinstance(res.parsed.envd_access_token, str)
-            else None
-        )
-        traffic_token = (
-            res.parsed.traffic_access_token
-            if isinstance(res.parsed.traffic_access_token, str)
-            else None
-        )
-
-        return SandboxCreateResponse(
-            sandbox_id=res.parsed.sandbox_id,
-            sandbox_domain=domain,
-            envd_version=res.parsed.envd_version,
-            envd_access_token=envd_token,
-            traffic_access_token=traffic_token,
-        )
+        return to_sandbox_create_response(res.parsed)

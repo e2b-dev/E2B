@@ -9,13 +9,14 @@ from typing import (
     List,
     Literal,
     Mapping,
+    NamedTuple,
+    NotRequired,
     Optional,
     TypedDict,
+    Unpack,
     Union,
     cast,
 )
-
-from typing_extensions import NotRequired, Unpack
 
 from e2b.api.client.models import (
     ListedSandbox,
@@ -30,6 +31,9 @@ from e2b.api.client.models import (
 )
 from e2b.api.client.models import (
     SandboxEgressProxyConfigType0 as ClientSandboxEgressProxyConfig,
+)
+from e2b.api.client.models import (
+    SandboxEgressProxyTLSConfigType0 as ClientSandboxEgressProxyTLSConfig,
 )
 from e2b.api.client.models import (
     SandboxNetworkConfig as ClientSandboxNetworkConfig,
@@ -61,6 +65,8 @@ from e2b.api.client.models import (
 from e2b.api.client.models import (
     SandboxNetworkUpdateConfigRules,
 )
+from e2b.api import SandboxCreateResponse
+from e2b.api.client.models.sandbox import Sandbox as CreatedSandbox
 from e2b.api.client.types import UNSET, Unset
 from e2b.connection_config import ApiParams
 from e2b.exceptions import InvalidArgumentException
@@ -71,6 +77,46 @@ from e2b.sandbox.iam import (
 )
 from e2b.sandbox.network import ALL_TRAFFIC
 from e2b.paginator import PaginatorBase
+
+
+MAX_FORK_COUNT = 20
+
+
+def to_sandbox_create_response(sandbox: CreatedSandbox) -> SandboxCreateResponse:
+    """Map a created, connected or forked sandbox from the API response."""
+    return SandboxCreateResponse(
+        sandbox_id=sandbox.sandbox_id,
+        sandbox_domain=sandbox.domain if isinstance(sandbox.domain, str) else None,
+        envd_version=sandbox.envd_version,
+        envd_access_token=(
+            sandbox.envd_access_token
+            if isinstance(sandbox.envd_access_token, str)
+            else None
+        ),
+        traffic_access_token=(
+            sandbox.traffic_access_token
+            if isinstance(sandbox.traffic_access_token, str)
+            else None
+        ),
+    )
+
+
+def validate_fork_count(count: Any) -> None:
+    """Reject a fork count the SDK will not send.
+
+    ``None`` is left off the request so the API default applies.
+    """
+    if count is None:
+        return
+    if (
+        isinstance(count, bool)
+        or not isinstance(count, int)
+        or count < 1
+        or count > MAX_FORK_COUNT
+    ):
+        raise InvalidArgumentException(
+            f"count must be an integer between 1 and {MAX_FORK_COUNT}"
+        )
 
 
 class GitHubMcpServerConfig(TypedDict):
@@ -218,6 +264,25 @@ and returns the same.
 """
 
 
+class SandboxEgressProxyTLSOpts(TypedDict, total=False):
+    """
+    TLS settings for the connection to a BYOP SOCKS5 proxy.
+    """
+
+    server_name: str
+    """
+    Name to verify the proxy certificate against and send as SNI, up to 253
+    characters. Defaults to the host part of ``address``; set this only when
+    the certificate does not match the address.
+    """
+
+    ca_cert: str
+    """
+    One or more PEM CA certificates, up to 8192 bytes. This replaces the
+    system trust store rather than adding to it.
+    """
+
+
 class SandboxEgressProxyOpts(TypedDict):
     """
     SOCKS5 proxy the sandbox's outbound TCP is tunneled through — "bring your
@@ -244,6 +309,9 @@ class SandboxEgressProxyOpts(TypedDict):
                 },
             },
         )
+
+    Set ``"tls": True`` to enable TLS with the system trust store, or pass a
+    mapping to set a custom server name or CA certificate.
     """
 
     address: str
@@ -271,12 +339,34 @@ class SandboxEgressProxyOpts(TypedDict):
     :attr:`username`.
     """
 
+    tls: NotRequired[Union[bool, SandboxEgressProxyTLSOpts]]
+    """
+    Connect to the proxy over TLS. The SOCKS5 handshake, credentials, and
+    tunneled traffic run inside the TLS session; TLS protects only the hop to
+    the proxy. The certificate is always verified, TLS 1.2 or newer is
+    required, and failures never fall back to plaintext.
+
+    Set to ``True`` to use the system trust store and the host part of
+    ``address`` for SNI. Passing a mapping also enables TLS, with optional
+    custom ``server_name`` and ``ca_cert``.
+    """
+
+
+class SandboxEgressProxyTLSInfo(TypedDict):
+    """
+    TLS status for the egress proxy connection. The CA certificate is never
+    returned by the API.
+    """
+
+    server_name: NotRequired[str]
+    """See :attr:`SandboxEgressProxyTLSOpts.server_name`."""
+
 
 class SandboxEgressProxyInfo(TypedDict):
     """
     Egress proxy as returned by the sandbox info endpoint. Mirrors
-    :class:`SandboxEgressProxyOpts` without ``password`` — the API never
-    returns it.
+    :class:`SandboxEgressProxyOpts` without ``password`` or ``ca_cert`` — the
+    API never returns them.
     """
 
     address: str
@@ -284,6 +374,9 @@ class SandboxEgressProxyInfo(TypedDict):
 
     username: NotRequired[str]
     """See :attr:`SandboxEgressProxyOpts.username`."""
+
+    tls: NotRequired[SandboxEgressProxyTLSInfo]
+    """Set when TLS to the proxy is on."""
 
 
 class SandboxNetworkOpts(TypedDict):
@@ -369,10 +462,49 @@ class SandboxNetworkOpts(TypedDict):
         )
     """
 
+    dns_servers: NotRequired[List[str]]
+    """
+    DNS servers the sandbox can reach when ``allow_out`` contains a domain.
+    Each entry must be an IPv4 address (up to 10 entries), and all traffic to it is allowed.
+
+    Leave it out to allow the default nameserver ``8.8.8.8``. Pass a list to
+    allow those servers instead, or ``[]`` to allow none. Allowed domains still
+    work without a reachable server, since they are matched by name, not by
+    IP; add the names you need to ``/etc/hosts``.
+
+    This only opens the firewall. It does not change the sandbox's
+    ``/etc/resolv.conf``, which still points at ``8.8.8.8``, so write your own
+    servers there too. With no domain in ``allow_out`` it has no effect::
+
+        Sandbox.create(
+            network={
+                "allow_out": ["api.example.com"],
+                "deny_out": lambda ctx: [ctx.all_traffic],
+                "dns_servers": ["1.1.1.1"],
+            },
+        )
+    """
+
     allow_public_traffic: NotRequired[bool]
     """
     Controls whether sandbox URLs should be publicly accessible or require authentication.
-    Defaults to True.
+    When omitted, the server applies its default.
+    """
+
+    expose_localhost_ports: NotRequired[bool]
+    """
+    Whether services listening only on loopback (``127.0.0.1``, ``localhost``, ``::1``)
+    inside the sandbox are reachable through sandbox URLs. Services listening on all
+    interfaces are reachable either way.
+
+    When omitted, the project's default applies, which is ``True`` unless the project
+    changed it. ``False`` needs a template built with envd 0.12.0 or newer: for an older
+    template the create is refused until the template is rebuilt. The sandbox keeps the
+    value through pause and resume.
+
+    Example::
+
+        Sandbox.create(network={"expose_localhost_ports": False})
     """
 
     mask_request_host: NotRequired[str]
@@ -427,6 +559,16 @@ class SandboxNetworkUpdate(TypedDict, total=False):
     an update that leaves this out stops tunneling and sends the sandbox's
     traffic out directly — even when the update was only meant to change the
     allow and deny lists. Repeat it in every update that should keep tunneling.
+
+    The same replace semantics apply to ``tls``: an update that repeats
+    ``address`` but omits ``tls`` keeps tunneling without TLS.
+    """
+
+    dns_servers: List[str]
+    """
+    See :attr:`SandboxNetworkOpts.dns_servers`. Leaving it out resets it to
+    the default, ``8.8.8.8``, like the other fields, so repeat a custom list in
+    every update that should keep it.
     """
 
     allow_internet_access: bool
@@ -488,34 +630,86 @@ class SandboxNetworkInfo(TypedDict, total=False):
     goes out directly. See :class:`SandboxEgressProxyInfo` for why the password
     is missing.
     """
+    dns_servers: List[str]
+    """
+    DNS servers the sandbox can reach when ``allow_out`` contains a domain. See
+    :attr:`SandboxNetworkOpts.dns_servers`. Missing means the default,
+    ``8.8.8.8``.
+    """
     allow_public_traffic: bool
+    expose_localhost_ports: bool
+    """See :attr:`SandboxNetworkOpts.expose_localhost_ports`."""
     mask_request_host: str
     https_ports: List[int]
+
+
+SnapshotMode = Literal["full", "filesystem"]
+"""
+What a pause or snapshot persists.
+
+``"full"`` persists the filesystem and the memory (running processes, in-memory
+state and open connections); resuming restores the sandbox exactly where it left
+off. ``"filesystem"`` persists only the filesystem: smaller and faster to take,
+and resuming (or creating a sandbox from the snapshot) cold-boots it from disk,
+without the running processes, in-memory state and open connections.
+"""
+
+
+def resolve_snapshot_memory(
+    field: str,
+    mode: Optional[SnapshotMode],
+    keep_memory: Optional[bool] = None,
+) -> Union[Unset, bool]:
+    """Resolve ``mode`` (or the deprecated ``keep_memory``) into the API's
+    ``memory`` flag.
+
+    Unset, it stays ``UNSET`` so the API default (currently a full snapshot)
+    applies. ``field`` names the option in error messages.
+    """
+    if mode is not None and keep_memory is not None:
+        raise InvalidArgumentException(
+            f"Pass either {field} or the deprecated keep_memory, not both."
+        )
+    if mode is None:
+        return keep_memory if keep_memory is not None else UNSET
+    # Re-check at runtime for callers that bypass the type.
+    allowed = ("full", "filesystem")
+    if mode not in allowed:
+        raise InvalidArgumentException(
+            f"{field} must be one of: {', '.join(allowed)} (got {mode!r})."
+        )
+    return mode == "full"
 
 
 class SandboxOnTimeoutPause(TypedDict):
     """
     Object form of `on_timeout` that auto-pauses the sandbox when the timeout is
-    reached, optionally controlling the pause snapshot kind via `keep_memory`.
+    reached, optionally controlling the pause snapshot kind via `mode`.
     """
 
     action: Literal["pause"]
     """Auto-pause the sandbox when the timeout is reached."""
 
+    mode: NotRequired[SnapshotMode]
+    """
+    What the timeout auto-pause persists. Left unset, it is omitted from the
+    create request and the API's own default (currently `"full"`) applies. With
+    `"filesystem"`, the auto-pause drops the in-memory state and persists only
+    the filesystem; resuming such a sandbox cold-boots (reboots) it from disk,
+    losing running processes and open connections.
+
+    `"filesystem"` cannot be combined with `auto_resume`: auto-resume wakes a
+    paused sandbox on inbound traffic by restoring its memory snapshot in place,
+    so the request that woke it hits an already-running process. A
+    filesystem-only snapshot has no memory to restore — resuming cold-boots it —
+    so it can't be woken transparently by traffic and must be resumed explicitly
+    via `connect()`.
+    """
+
     keep_memory: NotRequired[bool]
     """
-    Whether the timeout auto-pause keeps a full memory snapshot. Left unset, it is
-    omitted from the create request and the API's own default (currently enabled)
-    applies. When `False`, the auto-pause drops the in-memory state and persists
-    only the filesystem (a filesystem-only snapshot); resuming such a sandbox
-    cold-boots (reboots) it from disk, losing running processes and open
-    connections.
-
-    Cannot be combined with `auto_resume`: auto-resume wakes a paused sandbox on
-    inbound traffic by restoring its memory snapshot in place, so the request that
-    woke it hits an already-running process. A filesystem-only snapshot has no
-    memory to restore — resuming cold-boots it — so it can't be woken transparently
-    by traffic and must be resumed explicitly via `connect()`.
+    :deprecated: Use `mode` instead: `keep_memory: False` is
+    `mode: "filesystem"`, `keep_memory: True` is `mode: "full"`.
     """
 
 
@@ -534,9 +728,8 @@ SandboxOnTimeout = Union[
 """
 What should happen to the sandbox when the timeout is reached. Either the bare
 action (`"pause"` / `"kill"`) or the object form. The object form is a
-discriminated union on `action`: `keep_memory` is only accepted alongside
-`action: "pause"`. Passing `keep_memory` with `action: "kill"` is a static type
-error.
+discriminated union on `action`: `mode` is only accepted alongside
+`action: "pause"`. Passing `mode` with `action: "kill"` is a static type error.
 """
 
 
@@ -551,7 +744,7 @@ class SandboxLifecycle(TypedDict):
     """
     What should happen to the sandbox when timeout is reached. `"kill"` terminates
     the sandbox; `"pause"` pauses it for later resume. Accepts either the bare
-    action or an object `{"action": "pause", "keep_memory": ...}` /
+    action or an object `{"action": "pause", "mode": ...}` /
     `{"action": "kill"}` to also control the pause snapshot kind. A value outside
     the two actions raises `InvalidArgumentException`. Omitted from the
     create request when unset, leaving the API's default (currently `"kill"`) in
@@ -563,8 +756,24 @@ class SandboxLifecycle(TypedDict):
     Whether activity should cause the sandbox to resume when paused. Leave unset
     to let the API pick the behavior. Set `False` to opt out explicitly and keep
     auto-resume off even if the API's default changes. Can be `True` only when
-    `on_timeout` is `pause`. Not supported when `keep_memory` is `False`
-    (a filesystem-only snapshot must be resumed explicitly via `connect()`).
+    `on_timeout` is `pause`. Not supported with `mode: "filesystem"` (a
+    filesystem-only snapshot must be resumed explicitly via `connect()`).
+    """
+
+    paused_retention: NotRequired[int]
+    """
+    How long the sandbox may stay paused and unused before it is deleted, in
+    **seconds**, from 1 hour (``3_600``) to 100 years (``3_153_600_000``). The
+    clock restarts every time a run of the sandbox ends, by pause or by kill.
+    Leave unset to keep the sandbox until it is deleted explicitly. Change it
+    later with ``set_paused_retention()``. A value that is not an ``int`` raises
+    `InvalidArgumentException`; the API refuses a value outside the range.
+
+    Example::
+
+        Sandbox.create(
+            lifecycle={"on_timeout": "pause", "paused_retention": 7 * 24 * 3600}
+        )
     """
 
 
@@ -582,6 +791,23 @@ class SandboxInfoLifecycle(TypedDict):
     """
     Whether activity should cause the sandbox to resume when paused.
     """
+
+    paused_retention: Optional[int]
+    """
+    How long the sandbox may stay paused and unused before it is deleted, in
+    seconds. `None` when the sandbox has no paused retention.
+    """
+
+
+def validate_paused_retention(field: str, paused_retention: Any) -> int:
+    """Refuse a paused retention that is not a whole number of seconds. The
+    allowed range is the API's to enforce."""
+    # bool is an int subclass; True would otherwise pass as one second.
+    if not isinstance(paused_retention, int) or isinstance(paused_retention, bool):
+        raise InvalidArgumentException(
+            f"{field} must be a whole number of seconds (got {paused_retention!r})."
+        )
+    return paused_retention
 
 
 def resolve_connect_memory(
@@ -615,6 +841,82 @@ survive the pause. ``"reboot"`` ignores any memory in the snapshot and
 cold-boots from disk state alone — the rescue path for a snapshot whose memory
 image wedges the guest.
 """
+
+
+class SandboxOnResumeOptions(TypedDict, total=False):
+    """
+    How to bring a paused sandbox back, with the sizes to resume it at.
+
+    Everything here applies only when the connect resumes a paused sandbox, by
+    a restore or a reboot. A sandbox that is already running keeps its sizes
+    and these values are ignored. For a paused sandbox, a size its template or
+    the team cannot take is refused by the API; a size it can take is ignored
+    when another request is already resuming the sandbox. Read the sizes the
+    sandbox runs with from ``get_info()``.
+
+    The sizes need a control plane that knows them: E2B Cloud, or a self-hosted
+    or BYOC deployment built from ``e2b-dev/runtime`` at or after the commit
+    that added ``memoryMB`` and ``cpuCount`` to connect (2026-11-25). An older
+    control plane drops them and resumes at the paused sizes with no error.
+    """
+
+    action: SandboxOnResume
+    """``"restore"`` (the default) restores the memory snapshot; ``"reboot"`` cold-boots from disk state, so writes not flushed before the pause may be lost."""
+
+    memory_mb: int
+    """Memory in MiB to resume with. At least the size the sandbox was paused with and at most the template's ``max_memory_mb``, in steps of 128 MiB above its ``memory_mb``. Defaults to the size it was paused with."""
+
+    cpu_count: int
+    """CPUs to resume with, from 1 to the template's ``max_cpu_count``. Fixed-size templates accept only their own ``cpu_count``. Defaults to the count it was paused with."""
+
+
+class ConnectResume(NamedTuple):
+    """``on_resume`` resolved into the flat ``ConnectSandboxV2`` fields."""
+
+    memory: Union[Unset, bool]
+    memory_mb: Union[Unset, int]
+    cpu_count: Union[Unset, int]
+
+
+def resolve_connect_resume(
+    on_resume: Union[None, "SandboxOnResume", SandboxOnResumeOptions],
+) -> ConnectResume:
+    """Resolve ``on_resume`` into the flat connect fields: the action into
+    ``memory`` (``"restore"`` is the API's default, so it travels as an omitted
+    field) and the sizes into ``memory_mb`` and ``cpu_count``."""
+    if on_resume is None:
+        return ConnectResume(UNSET, UNSET, UNSET)
+    if isinstance(on_resume, str):
+        return ConnectResume(resolve_connect_memory(on_resume), UNSET, UNSET)
+    if not isinstance(on_resume, dict):
+        raise InvalidArgumentException(
+            f"on_resume must be one of: restore, reboot, or a dict (got {on_resume!r})."
+        )
+    unknown = set(on_resume) - {"action", "memory_mb", "cpu_count"}
+    if unknown:
+        raise InvalidArgumentException(
+            f"on_resume has unknown keys: {', '.join(sorted(unknown))}."
+        )
+    action = on_resume.get("action")
+    if action is not None and action not in ("restore", "reboot"):
+        raise InvalidArgumentException(
+            f"on_resume['action'] must be one of: restore, reboot (got {action!r})."
+        )
+    sizes = {}
+    for key in ("memory_mb", "cpu_count"):
+        value = on_resume.get(key)
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int) or value <= 0
+        ):
+            raise InvalidArgumentException(
+                f"on_resume['{key}'] must be a positive integer (got {value!r})."
+            )
+        sizes[key] = value if value is not None else UNSET
+    return ConnectResume(
+        resolve_connect_memory(action) if action is not None else UNSET,
+        sizes["memory_mb"],
+        sizes["cpu_count"],
+    )
 
 
 def _resolve_network_selector(
@@ -725,6 +1027,28 @@ def _build_egress_proxy(
         body.username = egress_proxy["username"]
     if egress_proxy.get("password") is not None:
         body.password = egress_proxy["password"]
+    tls = egress_proxy.get("tls")
+    if tls is not None:
+        if isinstance(tls, bool):
+            if tls:
+                body.tls = ClientSandboxEgressProxyTLSConfig(enabled=True)
+        elif isinstance(tls, Mapping):
+            if "enabled" in tls:
+                raise InvalidArgumentException(
+                    "network egress_proxy tls takes no 'enabled'; pass "
+                    "tls=True or tls=False instead."
+                )
+
+            client_tls = ClientSandboxEgressProxyTLSConfig(enabled=True)
+            if tls.get("server_name") is not None:
+                client_tls.server_name = tls["server_name"]
+            if tls.get("ca_cert") is not None:
+                client_tls.ca_cert = tls["ca_cert"]
+            body.tls = client_tls
+        else:
+            raise InvalidArgumentException(
+                "network egress_proxy tls must be a bool or a dict."
+            )
 
     return body
 
@@ -756,6 +1080,10 @@ def _build_network_egress(
         body["deny_out"] = deny_out
     if egress_proxy is not None:
         body["egress_proxy"] = _build_egress_proxy(egress_proxy)
+    # `is not None` so an empty list is sent (it means "no DNS server"), like
+    # the JS SDK's `!= null`.
+    if network.get("dns_servers") is not None:
+        body["dns_servers"] = list(network["dns_servers"])
     if "rules" in network and network["rules"] is not None:
         body["rules"] = _build_client_rules(network["rules"], ctx).additional_properties
 
@@ -788,6 +1116,8 @@ def build_network_config(
         body["rules"] = client_rules
     if "allow_public_traffic" in network:
         body["allow_public_traffic"] = network["allow_public_traffic"]
+    if "expose_localhost_ports" in network:
+        body["expose_localhost_ports"] = network["expose_localhost_ports"]
     if "mask_request_host" in network:
         body["mask_request_host"] = network["mask_request_host"]
     if network.get("https_ports") is not None:
@@ -849,6 +1179,7 @@ class SandboxLifecycleBody:
     auto_pause: Union[Unset, bool]
     auto_pause_memory: Union[Unset, bool]
     auto_resume: Union[Unset, ClientSandboxAutoResumeConfig]
+    paused_retention_seconds: Union[Unset, int]
 
 
 def build_lifecycle_config(
@@ -859,25 +1190,23 @@ def build_lifecycle_config(
     ``auto_pause`` is left unset when no ``on_timeout`` was configured: sending
     ``False`` would be indistinguishable from an explicit ``"kill"`` and would
     override the default the API owns. ``auto_pause_memory`` is likewise left
-    unset unless the caller chose ``keep_memory``.
+    unset unless the caller chose ``mode``.
     """
-    # on_timeout accepts a bare action or {"action", "keep_memory"}; normalize.
-    # Only the object form carries keep_memory.
+    # on_timeout accepts a bare action or {"action", "mode"}; normalize.
+    # Only the object form carries mode (or the deprecated keep_memory).
     on_timeout_raw = lifecycle.get("on_timeout") if lifecycle else None
     # A missing on_timeout — or an explicit None from an untyped caller — is not
     # a choice of kill. It only resolves to kill semantics locally, for the
-    # validation below and for keep_memory.
+    # validation below.
     on_timeout_configured = on_timeout_raw is not None
     if isinstance(on_timeout_raw, dict):
         on_timeout = on_timeout_raw.get("action")
-        keep_memory_provided = "keep_memory" in on_timeout_raw
-        keep_memory = on_timeout_raw.get("keep_memory")
+        pause_opts = cast(Dict[str, Any], on_timeout_raw)
     else:
         # Only fall back when unconfigured, not on other falsy-but-present
         # values an untyped caller might pass.
         on_timeout = on_timeout_raw if on_timeout_configured else "kill"
-        keep_memory = None
-        keep_memory_provided = False
+        pause_opts = {}
 
     allowed_actions = ("pause", "kill")
     if on_timeout_configured and on_timeout not in allowed_actions:
@@ -893,19 +1222,15 @@ def build_lifecycle_config(
     # auto_pause — so an unrecognized value cannot be rejected server-side, and
     # resolving it to kill would delete the sandbox a caller asked to preserve.
 
-    # keep_memory only governs a pause action. The discriminated union type
-    # forbids it on action="kill"; re-check at runtime for callers that
-    # bypass the type.
-    if keep_memory_provided and on_timeout != "pause":
+    # mode only governs a pause action. The discriminated union type forbids it
+    # on action="kill"; re-check at runtime for callers that bypass the type.
+    if ("mode" in pause_opts or "keep_memory" in pause_opts) and on_timeout != "pause":
         raise InvalidArgumentException(
-            "keep_memory is only allowed when on_timeout action is 'pause'."
+            "mode is only allowed when on_timeout action is 'pause'."
         )
-
-    # A missing or explicit None keep_memory defaults to True (full memory) for
-    # local validation below. The wire field is omitted unless keep_memory was
-    # actually provided.
-    if keep_memory is None:
-        keep_memory = True
+    memory = resolve_snapshot_memory(
+        'on_timeout["mode"]', pause_opts.get("mode"), pause_opts.get("keep_memory")
+    )
     auto_resume = lifecycle.get("auto_resume") if lifecycle else None
 
     if auto_resume and on_timeout != "pause":
@@ -913,22 +1238,30 @@ def build_lifecycle_config(
             "auto_resume can only be True when on_timeout action is 'pause'."
         )
 
-    if not keep_memory and auto_resume:
+    if memory is False and auto_resume:
         raise InvalidArgumentException(
-            "auto_resume: True is not a valid value when keep_memory: False - "
+            "auto_resume: True is not a valid value with mode: 'filesystem' - "
             "a filesystem-only snapshot cannot be auto-resumed by traffic and "
             "must be resumed explicitly using Sandbox.connect()."
         )
 
+    # A missing retention — or an explicit None from an untyped caller — is
+    # left out of the request: the sandbox then has none, which is what the API
+    # does with an omitted field.
+    paused_retention = lifecycle.get("paused_retention") if lifecycle else None
+    if paused_retention is not None:
+        validate_paused_retention('lifecycle["paused_retention"]', paused_retention)
+
     return SandboxLifecycleBody(
         auto_pause=(on_timeout == "pause") if on_timeout_configured else UNSET,
-        auto_pause_memory=(
-            keep_memory if on_timeout == "pause" and keep_memory_provided else UNSET
-        ),
+        auto_pause_memory=memory if on_timeout == "pause" else UNSET,
         auto_resume=(
             ClientSandboxAutoResumeConfig(enabled=auto_resume)
             if auto_resume is not None
             else UNSET
+        ),
+        paused_retention_seconds=(
+            paused_retention if paused_retention is not None else UNSET
         ),
     )
 
@@ -948,6 +1281,8 @@ def build_network_update_body(
         body.deny_out = egress["deny_out"]
     if "egress_proxy" in egress:
         body.egress_proxy = egress["egress_proxy"]
+    if "dns_servers" in egress:
+        body.dns_servers = egress["dns_servers"]
     if "rules" in egress:
         rules = SandboxNetworkUpdateConfigRules()
         rules.additional_properties = egress["rules"]
@@ -972,6 +1307,14 @@ def _from_client_egress_proxy(
     result: SandboxEgressProxyInfo = {"address": egress_proxy.address}
     if not isinstance(egress_proxy.username, Unset):
         result["username"] = egress_proxy.username
+    if (
+        isinstance(egress_proxy.tls, ClientSandboxEgressProxyTLSConfig)
+        and egress_proxy.tls.enabled is True
+    ):
+        tls: SandboxEgressProxyTLSInfo = {}
+        if not isinstance(egress_proxy.tls.server_name, Unset):
+            tls["server_name"] = egress_proxy.tls.server_name
+        result["tls"] = tls
 
     return result
 
@@ -995,8 +1338,16 @@ def from_client_network_config(
     egress_proxy = _from_client_egress_proxy(network.egress_proxy)
     if egress_proxy is not None:
         result["egress_proxy"] = egress_proxy
-    if not isinstance(network.allow_public_traffic, Unset):
+    if not isinstance(network.dns_servers, Unset):
+        result["dns_servers"] = list(network.dns_servers)
+    if network.allow_public_traffic is not None and not isinstance(
+        network.allow_public_traffic, Unset
+    ):
         result["allow_public_traffic"] = network.allow_public_traffic
+    if network.expose_localhost_ports is not None and not isinstance(
+        network.expose_localhost_ports, Unset
+    ):
+        result["expose_localhost_ports"] = network.expose_localhost_ports
     if not isinstance(network.mask_request_host, Unset):
         result["mask_request_host"] = network.mask_request_host
     if not isinstance(network.https_ports, Unset):
@@ -1007,6 +1358,7 @@ def from_client_network_config(
 
 def from_client_lifecycle(
     lifecycle: Union[Unset, ClientSandboxLifecycle],
+    paused_retention_seconds: Optional[int] = None,
 ) -> Optional[SandboxInfoLifecycle]:
     if isinstance(lifecycle, Unset):
         return None
@@ -1014,6 +1366,7 @@ def from_client_lifecycle(
     result: SandboxInfoLifecycle = {
         "on_timeout": cast(Literal["pause", "kill"], lifecycle.on_timeout),
         "auto_resume": lifecycle.auto_resume,
+        "paused_retention": paused_retention_seconds,
     }
 
     return result
@@ -1040,9 +1393,9 @@ class SandboxInfo:
     state: SandboxState
     """Sandbox state."""
     cpu_count: int
-    """Sandbox CPU count."""
+    """Number of CPUs online in the sandbox."""
     memory_mb: int
-    """Sandbox Memory size in MiB."""
+    """Memory the sandbox runs with, in MiB."""
     envd_version: str
     """Envd version."""
     allow_internet_access: Optional[bool] = None
@@ -1053,6 +1406,10 @@ class SandboxInfo:
     """Sandbox lifecycle configuration."""
     volume_mounts: List[Dict[str, str]] = field(default_factory=list)
     """Volume mounts for the sandbox."""
+    envd_unresponsive_at_pause: Optional[bool] = None
+    """`True` when the snapshot this paused sandbox resumes from was taken while its guest agent (envd) was not responding. Such a sandbox resumes only with `on_resume="reboot"`; a plain resume raises `GuestUnresponsiveException`. `None` otherwise."""
+    paused_expires_at: Optional[datetime] = None
+    """When this paused sandbox will be deleted. Set only while the sandbox is paused and has a paused retention (see `SandboxLifecycle.paused_retention`); `None` while it runs."""
 
     @classmethod
     def _from_sandbox_data(
@@ -1086,6 +1443,12 @@ class SandboxInfo:
             allow_internet_access=allow_internet_access,
             network=network,
             lifecycle=lifecycle,
+            envd_unresponsive_at_pause=(
+                True if sandbox.envd_unresponsive_at_pause is True else None
+            ),
+            paused_expires_at=(
+                sandbox.expires_at if isinstance(sandbox.expires_at, datetime) else None
+            ),
         )
 
     @classmethod
@@ -1107,7 +1470,10 @@ class SandboxInfo:
                 else None
             ),
             network=from_client_network_config(sandbox_detail.network),
-            lifecycle=from_client_lifecycle(sandbox_detail.lifecycle),
+            lifecycle=from_client_lifecycle(
+                sandbox_detail.lifecycle,
+                sandbox_detail.paused_retention_seconds,
+            ),
         )
 
 
@@ -1137,7 +1503,7 @@ class SandboxMetrics:
     """Sandbox metrics."""
 
     cpu_count: int
-    """Number of CPUs."""
+    """Number of CPUs online in the sandbox."""
     cpu_used_pct: float
     """CPU usage percentage."""
     disk_total: int

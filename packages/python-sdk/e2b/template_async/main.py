@@ -1,7 +1,5 @@
 from datetime import datetime
-from typing import Callable, List, Optional, Union
-
-from typing_extensions import Unpack
+from typing import Callable, List, Optional, Union, Unpack
 
 from e2b.api.client.client import AuthenticatedClient
 from e2b.api.client.types import Unset
@@ -9,12 +7,29 @@ from e2b.connection_config import ApiParams, ConnectionConfig
 from e2b.template.consts import GZIP, RESOLVE_SYMLINKS
 from e2b.template.logger import LogEntry, LogEntryEnd, LogEntryStart
 from e2b.template.main import TemplateBase, TemplateClass
-from e2b.template.types import BuildInfo, InstructionType, TemplateTag, TemplateTagInfo
-from e2b.template.utils import normalize_build_arguments, read_dockerignore
+from e2b.template_async.paginator import (
+    AsyncTemplateBuildPaginator,
+    AsyncTemplatePaginator,
+)
+from e2b.template.types import (
+    BuildInfo,
+    InstructionType,
+    TemplateBuildStatus,
+    TemplateDetail,
+    TemplateTag,
+    TemplateTagInfo,
+)
+from e2b.template.utils import (
+    normalize_build_arguments,
+    read_dockerignore,
+    validate_name_or_id_without_tag,
+)
 
 from .build_api import (
     assign_tags,
     check_alias_exists,
+    delete_template,
+    get_template_info,
     get_template_tags,
     remove_tags,
     get_build_status,
@@ -39,7 +54,9 @@ class AsyncTemplate(TemplateBase):
         name: str,
         tags: Optional[List[str]] = None,
         cpu_count: Optional[int] = None,
+        max_cpu_count: Optional[int] = None,
         memory_mb: Optional[int] = None,
+        max_memory_mb: Optional[int] = None,
         min_free_disk_mb: Optional[int] = None,
         skip_cache: bool = False,
         on_build_logs: Optional[Callable[[LogEntry], None]] = None,
@@ -53,7 +70,9 @@ class AsyncTemplate(TemplateBase):
         :param name: Name for the template
         :param tags: Optional tags for the template
         :param cpu_count: Number of CPUs allocated to the sandbox.
+        :param max_cpu_count: Maximum number of CPUs allocated to the sandbox. Setting it makes the template resizable. Must be at least ``cpu_count``.
         :param memory_mb: Amount of memory in MB allocated to the sandbox.
+        :param max_memory_mb: Memory in MiB a sandbox can grow to. Setting it makes the template's memory resizable: sandboxes boot with ``memory_mb`` and can ask for more on create. Must be at least ``memory_mb``, and the difference a multiple of 128 MiB.
         :param min_free_disk_mb: Requested minimum free space after the build steps, in MiB. Growth is best effort and the filesystem is never shrunk. Omit to use the team default or set to 0 to request no growth.
         :param skip_cache: If True, forces a complete rebuild ignoring cache
         :param on_build_logs: Callback function to receive build logs during the build process
@@ -76,7 +95,9 @@ class AsyncTemplate(TemplateBase):
             api_client,
             name=name,
             cpu_count=cpu_count,
+            max_cpu_count=max_cpu_count,
             memory_mb=memory_mb,
+            max_memory_mb=max_memory_mb,
             min_free_disk_mb=min_free_disk_mb,
             tags=tags,
         )
@@ -132,8 +153,8 @@ class AsyncTemplate(TemplateBase):
                     template._template._file_context_path,
                     file_info.url,
                     [
-                        *template._template._file_ignore_patterns,
                         *read_dockerignore(template._template._file_context_path),
+                        *template._template._file_ignore_patterns,
                     ],
                     resolve_symlinks,
                     gzip,
@@ -206,7 +227,9 @@ class AsyncTemplate(TemplateBase):
         alias: Optional[str] = None,
         tags: Optional[List[str]] = None,
         cpu_count: Optional[int] = None,
+        max_cpu_count: Optional[int] = None,
         memory_mb: Optional[int] = None,
+        max_memory_mb: Optional[int] = None,
         min_free_disk_mb: Optional[int] = None,
         skip_cache: bool = False,
         on_build_logs: Optional[Callable[[LogEntry], None]] = None,
@@ -220,7 +243,9 @@ class AsyncTemplate(TemplateBase):
         :param alias: (Deprecated) Alias name for the template. Use name instead.
         :param tags: Optional additional tags to assign to the template
         :param cpu_count: Number of CPUs allocated to the sandbox.
+        :param max_cpu_count: Maximum number of CPUs allocated to the sandbox. Setting it makes the template resizable. Must be at least ``cpu_count``.
         :param memory_mb: Amount of memory in MB allocated to the sandbox.
+        :param max_memory_mb: Memory in MiB a sandbox can grow to. Setting it makes the template's memory resizable: sandboxes boot with ``memory_mb`` and can ask for more on create. Must be at least ``memory_mb``, and the difference a multiple of 128 MiB.
         :param min_free_disk_mb: Requested minimum free space after the build steps, in MiB. Growth is best effort and the filesystem is never shrunk. Omit to use the team default or set to 0 to request no growth.
         :param skip_cache: If True, forces a complete rebuild ignoring cache
         :param on_build_logs: Callback function to receive build logs during the build process
@@ -266,7 +291,9 @@ class AsyncTemplate(TemplateBase):
                 name,
                 tags=tags,
                 cpu_count=cpu_count,
+                max_cpu_count=max_cpu_count,
                 memory_mb=memory_mb,
+                max_memory_mb=max_memory_mb,
                 min_free_disk_mb=min_free_disk_mb,
                 skip_cache=skip_cache,
                 on_build_logs=on_build_logs,
@@ -312,7 +339,9 @@ class AsyncTemplate(TemplateBase):
         alias: Optional[str] = None,
         tags: Optional[List[str]] = None,
         cpu_count: Optional[int] = None,
+        max_cpu_count: Optional[int] = None,
         memory_mb: Optional[int] = None,
+        max_memory_mb: Optional[int] = None,
         min_free_disk_mb: Optional[int] = None,
         skip_cache: bool = False,
         on_build_logs: Optional[Callable[[LogEntry], None]] = None,
@@ -326,7 +355,9 @@ class AsyncTemplate(TemplateBase):
         :param alias: (Deprecated) Alias name for the template. Use name instead.
         :param tags: Optional additional tags to assign to the template
         :param cpu_count: Number of CPUs allocated to the sandbox.
+        :param max_cpu_count: Maximum number of CPUs allocated to the sandbox. Setting it makes the template resizable. Must be at least ``cpu_count``.
         :param memory_mb: Amount of memory in MB allocated to the sandbox.
+        :param max_memory_mb: Memory in MiB a sandbox can grow to. Setting it makes the template's memory resizable: sandboxes boot with ``memory_mb`` and can ask for more on create. Must be at least ``memory_mb``, and the difference a multiple of 128 MiB.
         :param min_free_disk_mb: Requested minimum free space after the build steps, in MiB. Growth is best effort and the filesystem is never shrunk. Omit to use the team default or set to 0 to request no growth.
         :param skip_cache: If True, forces a complete rebuild ignoring cache
         :return: BuildInfo containing the template ID and build ID
@@ -363,7 +394,9 @@ class AsyncTemplate(TemplateBase):
             name,
             tags=tags,
             cpu_count=cpu_count,
+            max_cpu_count=max_cpu_count,
             memory_mb=memory_mb,
+            max_memory_mb=max_memory_mb,
             min_free_disk_mb=min_free_disk_mb,
             skip_cache=skip_cache,
             on_build_logs=on_build_logs,
@@ -551,3 +584,148 @@ class AsyncTemplate(TemplateBase):
         )
 
         return await get_template_tags(api_client, template_id)
+
+    @classmethod
+    async def get_info(
+        cls,
+        name_or_id: str,
+        **opts: Unpack[ApiParams],
+    ) -> TemplateDetail:
+        """
+        Get a template with its default build.
+
+        `default_build` is the build sandboxes start from, and is not set until one
+        is ready. `build_status` follows the latest build tagged `default`, so it can
+        show a rebuild that is still running. For the build another tag points at,
+        use `list_builds(name_or_id, tags=[tag])`.
+
+        :param name_or_id: Name or ID of one of your team's templates, without a tag
+        :return: The template ID, names, visibility, `build_status` of the latest
+            `default`-tagged build, build and spawn counts, timestamps, and
+            `default_build` (its build ID, status, `cpu_count`, `max_cpu_count`,
+            `memory_mb`, `max_memory_mb` and disk size); `default_build` is `None`
+            until a build is ready
+        :raises InvalidArgumentException: If `name_or_id` is not a name or ID, or includes a tag
+        :raises TemplateNotFoundException: If the template is not found
+
+        Example
+        ```python
+        info = await AsyncTemplate.get_info('my-template')
+        if info.default_build:
+            print(info.default_build.cpu_count, info.default_build.max_cpu_count)
+        ```
+        """
+        validate_name_or_id_without_tag(name_or_id)
+
+        config = ConnectionConfig(**cls._resolve_api_params(**opts))
+        api_client = get_api_client(
+            config,
+        )
+
+        return await get_template_info(api_client, name_or_id)
+
+    @classmethod
+    def list_builds(
+        cls,
+        name_or_id: str,
+        *,
+        statuses: Optional[List[TemplateBuildStatus]] = None,
+        tags: Optional[List[str]] = None,
+        limit: Optional[int] = None,
+        next_token: Optional[str] = None,
+        **opts: Unpack[ApiParams],
+    ) -> AsyncTemplateBuildPaginator:
+        """
+        List the builds of a template, newest first.
+
+        :param name_or_id: Name or ID of one of your team's templates, without a tag
+        :param statuses: Statuses. Only builds with one of them are listed.
+        :param tags: Tags. Only the builds they point at are listed. A tag points only
+            at a ready build, so a tag with no ready build gives an empty page.
+        :param limit: Maximum number of builds per page, at most 100. Defaults to 100.
+        :param next_token: Token to the next page.
+
+        :return: Paginator over the builds, each with the tags that point at it.
+            Fetching a page raises `TemplateNotFoundException` if the template is
+            not found. Drain it page by page:
+
+            ```python
+            paginator = AsyncTemplate.list_builds('my-template')
+            while paginator.has_next:
+                builds = await paginator.next_items()
+            ```
+        :raises InvalidArgumentException: If `name_or_id` is not a name or ID or includes
+            a tag, a filter is not a list, a status is unknown, or a tag is empty or
+            contains a comma
+
+        Example
+        ```python
+        # The build the `v2` tag points at, with its CPU counts
+        builds = await AsyncTemplate.list_builds('my-template', tags=['v2']).next_items()
+        if builds:
+            print(builds[0].cpu_count, builds[0].max_cpu_count)
+        ```
+        """
+        return AsyncTemplateBuildPaginator(
+            name_or_id,
+            statuses=statuses,
+            tags=tags,
+            limit=limit,
+            next_token=next_token,
+            **cls._resolve_api_params(**opts),
+        )
+
+    @classmethod
+    def list(
+        cls,
+        *,
+        limit: Optional[int] = None,
+        next_token: Optional[str] = None,
+        **opts: Unpack[ApiParams],
+    ) -> AsyncTemplatePaginator:
+        """
+        List the project's templates.
+
+        :param limit: Maximum number of templates to return per page. Defaults to 100.
+        :param next_token: Token to the next page.
+
+        :return: Paginator over the project's templates. Drain it page by page:
+
+            ```python
+            paginator = AsyncTemplate.list(limit=50)
+            while paginator.has_next:
+                templates = await paginator.next_items()
+            ```
+        """
+        return AsyncTemplatePaginator(
+            limit=limit,
+            next_token=next_token,
+            **cls._resolve_api_params(**opts),
+        )
+
+    @classmethod
+    async def delete(
+        cls,
+        name_or_id: str,
+        **opts: Unpack[ApiParams],
+    ) -> bool:
+        """
+        Delete a template or snapshot.
+
+        :param name_or_id: Template or snapshot name or ID
+        :return: True if the template was deleted, False if it was not found
+        :raises TemplateException: If the API returns an error other than not found
+
+        Example
+        ```python
+        from e2b import AsyncTemplate
+
+        deleted = await AsyncTemplate.delete('my-template')
+        ```
+        """
+        config = ConnectionConfig(**cls._resolve_api_params(**opts))
+        api_client = get_api_client(
+            config,
+        )
+
+        return await delete_template(api_client, name_or_id)

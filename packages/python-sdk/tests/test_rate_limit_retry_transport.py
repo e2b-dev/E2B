@@ -1,22 +1,35 @@
 import httpx
 import pytest
 
-from e2b.retry import AsyncRetryableTransport, RetryableTransport, parse_retry_after
+from e2b.retry import (
+    AsyncRetryableTransport,
+    RetryableTransport,
+    parse_retry_after,
+)
 
 
 class FakeTransport(httpx.BaseTransport):
-    def __init__(self, statuses, retry_after="0"):
-        self.statuses = iter(statuses)
+    def __init__(self, outcomes, retry_after="0", should_retry="false"):
+        self.outcomes = iter(outcomes)
         self.retry_after = retry_after
+        self.should_retry = should_retry
         self.requests = []
         self.responses = []
         self.closed = False
 
     def handle_request(self, request):
         self.requests.append(request)
+        outcome = next(self.outcomes)
+        if isinstance(outcome, Exception):
+            raise outcome
+        headers = {}
+        if outcome >= 400 and self.should_retry is not None:
+            headers["Should-Retry"] = self.should_retry
+        if outcome >= 400 and self.retry_after is not None:
+            headers["Retry-After"] = self.retry_after
         response = httpx.Response(
-            next(self.statuses),
-            headers={"Retry-After": self.retry_after} if self.retry_after else {},
+            outcome,
+            headers=headers,
             content=b"response",
             request=request,
         )
@@ -28,18 +41,27 @@ class FakeTransport(httpx.BaseTransport):
 
 
 class FakeAsyncTransport(httpx.AsyncBaseTransport):
-    def __init__(self, statuses, retry_after="0"):
-        self.statuses = iter(statuses)
+    def __init__(self, outcomes, retry_after="0", should_retry="false"):
+        self.outcomes = iter(outcomes)
         self.retry_after = retry_after
+        self.should_retry = should_retry
         self.requests = []
         self.responses = []
         self.closed = False
 
     async def handle_async_request(self, request):
         self.requests.append(request)
+        outcome = next(self.outcomes)
+        if isinstance(outcome, Exception):
+            raise outcome
+        headers = {}
+        if outcome >= 400 and self.should_retry is not None:
+            headers["Should-Retry"] = self.should_retry
+        if outcome >= 400 and self.retry_after is not None:
+            headers["Retry-After"] = self.retry_after
         response = httpx.Response(
-            next(self.statuses),
-            headers={"Retry-After": self.retry_after} if self.retry_after else {},
+            outcome,
+            headers=headers,
             content=b"response",
             request=request,
         )
@@ -64,7 +86,7 @@ class FakeClock:
 
 
 def test_retries_rate_limit_after_server_delay_and_replays_body():
-    inner = FakeTransport([429, 200], retry_after="2")
+    inner = FakeTransport([429, 200], retry_after="2", should_retry="true")
     sleeps = []
     request = httpx.Request("POST", "https://api.test", content=b"payload")
 
@@ -79,7 +101,7 @@ def test_retries_rate_limit_after_server_delay_and_replays_body():
 
 
 def test_exhaustion_returns_final_rate_limit_response():
-    inner = FakeTransport([429, 429, 429])
+    inner = FakeTransport([429, 429, 429], should_retry="true")
 
     response = RetryableTransport(
         inner, retries=2, sleep=lambda _: None
@@ -92,30 +114,34 @@ def test_exhaustion_returns_final_rate_limit_response():
 
 
 @pytest.mark.parametrize("retry_after", ["soon", "-1", "+1", "1.5"])
-def test_does_not_retry_without_delta_seconds(retry_after):
-    inner = FakeTransport([429], retry_after=retry_after)
+def test_invalid_retry_after_falls_back_to_backoff(retry_after):
+    inner = FakeTransport([503, 200], retry_after=retry_after, should_retry="true")
+    sleeps = []
 
-    response = RetryableTransport(inner, retries=3).handle_request(
-        httpx.Request("GET", "https://api.test")
-    )
+    response = RetryableTransport(
+        inner, retries=3, sleep=sleeps.append, random_=lambda: 0.0
+    ).handle_request(httpx.Request("GET", "https://api.test"))
 
-    assert response.status_code == 429
-    assert len(inner.requests) == 1
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+    assert sleeps == pytest.approx([0.05])
 
 
-def test_429_without_retry_after_is_propagated_as_is():
-    inner = FakeTransport([429], retry_after=None)
+def test_429_without_header_or_retry_after_uses_backoff():
+    inner = FakeTransport([429, 200], retry_after=None, should_retry=None)
+    sleeps = []
 
-    response = RetryableTransport(inner, retries=3).handle_request(
-        httpx.Request("GET", "https://api.test")
-    )
+    response = RetryableTransport(
+        inner, retries=3, sleep=sleeps.append, random_=lambda: 0.0
+    ).handle_request(httpx.Request("GET", "https://api.test"))
 
-    assert response is inner.responses[0]
-    assert len(inner.requests) == 1
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+    assert sleeps == pytest.approx([0.05])
 
 
 def test_retry_after_exceeding_timeout_is_propagated_as_is():
-    inner = FakeTransport([429], retry_after="4")
+    inner = FakeTransport([429], retry_after="4", should_retry="true")
     sleeps = []
     request = httpx.Request(
         "GET",
@@ -133,7 +159,7 @@ def test_retry_after_exceeding_timeout_is_propagated_as_is():
 
 
 def test_retry_wait_is_bounded_when_request_timeout_is_disabled():
-    inner = FakeTransport([429], retry_after="60")
+    inner = FakeTransport([429], retry_after="60", should_retry="true")
     sleeps = []
     request = httpx.Request(
         "GET",
@@ -152,19 +178,199 @@ def test_retry_wait_is_bounded_when_request_timeout_is_disabled():
     assert sleeps == []
 
 
-def test_does_not_retry_other_status_codes():
-    inner = FakeTransport([503], retry_after="0")
+@pytest.mark.parametrize("status", [429, 502, 503, 504])
+def test_retries_retryable_status_when_header_is_absent(status):
+    inner = FakeTransport([status, 200], retry_after="0", should_retry=None)
+    sleeps = []
+
+    response = RetryableTransport(
+        inner, retries=1, sleep=sleeps.append, monotonic=lambda: 0.0
+    ).handle_request(httpx.Request("GET", "https://api.test"))
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+    assert sleeps == [0]
+
+
+def test_absent_header_429_uses_retry_after():
+    inner = FakeTransport([429, 200], retry_after="2", should_retry=None)
+    sleeps = []
+
+    response = RetryableTransport(
+        inner, retries=1, sleep=sleeps.append, monotonic=lambda: 0.0
+    ).handle_request(httpx.Request("GET", "https://api.test"))
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+    assert sleeps == [2]
+
+
+@pytest.mark.parametrize(
+    ("status", "should_retry"),
+    [
+        (503, "false"),
+        (503, "maybe"),
+        (503, ""),
+        (500, None),
+    ],
+)
+def test_does_not_retry_explicit_denial_or_non_fallback_status(status, should_retry):
+    inner = FakeTransport([status], retry_after="0", should_retry=should_retry)
 
     response = RetryableTransport(inner, retries=3).handle_request(
         httpx.Request("GET", "https://api.test")
     )
 
-    assert response.status_code == 503
+    assert response is inner.responses[0]
     assert len(inner.requests) == 1
 
 
+@pytest.mark.parametrize("status", [502, 503])
+def test_retries_unavailable_status_with_exponential_backoff_and_jitter(status):
+    inner = FakeTransport(
+        [status, status, status, 200], retry_after=None, should_retry="true"
+    )
+    sleeps = []
+    randoms = iter([0.0, 1.0, 0.5])
+    request = httpx.Request(
+        "POST", "https://api.test/sandboxes/sbx-1/pause", content=b"payload"
+    )
+
+    response = RetryableTransport(
+        inner,
+        retries=3,
+        sleep=sleeps.append,
+        monotonic=lambda: 0.0,
+        random_=lambda: next(randoms),
+    ).handle_request(request)
+
+    assert response.status_code == 200
+    assert sleeps == pytest.approx([0.05, 0.2, 0.3])
+    assert [item.content for item in inner.requests] == [b"payload"] * 4
+    assert all(item.is_closed for item in inner.responses[:-1])
+
+
+def test_retries_post_500_when_marked_by_server():
+    inner = FakeTransport([500, 200], retry_after=None, should_retry="true")
+
+    response = RetryableTransport(
+        inner, retries=3, sleep=lambda _: None, monotonic=lambda: 0.0
+    ).handle_request(
+        httpx.Request("POST", "https://api.test/v2/sandboxes", content=b"p")
+    )
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+
+
+def test_retries_post_503_when_marked_by_server():
+    inner = FakeTransport([503, 200], retry_after=None, should_retry="true")
+
+    response = RetryableTransport(
+        inner, retries=3, sleep=lambda _: None, monotonic=lambda: 0.0
+    ).handle_request(
+        httpx.Request("POST", "https://api.test/v2/sandboxes", content=b"p")
+    )
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+
+
+def test_retries_post_502_without_should_retry_header():
+    inner = FakeTransport([502, 200], retry_after="0", should_retry=None)
+
+    response = RetryableTransport(
+        inner, retries=1, sleep=lambda _: None, monotonic=lambda: 0.0
+    ).handle_request(
+        httpx.Request("POST", "https://api.test/v2/sandboxes", content=b"payload")
+    )
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+
+
+@pytest.mark.parametrize("should_retry", ["TRUE", " true "])
+def test_should_retry_header_is_case_and_whitespace_insensitive(should_retry):
+    inner = FakeTransport([503, 200], should_retry=should_retry)
+
+    response = RetryableTransport(
+        inner, retries=1, sleep=lambda _: None, monotonic=lambda: 0.0
+    ).handle_request(httpx.Request("GET", "https://api.test"))
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+
+
+def test_backoff_is_capped_for_long_retry_sequences():
+    inner = FakeTransport([503] * 9, retry_after=None, should_retry="true")
+    sleeps = []
+    request = httpx.Request(
+        "GET",
+        "https://api.test",
+        extensions={"timeout": {"connect": None, "read": None}},
+    )
+
+    RetryableTransport(
+        inner,
+        retries=8,
+        sleep=sleeps.append,
+        monotonic=lambda: 0.0,
+        random_=lambda: 1.0,
+    ).handle_request(request)
+
+    assert sleeps == pytest.approx([0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 10.0])
+
+
+def test_unavailable_status_prefers_retry_after_over_backoff():
+    inner = FakeTransport([503, 200], retry_after="3", should_retry="true")
+    sleeps = []
+
+    def random_():
+        raise AssertionError("backoff should not be used")
+
+    response = RetryableTransport(
+        inner, retries=3, sleep=sleeps.append, random_=random_
+    ).handle_request(httpx.Request("GET", "https://api.test"))
+
+    assert response.status_code == 200
+    assert sleeps == [3]
+
+
+def test_unavailable_status_exhaustion_returns_final_response():
+    inner = FakeTransport([503, 503, 503], retry_after=None, should_retry="true")
+
+    response = RetryableTransport(
+        inner, retries=2, sleep=lambda _: None, random_=lambda: 0.0
+    ).handle_request(httpx.Request("GET", "https://api.test"))
+
+    assert response is inner.responses[-1]
+    assert len(inner.requests) == 3
+    assert response.content == b"response"
+
+
+def test_backoff_exceeding_timeout_is_propagated_as_is():
+    inner = FakeTransport([502], retry_after=None, should_retry="true")
+    sleeps = []
+    request = httpx.Request(
+        "GET",
+        "https://api.test",
+        extensions={"timeout": {"connect": 0.08, "read": 0.08}},
+    )
+
+    response = RetryableTransport(
+        inner,
+        retries=3,
+        sleep=sleeps.append,
+        monotonic=lambda: 0.0,
+        random_=lambda: 1.0,
+    ).handle_request(request)
+
+    assert response is inner.responses[0]
+    assert sleeps == []
+
+
 def test_does_not_retry_when_cumulative_wait_reaches_request_timeout():
-    inner = FakeTransport([429, 429], retry_after="2")
+    inner = FakeTransport([429, 429], retry_after="2", should_retry="true")
     clock = FakeClock()
     request = httpx.Request(
         "GET",
@@ -187,7 +393,7 @@ def test_does_not_retry_when_cumulative_wait_reaches_request_timeout():
 
 
 def test_timeout_after_retry_wait_names_configuration_options():
-    inner = FakeTransport([429])
+    inner = FakeTransport([429], should_retry="true")
     clock = FakeClock()
 
     def sleep(delay):
@@ -219,7 +425,7 @@ def test_retry_uses_only_the_remaining_request_timeout():
                 clock.now = 2.0
             return response
 
-    inner = AdvancingTransport([429, 200])
+    inner = AdvancingTransport([429, 200], should_retry="true")
     request = httpx.Request(
         "GET",
         "https://api.test",
@@ -247,7 +453,7 @@ def test_retry_preserves_remaining_budget_for_each_timeout_phase():
                 clock.now = 2.0
             return response
 
-    inner = AdvancingTransport([429, 200])
+    inner = AdvancingTransport([429, 200], should_retry="true")
     request = httpx.Request(
         "GET",
         "https://api.test",
@@ -283,7 +489,7 @@ def test_does_not_buffer_or_retry_streamed_body():
         def __iter__(self):
             yield b"payload"
 
-    inner = FakeTransport([429])
+    inner = FakeTransport([429], should_retry="true")
     request = httpx.Request("POST", "https://api.test", content=Stream())
 
     response = RetryableTransport(inner, retries=3).handle_request(request)
@@ -300,9 +506,29 @@ def test_close_leaves_cached_transport_open():
     assert not inner.closed
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.ConnectError("refused"),
+        httpx.ConnectTimeout("timed out"),
+        httpx.ReadTimeout("timed out"),
+        httpx.LocalProtocolError("bad request"),
+    ],
+)
+def test_leaves_connect_errors_and_timeouts_to_the_layers_around(error):
+    inner = FakeTransport([error, 200])
+
+    with pytest.raises(type(error)):
+        RetryableTransport(inner, retries=3, sleep=lambda _: None).handle_request(
+            httpx.Request("GET", "https://api.test/sandboxes")
+        )
+
+    assert len(inner.requests) == 1
+
+
 @pytest.mark.asyncio
 async def test_async_retries_rate_limit_and_replays_body():
-    inner = FakeAsyncTransport([429, 200], retry_after="2")
+    inner = FakeAsyncTransport([429, 200], retry_after="2", should_retry="true")
     sleeps = []
 
     async def sleep(delay):
@@ -321,8 +547,46 @@ async def test_async_retries_rate_limit_and_replays_body():
 
 
 @pytest.mark.asyncio
+async def test_async_429_without_header_or_retry_after_uses_backoff():
+    inner = FakeAsyncTransport([429, 200], retry_after=None, should_retry=None)
+    sleeps = []
+
+    async def sleep(delay):
+        sleeps.append(delay)
+
+    response = await AsyncRetryableTransport(
+        inner,
+        retries=1,
+        sleep=sleep,
+        monotonic=lambda: 0.0,
+        random_=lambda: 0.0,
+    ).handle_async_request(httpx.Request("GET", "https://api.test"))
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+    assert sleeps == pytest.approx([0.05])
+
+
+@pytest.mark.asyncio
+async def test_async_absent_header_429_uses_retry_after():
+    inner = FakeAsyncTransport([429, 200], retry_after="2", should_retry=None)
+    sleeps = []
+
+    async def sleep(delay):
+        sleeps.append(delay)
+
+    response = await AsyncRetryableTransport(
+        inner, retries=1, sleep=sleep, monotonic=lambda: 0.0
+    ).handle_async_request(httpx.Request("GET", "https://api.test"))
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+    assert sleeps == [2]
+
+
+@pytest.mark.asyncio
 async def test_async_does_not_retry_when_wait_reaches_request_timeout():
-    inner = FakeAsyncTransport([429], retry_after="3")
+    inner = FakeAsyncTransport([429], retry_after="3", should_retry="true")
     sleeps = []
 
     async def sleep(delay):
@@ -345,7 +609,7 @@ async def test_async_does_not_retry_when_wait_reaches_request_timeout():
 
 @pytest.mark.asyncio
 async def test_async_timeout_after_retry_wait_names_configuration_options():
-    inner = FakeAsyncTransport([429])
+    inner = FakeAsyncTransport([429], should_retry="true")
     clock = FakeClock()
 
     async def sleep(delay):
@@ -368,8 +632,119 @@ async def test_async_timeout_after_retry_wait_names_configuration_options():
 
 
 @pytest.mark.asyncio
-async def test_async_429_without_retry_after_is_propagated_as_is():
-    inner = FakeAsyncTransport([429], retry_after=None)
+async def test_async_retries_unavailable_status_with_backoff():
+    inner = FakeAsyncTransport(
+        [503, 502, 504, 200], retry_after=None, should_retry=None
+    )
+    sleeps = []
+    randoms = iter([0.0, 1.0, 0.5])
+
+    async def sleep(delay):
+        sleeps.append(delay)
+
+    response = await AsyncRetryableTransport(
+        inner,
+        retries=3,
+        sleep=sleep,
+        monotonic=lambda: 0.0,
+        random_=lambda: next(randoms),
+    ).handle_async_request(
+        httpx.Request(
+            "POST", "https://api.test/sandboxes/sbx-1/pause", content=b"payload"
+        )
+    )
+
+    assert response.status_code == 200
+    assert sleeps == pytest.approx([0.05, 0.2, 0.3])
+    assert [item.content for item in inner.requests] == [b"payload"] * 4
+    assert all(item.is_closed for item in inner.responses[:-1])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [500, 503])
+async def test_async_retries_post_when_marked_by_server(status):
+    inner = FakeAsyncTransport([status, 200], retry_after=None, should_retry="true")
+
+    async def sleep(_):
+        pass
+
+    response = await AsyncRetryableTransport(
+        inner, retries=1, sleep=sleep, monotonic=lambda: 0.0
+    ).handle_async_request(
+        httpx.Request("POST", "https://api.test/v2/sandboxes", content=b"payload")
+    )
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_async_retries_post_502_without_should_retry_header():
+    inner = FakeAsyncTransport([502, 200], retry_after="0", should_retry=None)
+
+    async def sleep(_):
+        pass
+
+    response = await AsyncRetryableTransport(
+        inner, retries=1, sleep=sleep, monotonic=lambda: 0.0
+    ).handle_async_request(
+        httpx.Request("POST", "https://api.test/v2/sandboxes", content=b"payload")
+    )
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("should_retry", ["TRUE", " true "])
+async def test_async_should_retry_header_is_case_and_whitespace_insensitive(
+    should_retry,
+):
+    inner = FakeAsyncTransport([503, 200], should_retry=should_retry)
+
+    async def sleep(_):
+        pass
+
+    response = await AsyncRetryableTransport(
+        inner, retries=1, sleep=sleep, monotonic=lambda: 0.0
+    ).handle_async_request(httpx.Request("GET", "https://api.test"))
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [429, 502, 503, 504])
+async def test_async_retries_retryable_status_when_header_is_absent(status):
+    inner = FakeAsyncTransport([status, 200], retry_after="0", should_retry=None)
+    sleeps = []
+
+    async def sleep(delay):
+        sleeps.append(delay)
+
+    response = await AsyncRetryableTransport(
+        inner, retries=1, sleep=sleep, monotonic=lambda: 0.0
+    ).handle_async_request(httpx.Request("GET", "https://api.test"))
+
+    assert response.status_code == 200
+    assert len(inner.requests) == 2
+    assert sleeps == [0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "should_retry"),
+    [
+        (503, "false"),
+        (503, "maybe"),
+        (503, ""),
+        (500, None),
+    ],
+)
+async def test_async_does_not_retry_explicit_denial_or_non_fallback_status(
+    status, should_retry
+):
+    inner = FakeAsyncTransport([status], retry_after="0", should_retry=should_retry)
 
     response = await AsyncRetryableTransport(inner, retries=3).handle_async_request(
         httpx.Request("GET", "https://api.test")
@@ -381,7 +756,7 @@ async def test_async_429_without_retry_after_is_propagated_as_is():
 
 @pytest.mark.asyncio
 async def test_async_retry_after_exceeding_timeout_is_propagated_as_is():
-    inner = FakeAsyncTransport([429], retry_after="4")
+    inner = FakeAsyncTransport([429], retry_after="4", should_retry="true")
     sleeps = []
 
     async def sleep(delay):
@@ -404,7 +779,7 @@ async def test_async_retry_after_exceeding_timeout_is_propagated_as_is():
 
 @pytest.mark.asyncio
 async def test_async_retry_wait_is_bounded_when_request_timeout_is_disabled():
-    inner = FakeAsyncTransport([429], retry_after="60")
+    inner = FakeAsyncTransport([429], retry_after="60", should_retry="true")
     sleeps = []
 
     async def sleep(delay):
@@ -443,7 +818,7 @@ async def test_async_retry_uses_only_the_remaining_request_timeout():
                 clock.now = 2.0
             return response
 
-    inner = AdvancingTransport([429, 200])
+    inner = AdvancingTransport([429, 200], should_retry="true")
 
     async def sleep(delay):
         clock.sleep(delay)
@@ -476,7 +851,7 @@ async def test_async_retry_preserves_remaining_budget_for_each_timeout_phase():
                 clock.now = 2.0
             return response
 
-    inner = AdvancingTransport([429, 200])
+    inner = AdvancingTransport([429, 200], should_retry="true")
 
     async def sleep(delay):
         clock.sleep(delay)
@@ -512,7 +887,7 @@ async def test_async_does_not_retry_streamed_body():
         async def __aiter__(self):
             yield b"payload"
 
-    inner = FakeAsyncTransport([429])
+    inner = FakeAsyncTransport([429], should_retry="true")
     request = httpx.Request("POST", "https://api.test", content=Stream())
 
     response = await AsyncRetryableTransport(inner, retries=3).handle_async_request(
@@ -530,6 +905,58 @@ async def test_async_close_leaves_cached_transport_open():
     await AsyncRetryableTransport(inner, retries=1).aclose()
 
     assert not inner.closed
+
+
+@pytest.mark.parametrize(
+    "error",
+    [httpx.ReadError("connection reset"), httpx.RemoteProtocolError("stream reset")],
+)
+def test_does_not_retry_post_write_network_errors(error):
+    inner = FakeTransport([error, 200])
+
+    with pytest.raises(type(error)):
+        RetryableTransport(inner, retries=3, sleep=lambda _: None).handle_request(
+            httpx.Request("POST", "https://api.test/v2/sandboxes", content=b"payload")
+        )
+
+    assert len(inner.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_async_exhaustion_returns_final_retryable_response():
+    inner = FakeAsyncTransport([503, 503, 503], should_retry="true")
+
+    async def sleep(_):
+        pass
+
+    response = await AsyncRetryableTransport(
+        inner, retries=2, sleep=sleep
+    ).handle_async_request(httpx.Request("GET", "https://api.test"))
+
+    assert response is inner.responses[-1]
+    assert len(inner.requests) == 3
+    assert response.content == b"response"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error",
+    [httpx.ReadError("connection reset"), httpx.RemoteProtocolError("stream reset")],
+)
+async def test_async_does_not_retry_post_write_network_errors(error):
+    inner = FakeAsyncTransport([error, 200])
+
+    async def sleep(_):
+        pass
+
+    with pytest.raises(type(error)):
+        await AsyncRetryableTransport(
+            inner, retries=3, sleep=sleep
+        ).handle_async_request(
+            httpx.Request("POST", "https://api.test/v2/sandboxes", content=b"payload")
+        )
+
+    assert len(inner.requests) == 1
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
 {
   "name": "@e2b/desktop",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "packageManager": "pnpm@10.34.5",
   "license": "MIT",
   "description": "E2B Desktop Sandbox - isolated cloud environment with a desktop-like interface powered by E2B. Ready for AI Computer Use",
@@ -36,7 +36,7 @@
     "package.json"
   ],
   "engines": {
-    "node": ">=20.18.1 <21 || >=22"
+    "node": ">=22.19.0"
   },
   "browserslist": [
     "defaults"
@@ -58,7 +58,6 @@
     "format": "prettier --write src/ tests/"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.18.7",
     "@typescript/native": "catalog:",
     "@types/node": "catalog:",
     "dotenv": "^16.4.5",

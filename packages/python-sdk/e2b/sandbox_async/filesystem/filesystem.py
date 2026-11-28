@@ -1,5 +1,5 @@
 import asyncio
-from typing import IO, Dict, List, Literal, Optional, Union, overload
+from typing import Dict, List, Literal, Optional, Sequence, Union, overload
 
 
 import httpx
@@ -16,6 +16,7 @@ from e2b.connection_config import (
     default_username,
 )
 from e2b.envd.api import (
+    ENVD_API_FILE_DOWNLOAD_HTTP_VERSION,
     ENVD_API_FILES_ROUTE,
     acheck_sandbox_health,
     ahandle_envd_api_exception,
@@ -44,14 +45,18 @@ from e2b.exceptions import (
 from e2b.sandbox.filesystem.filesystem import (
     AsyncFileStreamReader,
     EntryInfo,
+    AsyncWriteData,
+    AsyncWriteEntry,
     WriteEntry,
     WriteInfo,
     _to_httpx_file,
+    check_stream_upload,
     multipart_body_is_streamed,
     map_entry_info,
     map_file_type,
     metadata_to_headers,
     to_upload_body_async,
+    ChunkCheck,
     validate_metadata,
 )
 from e2b.sandbox.filesystem.watch_handle import FilesystemEvent
@@ -68,7 +73,8 @@ _FILESYSTEM_HTTP_ERROR_MAP = {
 
 
 async def _ahandle_filesystem_rpc_exception(
-    e: Exception, envd_api: httpx.AsyncClient
+    e: Exception,
+    envd_api: httpx.AsyncClient,
 ) -> Exception:
     return await ahandle_rpc_exception_with_health(
         e, lambda: acheck_sandbox_health(envd_api), _FILESYSTEM_RPC_ERROR_MAP
@@ -91,7 +97,6 @@ class Filesystem:
         connection_config: ConnectionConfig,
         envd_api: httpx.AsyncClient,
     ) -> None:
-        self._envd_api_url = envd_api_url
         self._envd_version = envd_version
         self._connection_config = connection_config
         self._rpc = create_rpc_client(
@@ -100,10 +105,26 @@ class Filesystem:
             connection_config,
         )
         self._envd_api = envd_api
-        # Streamed downloads default to a sibling client whose transport
-        # carries the idle read timeout (see `get_transport`).
+        # Downloads go over their own HTTP/1.1 clients (see
+        # `ENVD_API_FILE_DOWNLOAD_HTTP_VERSION`). Streamed downloads default
+        # to the one whose transport carries the idle read timeout (see
+        # `get_transport`).
+        self._envd_api_download = get_envd_api(
+            connection_config,
+            envd_api_url,
+            http_version=ENVD_API_FILE_DOWNLOAD_HTTP_VERSION,
+        )
         self._envd_api_streaming = get_envd_api(
-            connection_config, envd_api_url, for_streaming=True
+            connection_config,
+            envd_api_url,
+            for_streaming=True,
+            http_version=ENVD_API_FILE_DOWNLOAD_HTTP_VERSION,
+        )
+        # The health probe run after a request failed goes without the
+        # connection retries, so a sandbox that cannot be reached is not tried
+        # all over again.
+        self._envd_health_api = get_envd_api(
+            connection_config, envd_api_url, retry_connect=False
         )
 
     @overload
@@ -229,7 +250,7 @@ class Filesystem:
             client = (
                 self._envd_api_streaming
                 if stream_idle_timeout is None
-                else self._envd_api
+                else self._envd_api_download
             )
             request = client.build_request(
                 "GET",
@@ -245,11 +266,11 @@ class Filesystem:
                     )
                 else:
                     r = await client.send(request, stream=True)
-            except httpx.RemoteProtocolError as e:
+            except httpx.TransportError as e:
                 raise await ahandle_envd_api_transport_exception_with_health(
-                    e, self._envd_api
+                    e, self._envd_health_api
                 )
-            except asyncio.TimeoutError as e:
+            except TimeoutError as e:
                 # wait_for's expiry; keep the httpx exception the
                 # streamed-read contract established.
                 raise httpx.ReadTimeout(str(e)) from e
@@ -262,15 +283,15 @@ class Filesystem:
             return AsyncFileStreamReader(r, idle_timeout=stream_idle_timeout)
 
         try:
-            r = await self._envd_api.get(
+            r = await self._envd_api_download.get(
                 ENVD_API_FILES_ROUTE,
                 params=params,
                 headers=headers,
                 timeout=timeout,
             )
-        except httpx.RemoteProtocolError as e:
+        except httpx.TransportError as e:
             raise await ahandle_envd_api_transport_exception_with_health(
-                e, self._envd_api
+                e, self._envd_health_api
             )
 
         err = await _ahandle_filesystem_envd_api_exception(r)
@@ -285,7 +306,7 @@ class Filesystem:
     async def write(
         self,
         path: str,
-        data: Union[str, bytes, IO],
+        data: AsyncWriteData,
         user: Optional[Username] = None,
         request_timeout: Optional[float] = None,
         gzip: bool = False,
@@ -299,17 +320,17 @@ class Filesystem:
         Writing to a file at path that doesn't exist creates the necessary directories.
 
         :param path: Path to the file
-        :param data: Data to write to the file, can be a `str`, `bytes`, or `IO`. File-like objects are streamed in chunks instead of being buffered in memory.
+        :param data: Data to write to the file, can be a `str`, `bytes`, `IO`, or an `AsyncIterable[bytes]`. File-like objects and async iterables are streamed in chunks instead of being buffered in memory.
         :param user: Run the operation as this user
         :param request_timeout: Timeout for the request in **seconds**
-        :param gzip: Use gzip compression for the upload. Implies the `application/octet-stream` upload. Requires envd 0.5.7 or later — when not supported, the upload falls back to uncompressed `multipart/form-data`.
-        :param use_octet_stream: Upload using `application/octet-stream` instead of `multipart/form-data`. Defaults to `None`, which uses octet-stream when `data` is a file-like object (so streamed uploads aren't buffered) and `multipart/form-data` otherwise. Requires envd 0.5.7 or later — when not supported, the upload falls back to `multipart/form-data`, which reads text-mode file-like data into memory (httpx only streams binary file objects in a multipart body).
+        :param gzip: Use gzip compression for the upload. Implies the `application/octet-stream` upload, so combining it with `use_octet_stream=False` raises `InvalidArgumentException`. Requires envd 0.5.7 or later — when not supported, the upload falls back to uncompressed `multipart/form-data`.
+        :param use_octet_stream: Upload using `application/octet-stream` instead of `multipart/form-data`. Defaults to `None`, which uses octet-stream when `data` is a file-like object or an iterable (so streamed uploads aren't buffered) and `multipart/form-data` otherwise. Requires envd 0.5.7 or later — when not supported, the upload falls back to `multipart/form-data`, which reads text-mode file-like data into memory (httpx only streams binary file objects in a multipart body). Iterables are only uploaded with octet-stream: `use_octet_stream=False` or an envd without octet-stream support raises an error.
         :param metadata: User-defined metadata to persist on the uploaded file as extended attributes. Keys are lowercased by the sandbox; invalid keys or values raise an `InvalidArgumentException`. Requires envd 0.6.2 or later.
 
         :return: Information about the written file
         """
         result = await self.write_files(
-            [WriteEntry(path=path, data=data)],
+            [AsyncWriteEntry(path=path, data=data)],
             user=user,
             request_timeout=request_timeout,
             gzip=gzip,
@@ -324,7 +345,7 @@ class Filesystem:
 
     async def write_files(
         self,
-        files: List[WriteEntry],
+        files: Sequence[Union[WriteEntry, AsyncWriteEntry]],
         user: Optional[Username] = None,
         request_timeout: Optional[float] = None,
         gzip: bool = False,
@@ -339,11 +360,11 @@ class Filesystem:
         When writing to a file that already exists, the file will get overwritten.
         When writing to a file at path that doesn't exist, the necessary directories will be created.
 
-        :param files: list of files to write as `WriteEntry` objects, each containing `path` and `data`
+        :param files: list of files to write as `WriteEntry` / `AsyncWriteEntry` objects, each containing `path` and `data` (a `str`, `bytes`, `IO` or `AsyncIterable[bytes]`)
         :param user: Run the operation as this user
         :param request_timeout: Timeout for the request
-        :param gzip: Use gzip compression for the upload. Implies the `application/octet-stream` upload. Requires envd 0.5.7 or later — when not supported, the upload falls back to uncompressed `multipart/form-data`.
-        :param use_octet_stream: Upload using `application/octet-stream` instead of `multipart/form-data`. Defaults to `None`, which uses octet-stream when any entry is a file-like object (so streamed uploads aren't buffered) and `multipart/form-data` otherwise. Requires envd 0.5.7 or later — when not supported, the upload falls back to `multipart/form-data`, which reads text-mode file-like data into memory (httpx only streams binary file objects in a multipart body).
+        :param gzip: Use gzip compression for the upload. Implies the `application/octet-stream` upload, so combining it with `use_octet_stream=False` raises `InvalidArgumentException`. Requires envd 0.5.7 or later — when not supported, the upload falls back to uncompressed `multipart/form-data`.
+        :param use_octet_stream: Upload using `application/octet-stream` instead of `multipart/form-data`. Defaults to `None`, which uses octet-stream when any entry is a file-like object or an iterable (so streamed uploads aren't buffered) and `multipart/form-data` otherwise. Requires envd 0.5.7 or later — when not supported, the upload falls back to `multipart/form-data`, which reads text-mode file-like data into memory (httpx only streams binary file objects in a multipart body). Iterables are only uploaded with octet-stream: `use_octet_stream=False` or an envd without octet-stream support raises an error.
         :param metadata: User-defined metadata to persist on each uploaded file as extended attributes; the same map is applied to every file. Keys are lowercased by the sandbox; invalid keys or values raise an `InvalidArgumentException`. Requires envd 0.6.2 or later.
         :return: Information about the written files
         """
@@ -359,15 +380,21 @@ class Filesystem:
         if metadata and self._envd_version < ENVD_FILE_METADATA:
             raise TemplateException("File metadata requires envd 0.6.2 or later.")
 
-        # A file-like entry is streamed; str/bytes are sent from memory.
+        # A file-like or iterable entry is streamed; str/bytes are sent from memory.
         has_streamable_data = any(
             not isinstance(file["data"], (str, bytes)) for file in files
         )
 
+        if gzip and use_octet_stream is False:
+            raise InvalidArgumentException(
+                "`gzip` requires the octet-stream upload and can't be combined "
+                "with `use_octet_stream=False`."
+            )
+
         if use_octet_stream is None:
             # Streaming an upload only happens on the octet-stream path; the
             # multipart path buffers file-like data. Default to octet-stream
-            # when any entry is a file-like object so a streamed upload isn't
+            # when any entry is a file-like object or an iterable so a streamed upload isn't
             # silently buffered.
             use_octet_stream = has_streamable_data
 
@@ -376,6 +403,9 @@ class Filesystem:
         # Content-Encoding header applies to the whole request body), so
         # requesting gzip implies it when envd supports it.
         use_octet_stream = (use_octet_stream or gzip) and supports_octet_stream
+        check_stream_upload(
+            files, use_octet_stream, supports_octet_stream, is_async=True
+        )
 
         # A buffered upload is bounded by the request timeout as a
         # whole-request deadline, matching the JS SDK. A streamed (file-like)
@@ -405,17 +435,20 @@ class Filesystem:
                     headers["Content-Encoding"] = "gzip"
 
                 is_streamed = not isinstance(file_data, (str, bytes))
+                check = ChunkCheck()
                 try:
                     r = await self._envd_api.post(
                         ENVD_API_FILES_ROUTE,
-                        content=to_upload_body_async(file_data, gzip),
+                        content=to_upload_body_async(file_data, gzip, check),
                         headers=headers,
                         params=params,
                         timeout=None if is_streamed else upload_timeout,
                     )
-                except httpx.RemoteProtocolError as e:
+                except httpx.TransportError as e:
+                    if check.error is not None:
+                        raise check.error from None
                     raise await ahandle_envd_api_transport_exception_with_health(
-                        e, self._envd_api
+                        e, self._envd_health_api
                     )
 
                 err = await _ahandle_filesystem_envd_api_exception(r)
@@ -443,7 +476,10 @@ class Filesystem:
             if len(files) == 1:
                 params["path"] = files[0]["path"]
 
-            httpx_files = [_to_httpx_file(file["path"], file["data"]) for file in files]
+            httpx_files = [
+                _to_httpx_file(file["path"], file["data"], is_async=True)
+                for file in files
+            ]
 
             if len(httpx_files) == 0:
                 return []
@@ -462,9 +498,9 @@ class Filesystem:
                         None if multipart_body_is_streamed(files) else upload_timeout
                     ),
                 )
-            except httpx.RemoteProtocolError as e:
+            except httpx.TransportError as e:
                 raise await ahandle_envd_api_transport_exception_with_health(
-                    e, self._envd_api
+                    e, self._envd_health_api
                 )
 
             err = await _ahandle_filesystem_envd_api_exception(r)
@@ -519,7 +555,7 @@ class Filesystem:
 
             return entries
         except Exception as e:
-            raise await _ahandle_filesystem_rpc_exception(e, self._envd_api)
+            raise await _ahandle_filesystem_rpc_exception(e, self._envd_health_api)
 
     async def exists(
         self,
@@ -551,7 +587,7 @@ class Filesystem:
             if isinstance(e, ConnectError):
                 if e.code == Code.NOT_FOUND:
                     return False
-            raise await _ahandle_filesystem_rpc_exception(e, self._envd_api)
+            raise await _ahandle_filesystem_rpc_exception(e, self._envd_health_api)
 
     async def get_info(
         self,
@@ -579,7 +615,7 @@ class Filesystem:
 
             return map_entry_info(r.entry or filesystem_pb.EntryInfo())
         except Exception as e:
-            raise await _ahandle_filesystem_rpc_exception(e, self._envd_api)
+            raise await _ahandle_filesystem_rpc_exception(e, self._envd_health_api)
 
     async def remove(
         self,
@@ -603,7 +639,7 @@ class Filesystem:
                 headers=authentication_header(self._envd_version, user),
             )
         except Exception as e:
-            raise await _ahandle_filesystem_rpc_exception(e, self._envd_api)
+            raise await _ahandle_filesystem_rpc_exception(e, self._envd_health_api)
 
     async def rename(
         self,
@@ -636,7 +672,7 @@ class Filesystem:
 
             return map_entry_info(r.entry or filesystem_pb.EntryInfo())
         except Exception as e:
-            raise await _ahandle_filesystem_rpc_exception(e, self._envd_api)
+            raise await _ahandle_filesystem_rpc_exception(e, self._envd_health_api)
 
     async def make_dir(
         self,
@@ -667,7 +703,7 @@ class Filesystem:
             if isinstance(e, ConnectError):
                 if e.code == Code.ALREADY_EXISTS:
                     return False
-            raise await _ahandle_filesystem_rpc_exception(e, self._envd_api)
+            raise await _ahandle_filesystem_rpc_exception(e, self._envd_health_api)
 
     async def watch_dir(
         self,
@@ -750,11 +786,11 @@ class Filesystem:
                 events=events,
                 on_event=on_event,
                 on_exit=on_exit,
-                check_health=lambda: acheck_sandbox_health(self._envd_api),
+                check_health=lambda: acheck_sandbox_health(self._envd_health_api),
             )
         except Exception as e:
             try:
                 await events.aclose()
             except Exception:
                 pass
-            raise await _ahandle_filesystem_rpc_exception(e, self._envd_api)
+            raise await _ahandle_filesystem_rpc_exception(e, self._envd_health_api)
