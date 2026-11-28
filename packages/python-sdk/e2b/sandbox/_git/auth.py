@@ -34,7 +34,7 @@ def with_credentials(url: str, username: Optional[str], password: Optional[str])
         port = parsed.port
     except ValueError as e:
         raise InvalidArgumentException(f"Invalid Git URL: {e}") from e
-    if port:
+    if port is not None:
         host = f"{host}:{port}"
 
     userinfo = f"{quote(username, safe='%')}:{quote(password, safe='%')}"
@@ -62,7 +62,7 @@ def strip_credentials(url: str) -> str:
         port = parsed.port
     except ValueError as e:
         raise InvalidArgumentException(f"Invalid Git URL: {e}") from e
-    if port:
+    if port is not None:
         host = f"{host}:{port}"
 
     return urlunparse(parsed._replace(netloc=host))

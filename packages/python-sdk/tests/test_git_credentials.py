@@ -104,3 +104,21 @@ async def test_clone_keeps_ipv6_brackets_in_sanitized_origin(git_runner):
         "'git' '-C' '/repo' 'remote' 'set-url' 'origin' 'https://[::1]:8443/r.git'"
         == recorder.commands[1]
     )
+
+
+async def test_clone_preserves_explicit_port_zero(git_runner):
+    git, recorder = git_runner
+
+    await run_clone(
+        git,
+        url="https://host:0/r.git",
+        username="u",
+        password="p",
+        path="/repo",
+    )
+
+    assert "https://u:p@host:0/r.git" in recorder.commands[0]
+    assert (
+        "'git' '-C' '/repo' 'remote' 'set-url' 'origin' 'https://host:0/r.git'"
+        == recorder.commands[1]
+    )
