@@ -663,11 +663,9 @@ class DockerfileConverter {
         envs[key] = this.expand(instruction, value)
         this.vars.set(key, this.expand(instruction, value, this.envLex))
       } else {
-        const inherited = this.globalArgs.get(key)
-        if (inherited !== undefined) {
-          envs[key] = inherited
-          this.vars.set(key, inherited)
-        }
+        const inherited = this.globalArgs.get(key) ?? ''
+        envs[key] = inherited
+        this.vars.set(key, inherited)
       }
     }
     if (Object.keys(envs).length > 0) {

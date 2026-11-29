@@ -146,7 +146,7 @@ ENV MULTI=1 \\
     # comment inside continuation
     LINE="two \\
 words"
-ARG VERSION=1.0 NAME="with space" EMPTY=
+ARG VERSION=1.0 NAME="with space" EMPTY
 ENV REF="$HOME/bin:${PATH}\""""
 
     template = Template().from_dockerfile(dockerfile)

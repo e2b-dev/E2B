@@ -580,8 +580,8 @@ class _DockerfileConverter:
             elif sep:
                 envs[key] = self._expand(instruction, value)
                 self._vars[key] = self._expand(instruction, value, self._env_lex)
-            elif key in self._global_args:
-                inherited = self._global_args[key]
+            else:
+                inherited = self._global_args.get(key, "")
                 envs[key] = inherited
                 self._vars[key] = inherited
         if envs:
