@@ -146,7 +146,7 @@ ENV MULTI=1 \\
     # comment inside continuation
     LINE="two \\
 words"
-ARG VERSION=1.0 NAME="with space" EMPTY
+ARG VERSION=1.0 NAME="with space" EMPTY=
 ENV REF="$HOME/bin:${PATH}\""""
 
     template = Template().from_dockerfile(dockerfile)
@@ -491,9 +491,24 @@ def test_from_dockerfile_expands_args_declared_before_from():
         ("ARG VERSION=24\nFROM node:${VERSION}", "node:24"),
         ("ARG VERSION=24\nFROM node:$VERSION AS base", "node:24"),
         ("ARG NAME=node TAG\nARG IMAGE=${NAME}:${TAG:-24}\nFROM $IMAGE", "node:24"),
+        ("ARG X=24\nARG X\nFROM node:${X}", "node:24"),
+        ("ARG X\nFROM node:${X-24}${X+word}", "node:24"),
+        ("ARG X=\nFROM node:${X-24}${X+word}", "node:word"),
         # Only ARGs declared before FROM are in scope
         ("FROM node:${VERSION:-24}\nARG VERSION=20", "node:24"),
     ]
     for dockerfile, expected in cases:
         template = Template().from_dockerfile(dockerfile)
         assert template._template._base_image == expected
+
+
+@pytest.mark.skip_debug()
+def test_from_dockerfile_inherits_global_args_on_stage_redeclaration():
+    dockerfile = """ARG VERSION=640
+FROM node:$VERSION
+COPY --chmod=${VERSION-440} before /before
+ARG VERSION
+COPY --chmod=${VERSION-440} after /after"""
+    template = Template().from_dockerfile(dockerfile)
+    copies = [i for i in _instructions(template) if i["type"] == InstructionType.COPY]
+    assert [i["args"][3] for i in copies] == ["0440", "0640"]

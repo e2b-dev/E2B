@@ -259,7 +259,7 @@ class DockerfileConverter {
         instruction.name === 'ARG' &&
         instruction.startLine < fromInstruction.startLine
       ) {
-        this.declareGlobalArgs(instruction)
+        this.handleArg(instruction, true)
       }
     }
     const baseImage = this.handleFrom(fromInstruction)
@@ -272,10 +272,10 @@ class DockerfileConverter {
       if (instruction.name === 'FROM') {
         continue
       }
-      if (
-        instruction.startLine < fromInstruction.startLine &&
-        instruction.name !== 'ARG'
-      ) {
+      if (instruction.startLine < fromInstruction.startLine) {
+        if (instruction.name === 'ARG') {
+          continue
+        }
         throw new DockerfileSyntaxError(
           `${instruction.name} must be preceded by a FROM instruction`,
           instruction.startLine
@@ -441,18 +441,6 @@ class DockerfileConverter {
       )
     }
     return this.expand(instruction, args[0], this.fromLex)
-  }
-
-  private declareGlobalArgs(instruction: DockerfileInstruction) {
-    for (const arg of instruction.args) {
-      const eq = arg.indexOf('=')
-      this.globalArgs.set(
-        this.expand(instruction, eq === -1 ? arg : arg.slice(0, eq)),
-        eq === -1
-          ? ''
-          : this.expand(instruction, arg.slice(eq + 1), this.fromLex)
-      )
-    }
   }
 
   private handleRun(instruction: DockerfileInstruction) {
@@ -644,7 +632,7 @@ class DockerfileConverter {
     this.templateBuilder.setEnvs(envs)
   }
 
-  private handleArg(instruction: DockerfileInstruction) {
+  private handleArg(instruction: DockerfileInstruction, global = false) {
     this.parseFlags(instruction, {})
     const { args } = instruction
     if (args.length === 0) {
@@ -663,14 +651,28 @@ class DockerfileConverter {
           instruction.startLine
         )
       }
-      const value = arg.slice(eq + 1)
-      envs[key] = eq === -1 ? '' : this.expand(instruction, value)
-      this.vars.set(
-        key,
-        eq === -1 ? '' : this.expand(instruction, value, this.envLex)
-      )
+      if (global) {
+        if (eq !== -1) {
+          this.globalArgs.set(
+            key,
+            this.expand(instruction, arg.slice(eq + 1), this.fromLex)
+          )
+        }
+      } else if (eq !== -1) {
+        const value = arg.slice(eq + 1)
+        envs[key] = this.expand(instruction, value)
+        this.vars.set(key, this.expand(instruction, value, this.envLex))
+      } else {
+        const inherited = this.globalArgs.get(key)
+        if (inherited !== undefined) {
+          envs[key] = inherited
+          this.vars.set(key, inherited)
+        }
+      }
     }
-    this.templateBuilder.setEnvs(envs)
+    if (Object.keys(envs).length > 0) {
+      this.templateBuilder.setEnvs(envs)
+    }
   }
 
   /**
