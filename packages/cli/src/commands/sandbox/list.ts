@@ -98,7 +98,7 @@ export const listCommand = new commander.Command('list')
 
 export function sortSandboxes(
   sandboxes: SandboxInfo[],
-  order: SandboxListOrder = 'asc'
+  order: SandboxListOrder = 'desc'
 ) {
   const sign = order === 'desc' ? -1 : 1
   return sandboxes
@@ -113,7 +113,7 @@ export function sortSandboxes(
 
 export function buildTableRows(
   sandboxes: SandboxInfo[],
-  order: SandboxListOrder = 'asc'
+  order: SandboxListOrder = 'desc'
 ) {
   return sortSandboxes(sandboxes, order).map((sandbox) => ({
     ...sandbox,
