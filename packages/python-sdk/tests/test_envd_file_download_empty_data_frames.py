@@ -5,8 +5,9 @@ empty, non-final one after every ~32 KiB. h2 (under pyqwest) counts those over
 the lifetime of a connection and tears the whole connection down with
 ``ENHANCE_YOUR_CALM`` (``too_many_data_frames``) after 100 of them, so a few
 MB read over HTTP/2 always failed, and smaller reads failed once a pooled
-connection had accumulated the count. ``files.read`` therefore downloads over
-HTTP/1.1. The server here answers HTTP/2 (prior knowledge, standing in for
+connection had accumulated the count. Since pyqwest 0.15, frames carrying
+payload replenish that budget, so ``files.read`` uses the configured HTTP
+version. The server here answers HTTP/2 (prior knowledge, standing in for
 ALPN against the real proxy) the way the proxy does, and plain HTTP/1.1
 otherwise.
 """
@@ -31,10 +32,10 @@ from e2b.sandbox_sync.filesystem.filesystem import Filesystem
 from transport_caches import reset_transport_caches
 
 H2_PREFACE = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
-# Comfortably past h2's limit of 100 empty DATA frames per connection, with
-# chunks large enough not to touch its separate small-frame budget and a body
-# that fits the default flow-control windows.
-CHUNKS = [bytes([ord("a") + i % 26]) * 300 for i in range(150)]
+# Comfortably past h2's burst of 100 empty DATA frames per connection. Each
+# chunk carries more than twice h2's 256-byte overhead threshold, so it earns
+# back the budget an empty frame costs, as the proxy's ~32 KiB frames do.
+CHUNKS = [bytes([ord("a") + i % 26]) * 600 for i in range(150)]
 CONTENT = b"".join(CHUNKS)
 
 
@@ -153,10 +154,11 @@ def negotiate_http2(monkeypatch):
 
 
 ENVD_VERSION = Version("0.6.2")
+PROTOCOLS = {"2": "HTTP/2", "1.1": "HTTP/1.1"}
 
 
 @pytest.mark.parametrize("http_version", ["2", "1.1"])
-def test_sync_read_downloads_over_http1(http_version):
+def test_sync_read_downloads_over_configured_http_version(http_version):
     config = ConnectionConfig(api_key="e2b_" + "0" * 40, http_version=http_version)
     with empty_data_frames_server() as server:
         url = f"http://127.0.0.1:{server.port}"
@@ -168,11 +170,11 @@ def test_sync_read_downloads_over_http1(http_version):
             assert fs.read("/blob", format="text") == CONTENT.decode()
             with fs.read("/blob", format="stream") as reader:
                 assert b"".join(reader) == CONTENT
-        assert set(server.protocols) == {"HTTP/1.1"}
+        assert set(server.protocols) == {PROTOCOLS[http_version]}
 
 
 @pytest.mark.parametrize("http_version", ["2", "1.1"])
-async def test_async_read_downloads_over_http1(http_version):
+async def test_async_read_downloads_over_configured_http_version(http_version):
     config = ConnectionConfig(api_key="e2b_" + "0" * 40, http_version=http_version)
     with empty_data_frames_server() as server:
         url = f"http://127.0.0.1:{server.port}"
@@ -187,4 +189,4 @@ async def test_async_read_downloads_over_http1(http_version):
                     "/blob", format="stream", stream_idle_timeout=idle_timeout
                 ) as reader:
                     assert b"".join([chunk async for chunk in reader]) == CONTENT
-        assert set(server.protocols) == {"HTTP/1.1"}
+        assert set(server.protocols) == {PROTOCOLS[http_version]}
