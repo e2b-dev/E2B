@@ -15,7 +15,7 @@ from http import HTTPStatus
 
 import httpx
 
-from e2b.api import handle_api_exception
+from e2b.api import encode_path_param, handle_api_exception
 from e2b.api.client.api.volumes import (
     post_volumes,
     get_volumes,
@@ -177,6 +177,7 @@ class Volume(ClientFactory):
         Connect to an existing volume by ID.
 
         :param volume_id: Volume ID
+        :raises InvalidArgumentException: If `volume_id` is empty, `.` or `..`
 
         :return: A Volume instance for the existing volume
         """
@@ -200,6 +201,7 @@ class Volume(ClientFactory):
         Get information about a volume.
 
         :param volume_id: Volume ID
+        :raises InvalidArgumentException: If `volume_id` is empty, `.` or `..`
 
         :return: Volume info
         """
@@ -207,7 +209,7 @@ class Volume(ClientFactory):
 
         api_client = get_core_api_client(config)
         res = get_volumes_volume_id.sync_detailed(
-            volume_id,
+            encode_path_param(volume_id, "volume_id"),
             client=api_client,
         )
 
@@ -266,12 +268,13 @@ class Volume(ClientFactory):
         Destroy a volume.
 
         :param volume_id: Volume ID
+        :raises InvalidArgumentException: If `volume_id` is empty, `.` or `..`
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_core_api_client(config)
         res = delete_volumes_volume_id.sync_detailed(
-            volume_id,
+            encode_path_param(volume_id, "volume_id"),
             client=api_client,
         )
 
@@ -299,7 +302,7 @@ class Volume(ClientFactory):
         api_client = get_volume_api_client(config)
 
         res = get_dir.sync_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             path=path,
             depth=depth if depth is not None else UNSET,
             client=api_client,
@@ -348,7 +351,7 @@ class Volume(ClientFactory):
         api_client = get_volume_api_client(config)
 
         res = post_dir.sync_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             path=path,
             uid=uid if uid is not None else UNSET,
             gid=gid if gid is not None else UNSET,
@@ -404,7 +407,7 @@ class Volume(ClientFactory):
         api_client = get_volume_api_client(config)
 
         res = get_path.sync_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             path=path,
             client=api_client,
         )
@@ -455,7 +458,7 @@ class Volume(ClientFactory):
         )
 
         res = patch_path.sync_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             path=path,
             body=body,
             client=api_client,
@@ -523,6 +526,9 @@ class Volume(ClientFactory):
         config = self._get_volume_config(**opts)
         api_client = get_volume_api_client(config)
 
+        # Built here and not inside the stream below, so an unusable ID is
+        # refused when the method is called and not when the stream is read.
+        url = f"/volumecontent/{encode_path_param(self._volume_id, 'volume_id')}/file"
         params = {"path": path}
         timeout = VolumeConnectionConfig._get_request_timeout(
             FILE_TIMEOUT, opts.get("request_timeout")
@@ -547,7 +553,7 @@ class Volume(ClientFactory):
             def stream_file() -> Iterator[bytes]:
                 with stream_client.get_httpx_client().stream(
                     method="GET",
-                    url=f"/volumecontent/{self._volume_id}/file",
+                    url=url,
                     params=params,
                     timeout=stream_timeout,
                 ) as response:
@@ -569,7 +575,7 @@ class Volume(ClientFactory):
 
         response = api_client.get_httpx_client().request(
             method="GET",
-            url=f"/volumecontent/{self._volume_id}/file",
+            url=url,
             params=params,
             timeout=timeout,
         )
@@ -640,7 +646,7 @@ class Volume(ClientFactory):
             raise ValueError(f"Unsupported data type: {type(data)}")
 
         res = put_file.sync_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             body=FilePayload(payload=content),  # type: ignore[arg-type]  # httpx accepts bytes and streamable content directly
             path=path,
             uid=uid if uid is not None else UNSET,
@@ -679,7 +685,7 @@ class Volume(ClientFactory):
         api_client = get_volume_api_client(config)
 
         res = delete_path.sync_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             path=path,
             client=api_client,
         )

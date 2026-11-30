@@ -1,6 +1,6 @@
 from typing import Dict, List, Optional, Unpack
 
-from e2b.api import handle_api_exception
+from e2b.api import encode_path_param, handle_api_exception
 from e2b.api.client.api.secrets import (
     delete_secrets_secret_id,
     get_secrets,
@@ -143,6 +143,7 @@ class AsyncSecret(SecretBase):
         :param value: New secret value. Write-only — never returned by the API.
         :param metadata: Customer metadata to store with the secret. When
             provided, replaces the stored metadata.
+        :raises InvalidArgumentException: If `secret` is empty, `.` or `..`
 
         :return: The secret's ID, name, new current version, metadata, and
             creation and update times.
@@ -150,7 +151,7 @@ class AsyncSecret(SecretBase):
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
         api_client = get_api_client(config)
         res = await post_secrets_secret_id.asyncio_detailed(
-            secret,
+            encode_path_param(secret, "secret"),
             client=api_client,
             body=SecretUpdateModel(
                 value=value,
@@ -178,6 +179,7 @@ class AsyncSecret(SecretBase):
         Get a secret's metadata.
 
         :param secret: Secret ID or name.
+        :raises InvalidArgumentException: If `secret` is empty, `.` or `..`
 
         :return: The secret's ID, name, current version, metadata, and
             creation and update times.
@@ -185,7 +187,7 @@ class AsyncSecret(SecretBase):
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
         api_client = get_api_client(config)
         res = await get_secrets_secret_id.asyncio_detailed(
-            secret,
+            encode_path_param(secret, "secret"),
             client=api_client,
         )
 
@@ -236,6 +238,7 @@ class AsyncSecret(SecretBase):
         Check whether a secret exists.
 
         :param secret: Secret ID or name.
+        :raises InvalidArgumentException: If `secret` is empty, `.` or `..`
 
         :return: `True` if the secret exists, `False` otherwise.
         """
@@ -251,13 +254,14 @@ class AsyncSecret(SecretBase):
         Destroy a secret, making all its versions inaccessible.
 
         :param secret: Secret ID or name.
+        :raises InvalidArgumentException: If `secret` is empty, `.` or `..`
 
         :return: `True` if the secret was destroyed, `False` if it was not found.
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
         api_client = get_api_client(config)
         res = await delete_secrets_secret_id.asyncio_detailed(
-            secret,
+            encode_path_param(secret, "secret"),
             client=api_client,
         )
 
