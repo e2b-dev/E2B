@@ -49,7 +49,7 @@ export const parsePortMapping = zodParser(
     )
 )
 
-export type PortMapping = ReturnType<typeof parsePortMapping>
+type PortMapping = ReturnType<typeof parsePortMapping>
 
 /**
  * Commander parser for a variadic list of {@link parsePortMapping} arguments.

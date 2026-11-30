@@ -810,28 +810,6 @@ def validate_paused_retention(field: str, paused_retention: Any) -> int:
     return paused_retention
 
 
-def resolve_connect_memory(
-    on_resume: Optional["SandboxOnResume"],
-) -> Union[Unset, bool]:
-    """Resolve ``on_resume`` into ``ConnectSandboxV2.memory``.
-
-    ``"restore"`` is the API's own default, so it travels as an omitted field.
-    """
-    # A nullish value is not a choice of restore, matching how every other
-    # nullish option is treated. Any other value outside the union never reaches
-    # the API — it is resolved here into the boolean memory field — so it cannot
-    # be rejected server-side, and resolving it to restore would silently skip
-    # the reboot the caller asked for.
-    if on_resume is None:
-        return UNSET
-    allowed = ("restore", "reboot")
-    if on_resume not in allowed:
-        raise InvalidArgumentException(
-            f"on_resume must be one of: {', '.join(allowed)} (got {on_resume!r})."
-        )
-    return False if on_resume == "reboot" else UNSET
-
-
 SandboxOnResume = Literal["restore", "reboot"]
 """
 How a paused sandbox comes back.
@@ -884,10 +862,19 @@ def resolve_connect_resume(
     """Resolve ``on_resume`` into the flat connect fields: the action into
     ``memory`` (``"restore"`` is the API's default, so it travels as an omitted
     field) and the sizes into ``memory_mb`` and ``cpu_count``."""
+    # A nullish value is not a choice of restore, matching how every other
+    # nullish option is treated. Any other value outside the union never reaches
+    # the API — it is resolved here into the boolean memory field — so it cannot
+    # be rejected server-side, and resolving it to restore would silently skip
+    # the reboot the caller asked for.
     if on_resume is None:
         return ConnectResume(UNSET, UNSET, UNSET)
     if isinstance(on_resume, str):
-        return ConnectResume(resolve_connect_memory(on_resume), UNSET, UNSET)
+        if on_resume not in ("restore", "reboot"):
+            raise InvalidArgumentException(
+                f"on_resume must be one of: restore, reboot (got {on_resume!r})."
+            )
+        return ConnectResume(False if on_resume == "reboot" else UNSET, UNSET, UNSET)
     if not isinstance(on_resume, dict):
         raise InvalidArgumentException(
             f"on_resume must be one of: restore, reboot, or a dict (got {on_resume!r})."
@@ -913,7 +900,7 @@ def resolve_connect_resume(
             )
         sizes[key] = value if value is not None else UNSET
     return ConnectResume(
-        resolve_connect_memory(action) if action is not None else UNSET,
+        False if action == "reboot" else UNSET,
         sizes["memory_mb"],
         sizes["cpu_count"],
     )
@@ -1358,7 +1345,7 @@ def from_client_network_config(
 
 def from_client_lifecycle(
     lifecycle: Union[Unset, ClientSandboxLifecycle],
-    paused_retention_seconds: Optional[int] = None,
+    paused_retention_seconds: Optional[int],
 ) -> Optional[SandboxInfoLifecycle]:
     if isinstance(lifecycle, Unset):
         return None
