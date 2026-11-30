@@ -1,5 +1,11 @@
 # e2b
 
+## 2.67.1
+
+### Patch Changes
+
+- 9876db9: Bump runtime dependencies: `undici` to ^8.13.1 (e2b), `jose` to ^6.2.18 and `ws` to ^8.23.0 (@e2b/cli)
+
 ## 2.67.0
 
 ### Minor Changes

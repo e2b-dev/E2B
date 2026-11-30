@@ -1,5 +1,12 @@
 # @e2b/acp-python
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [098e725]
+  - @e2b/python-sdk@2.67.1
+
 ## 0.1.2
 
 ### Patch Changes

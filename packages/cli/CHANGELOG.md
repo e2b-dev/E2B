@@ -1,5 +1,14 @@
 # @e2b/cli
 
+## 2.26.1
+
+### Patch Changes
+
+- a72000f: Fix the `e2b sandbox list --order` help text: without `--order`, sandboxes are listed oldest first (`asc`), not `desc`.
+- 9876db9: Bump runtime dependencies: `undici` to ^8.13.1 (e2b), `jose` to ^6.2.18 and `ws` to ^8.23.0 (@e2b/cli)
+- Updated dependencies [9876db9]
+  - e2b@2.67.1
+
 ## 2.26.0
 
 ### Minor Changes
