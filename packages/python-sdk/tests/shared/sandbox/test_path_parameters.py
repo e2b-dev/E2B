@@ -1,3 +1,5 @@
+import uuid
+
 from typing import Any, Callable, Dict
 
 import pytest
@@ -85,6 +87,14 @@ async def test_volume_read_file_as_a_stream_refuses_a_bad_id_when_called(sdk, ba
     # When called, like every other method, and not when the stream is read.
     with pytest.raises(InvalidArgumentException, match="volume_id"):
         await result(volume.read_file("f.txt", format="stream", api_url=backend.url))
+
+
+async def test_an_id_given_as_a_uuid_is_sent_as_its_text(sdk, backend, opts):
+    volume_id = uuid.UUID("123e4567-e89b-12d3-a456-426614174000")
+
+    await result(sdk.Volume.destroy(volume_id, **opts))
+
+    assert backend.sent == ["DELETE /volumes/123e4567-e89b-12d3-a456-426614174000"]
 
 
 ID_CALLS: Dict[str, Callable[[Sdk, str, Dict[str, Any]], Any]] = {

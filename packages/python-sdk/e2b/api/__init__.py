@@ -42,17 +42,20 @@ def encode_path_param(value: str, name: str = "ID") -> str:
     segment, matching the JS SDK's ``encodeURIComponent``.
 
     An empty value or a dot segment cannot be kept in place by escaping: the
-    URL would still collapse onto another route. It is refused; ``name`` names
-    the argument in that error.
+    URL would still collapse onto another route. It is refused, and so is
+    ``None``; ``name`` names the argument in that error. Any other value that
+    is not a string, such as a ``uuid.UUID``, is sent as its text, which is
+    what writing it into the URL did.
     """
-    if not isinstance(value, str) or value in ("", ".", ".."):
-        shown = repr(value) if isinstance(value, str) else type(value).__name__
+    segment = "" if value is None else str(value)
+    if segment in ("", ".", ".."):
+        shown = type(value).__name__ if value is None else repr(segment)
         raise InvalidArgumentException(
             f"Invalid {name} {shown}: expected a non-empty string other than "
             "'.' and '..'."
         )
 
-    return quote(value, safe="")
+    return quote(segment, safe="")
 
 
 def make_logging_event_hooks(log: Optional[logging.Logger]) -> dict:

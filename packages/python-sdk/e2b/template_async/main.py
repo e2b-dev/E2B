@@ -449,6 +449,7 @@ class AsyncTemplate(TemplateBase):
 
         :param name: Template name to check
         :return: True if the name exists, False otherwise
+        :raises InvalidArgumentException: If `name` is empty, `.` or `..`
 
         Example
         ```python
@@ -475,6 +476,7 @@ class AsyncTemplate(TemplateBase):
 
         :param alias: Template alias to check
         :return: True if the alias exists, False otherwise
+        :raises InvalidArgumentException: If `alias` is empty, `.` or `..`
 
         Example
         ```python
@@ -568,6 +570,7 @@ class AsyncTemplate(TemplateBase):
 
         :param template_id: Template ID or name
         :return: List of TemplateTag with tag name, build_id, and created_at
+        :raises InvalidArgumentException: If `template_id` is empty, `.` or `..`
 
         Example
         ```python
@@ -714,6 +717,7 @@ class AsyncTemplate(TemplateBase):
 
         :param name_or_id: Template or snapshot name or ID
         :return: True if the template was deleted, False if it was not found
+        :raises InvalidArgumentException: If `name_or_id` is empty, `.` or `..`
         :raises TemplateException: If the API returns an error other than not found
 
         Example
