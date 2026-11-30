@@ -51,7 +51,8 @@ export const listCommand = new commander.Command('list')
       z.enum(['asc', 'desc'] as const satisfies readonly SandboxListOrder[], {
         error: "Invalid order, expected 'asc' or 'desc'.",
       })
-    )
+    ),
+    'desc'
   )
   .option(
     '-l, --limit <limit>',
