@@ -171,7 +171,7 @@ class Result:
         self.json = json
         self.javascript = javascript
         self.data = data
-        if chart:
+        if chart is not None:
             try:
                 self.chart = _deserialize_chart(chart)
             except Exception as e:
