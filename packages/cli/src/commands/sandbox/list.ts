@@ -52,7 +52,7 @@ export const listCommand = new commander.Command('list')
         error: "Invalid order, expected 'asc' or 'desc'.",
       })
     ),
-    'desc'
+    DEFAULT_ORDER
   )
   .option(
     '-l, --limit <limit>',
