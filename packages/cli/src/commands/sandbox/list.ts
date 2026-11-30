@@ -46,7 +46,7 @@ export const listCommand = new commander.Command('list')
   )
   .option(
     '-o, --order <order>',
-    'sort order by start time, asc or desc (default: desc)',
+    'sort order by start time, asc or desc (default: asc)',
     zodParser(
       z.enum(['asc', 'desc'] as const satisfies readonly SandboxListOrder[], {
         error: "Invalid order, expected 'asc' or 'desc'.",
@@ -98,7 +98,7 @@ export const listCommand = new commander.Command('list')
 
 export function sortSandboxes(
   sandboxes: SandboxInfo[],
-  order: SandboxListOrder = 'desc'
+  order: SandboxListOrder = 'asc'
 ) {
   const sign = order === 'desc' ? -1 : 1
   return sandboxes
@@ -113,7 +113,7 @@ export function sortSandboxes(
 
 export function buildTableRows(
   sandboxes: SandboxInfo[],
-  order: SandboxListOrder = 'desc'
+  order: SandboxListOrder = 'asc'
 ) {
   return sortSandboxes(sandboxes, order).map((sandbox) => ({
     ...sandbox,

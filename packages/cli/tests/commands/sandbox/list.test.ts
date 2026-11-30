@@ -27,7 +27,7 @@ describe('sandbox list table rows', () => {
     const september = sandbox('sbx-sep', new Date('2026-09-01T10:00:00Z'))
     const october = sandbox('sbx-oct', new Date('2026-10-01T09:00:00Z'))
 
-    const rows = buildTableRows([october, september], 'asc')
+    const rows = buildTableRows([october, september])
 
     expect(rows.map((r) => r.sandboxId)).toEqual(['sbx-sep', 'sbx-oct'])
   })
@@ -51,15 +51,6 @@ describe('sandbox list table rows', () => {
     expect(rows.map((r) => r.sandboxId)).toEqual(['sbx-oct', 'sbx-sep'])
   })
 
-  test('sorts newest first when order is omitted', () => {
-    const september = sandbox('sbx-sep', new Date('2026-09-01T10:00:00Z'))
-    const october = sandbox('sbx-oct', new Date('2026-10-01T09:00:00Z'))
-
-    const rows = buildTableRows([september, october])
-
-    expect(rows.map((r) => r.sandboxId)).toEqual(['sbx-oct', 'sbx-sep'])
-  })
-
   test('formats state and metadata for display', () => {
     const startedAt = new Date('2026-09-01T10:00:00Z')
     const [row] = buildTableRows([sandbox('sbx-1', startedAt)])
@@ -75,15 +66,6 @@ describe('sandbox list json sorting', () => {
     const october = sandbox('sbx-oct', new Date('2026-10-01T09:00:00Z'))
 
     const sorted = sortSandboxes([september, october], 'desc')
-
-    expect(sorted.map((s) => s.sandboxId)).toEqual(['sbx-oct', 'sbx-sep'])
-  })
-
-  test('sorts newest first when order is omitted', () => {
-    const september = sandbox('sbx-sep', new Date('2026-09-01T10:00:00Z'))
-    const october = sandbox('sbx-oct', new Date('2026-10-01T09:00:00Z'))
-
-    const sorted = sortSandboxes([september, october])
 
     expect(sorted.map((s) => s.sandboxId)).toEqual(['sbx-oct', 'sbx-sep'])
   })
