@@ -1,5 +1,13 @@
 # @e2b/code-interpreter-python
 
+## 2.11.13
+
+### Patch Changes
+
+- Updated dependencies [037dd3c]
+- Updated dependencies [4811446]
+  - @e2b/python-sdk@2.67.0
+
 ## 2.11.12
 
 ### Patch Changes

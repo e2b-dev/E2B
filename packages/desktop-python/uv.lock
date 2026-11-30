@@ -310,7 +310,7 @@ wheels = [
 
 [[package]]
 name = "e2b"
-version = "2.66.0"
+version = "2.67.0"
 source = { editable = "../python-sdk" }
 dependencies = [
     { name = "attrs" },
