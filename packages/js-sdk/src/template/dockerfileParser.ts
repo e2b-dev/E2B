@@ -259,7 +259,7 @@ class DockerfileConverter {
         instruction.name === 'ARG' &&
         instruction.startLine < fromInstruction.startLine
       ) {
-        this.handleArg(instruction, true)
+        this.handleArg(instruction, 'from')
       }
     }
     const baseImage = this.handleFrom(fromInstruction)
@@ -274,6 +274,8 @@ class DockerfileConverter {
       }
       if (instruction.startLine < fromInstruction.startLine) {
         if (instruction.name === 'ARG') {
+          // Replay the historical ARG exports after resolving FROM.
+          this.handleArg(instruction, 'global-env')
           continue
         }
         throw new DockerfileSyntaxError(
@@ -632,7 +634,10 @@ class DockerfileConverter {
     this.templateBuilder.setEnvs(envs)
   }
 
-  private handleArg(instruction: DockerfileInstruction, global = false) {
+  private handleArg(
+    instruction: DockerfileInstruction,
+    scope: 'from' | 'global-env' | 'stage' = 'stage'
+  ) {
     this.parseFlags(instruction, {})
     const { args } = instruction
     if (args.length === 0) {
@@ -651,7 +656,7 @@ class DockerfileConverter {
           instruction.startLine
         )
       }
-      if (global) {
+      if (scope === 'from') {
         if (eq !== -1) {
           this.globalArgs.set(
             key,
@@ -663,7 +668,8 @@ class DockerfileConverter {
         envs[key] = this.expand(instruction, value)
         this.vars.set(key, this.expand(instruction, value, this.envLex))
       } else {
-        const inherited = this.globalArgs.get(key) ?? ''
+        const inherited =
+          scope === 'stage' ? (this.globalArgs.get(key) ?? '') : ''
         envs[key] = inherited
         this.vars.set(key, inherited)
       }

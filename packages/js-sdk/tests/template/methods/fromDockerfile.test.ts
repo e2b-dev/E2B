@@ -586,10 +586,11 @@ buildTemplateTest(
   'fromDockerfile inherits global ARGs on stage redeclaration',
   () => {
     const template = Template().fromDockerfile(`ARG VERSION=640
-FROM node:$VERSION
-COPY --chmod=\${VERSION-440} before /before
 ARG VERSION
-COPY --chmod=\${VERSION-440} after /after`)
+FROM node:$VERSION
+COPY --chmod=\${VERSION:-440} before /before
+ARG VERSION
+COPY --chmod=\${VERSION:-440} after /after`)
     const copies = instructionsOf(template).filter(
       (i) => i.type === InstructionType.COPY
     )
@@ -599,3 +600,23 @@ COPY --chmod=\${VERSION-440} after /after`)
     )
   }
 )
+
+buildTemplateTest('fromDockerfile exports ARGs declared before FROM', () => {
+  const template = Template().fromDockerfile(`ARG MODE=640 LABEL="with space" EMPTY
+ARG REF=$LABEL
+FROM node:24
+COPY --chmod=\${MODE} source /target`)
+  const instructions = instructionsOf(template)
+  const envs = instructions
+    .filter((instruction) => instruction.type === InstructionType.ENV)
+    .map((instruction) => instruction.args)
+
+  assert.deepEqual(envs, [
+    ['MODE', '640', 'LABEL', 'with space', 'EMPTY', ''],
+    ['REF', '$LABEL'],
+  ])
+  const copy = instructions.find(
+    (instruction) => instruction.type === InstructionType.COPY
+  )
+  assert.equal(copy?.args[3], '0640')
+})

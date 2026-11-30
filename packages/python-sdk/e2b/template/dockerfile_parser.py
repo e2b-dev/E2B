@@ -252,7 +252,7 @@ class _DockerfileConverter:
                 instruction.name == "ARG"
                 and instruction.start_line < from_instruction.start_line
             ):
-                self._handle_arg(instruction, global_scope=True)
+                self._handle_arg(instruction, scope="from")
         base_image = self._handle_from(from_instruction)
 
         # Set the user and workdir to the Docker defaults
@@ -264,6 +264,8 @@ class _DockerfileConverter:
                 continue
             if instruction.start_line < from_instruction.start_line:
                 if instruction.name == "ARG":
+                    # Replay the historical ARG exports after resolving FROM.
+                    self._handle_arg(instruction, scope="global-env")
                     continue
                 raise DockerfileSyntaxError(
                     f"{instruction.name} must be preceded by a FROM instruction",
@@ -556,7 +558,10 @@ class _DockerfileConverter:
         self._template_builder.set_envs(envs)
 
     def _handle_arg(
-        self, instruction: DockerfileInstruction, *, global_scope: bool = False
+        self,
+        instruction: DockerfileInstruction,
+        *,
+        scope: Literal["from", "global-env", "stage"] = "stage",
     ) -> None:
         self._parse_flags(instruction, {})
         args = instruction.args
@@ -572,7 +577,7 @@ class _DockerfileConverter:
                 raise DockerfileSyntaxError(
                     "ARG names can not be blank", instruction.start_line
                 )
-            if global_scope:
+            if scope == "from":
                 if sep:
                     self._global_args[key] = self._expand(
                         instruction, value, self._from_lex
@@ -581,7 +586,7 @@ class _DockerfileConverter:
                 envs[key] = self._expand(instruction, value)
                 self._vars[key] = self._expand(instruction, value, self._env_lex)
             else:
-                inherited = self._global_args.get(key, "")
+                inherited = self._global_args.get(key, "") if scope == "stage" else ""
                 envs[key] = inherited
                 self._vars[key] = inherited
         if envs:
