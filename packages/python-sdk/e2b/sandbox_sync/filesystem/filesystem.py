@@ -15,6 +15,7 @@ from e2b.connection_config import (
 )
 
 from e2b.envd.api import (
+    ENVD_API_FILE_STREAM_HTTP_VERSION,
     ENVD_API_FILES_ROUTE,
     check_sandbox_health,
     handle_envd_api_exception,
@@ -99,7 +100,8 @@ class Filesystem:
             connection_config,
         )
         self._envd_api = envd_api
-        # Streamed downloads take the client whose transport carries the idle
+        # Streamed downloads take an HTTP/1.1 client (see
+        # `ENVD_API_FILE_STREAM_HTTP_VERSION`) whose transport carries the idle
         # read timeout (see `get_transport`). Like the RPC client, the pyqwest
         # transports underneath are thread-safe, so one client serves all
         # threads.
@@ -107,6 +109,7 @@ class Filesystem:
             connection_config,
             envd_api_url,
             for_streaming=True,
+            http_version=ENVD_API_FILE_STREAM_HTTP_VERSION,
         )
         # The health probe run after a request failed goes without the
         # connection retries, so a sandbox that cannot be reached is not tried

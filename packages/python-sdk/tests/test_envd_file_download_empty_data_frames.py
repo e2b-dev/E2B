@@ -6,8 +6,8 @@ the lifetime of a connection and tears the whole connection down with
 ``ENHANCE_YOUR_CALM`` (``too_many_data_frames``) after 100 of them, so a few
 MB read over HTTP/2 always failed, and smaller reads failed once a pooled
 connection had accumulated the count. Since pyqwest 0.15, frames carrying
-payload replenish that budget, so ``files.read`` uses the configured HTTP
-version. The server here answers HTTP/2 (prior knowledge, standing in for
+payload replenish that budget, so buffered ``files.read`` downloads use the
+configured HTTP version. Streamed reads stay on HTTP/1.1 whatever it is. The server here answers HTTP/2 (prior knowledge, standing in for
 ALPN against the real proxy) the way the proxy does, and plain HTTP/1.1
 otherwise.
 """
@@ -168,9 +168,13 @@ def test_sync_read_downloads_over_configured_http_version(http_version):
         for _ in range(3):
             assert fs.read("/blob", format="bytes") == CONTENT
             assert fs.read("/blob", format="text") == CONTENT.decode()
+        assert set(server.protocols) == {PROTOCOLS[http_version]}
+
+        server.protocols.clear()
+        for _ in range(3):
             with fs.read("/blob", format="stream") as reader:
                 assert b"".join(reader) == CONTENT
-        assert set(server.protocols) == {PROTOCOLS[http_version]}
+        assert set(server.protocols) == {"HTTP/1.1"}
 
 
 @pytest.mark.parametrize("http_version", ["2", "1.1"])
@@ -184,9 +188,13 @@ async def test_async_read_downloads_over_configured_http_version(http_version):
         for _ in range(3):
             assert await fs.read("/blob", format="bytes") == CONTENT
             assert await fs.read("/blob", format="text") == CONTENT.decode()
+        assert set(server.protocols) == {PROTOCOLS[http_version]}
+
+        server.protocols.clear()
+        for _ in range(3):
             for idle_timeout in (None, 5):
                 async with await fs.read(
                     "/blob", format="stream", stream_idle_timeout=idle_timeout
                 ) as reader:
                     assert b"".join([chunk async for chunk in reader]) == CONTENT
-        assert set(server.protocols) == {PROTOCOLS[http_version]}
+        assert set(server.protocols) == {"HTTP/1.1"}

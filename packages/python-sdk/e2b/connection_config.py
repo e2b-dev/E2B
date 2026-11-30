@@ -128,7 +128,10 @@ class ApiParams(TypedDict, total=False):
     `"2"`. `"1.1"` pins them to HTTP/1.1, which
     uses one connection per concurrent request instead of multiplexing streams
     over shared connections — for example when an intermediary on the path
-    retires or mishandles long-lived HTTP/2 connections."""
+    retires or mishandles long-lived HTTP/2 connections. In the Python SDK,
+    streamed file downloads (`files.read(format="stream")`) always use
+    HTTP/1.1, overriding this option, so a stream the caller reads slowly or
+    leaves open cannot hold up other requests on a shared HTTP/2 connection."""
 
 
 class ApiParamsWithLogger(ApiParams, total=False):

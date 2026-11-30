@@ -16,6 +16,7 @@ from e2b.connection_config import (
     default_username,
 )
 from e2b.envd.api import (
+    ENVD_API_FILE_STREAM_HTTP_VERSION,
     ENVD_API_FILES_ROUTE,
     acheck_sandbox_health,
     ahandle_envd_api_exception,
@@ -103,12 +104,20 @@ class Filesystem:
             connection_config,
         )
         self._envd_api = envd_api
-        # Streamed downloads default to the client whose transport carries
-        # the idle read timeout (see `get_transport`).
+        # Streamed downloads go over HTTP/1.1 (see
+        # `ENVD_API_FILE_STREAM_HTTP_VERSION`). They default to the client
+        # whose transport carries the idle read timeout (see `get_transport`);
+        # an explicit `stream_idle_timeout` takes the one without it.
         self._envd_api_streaming = get_envd_api(
             connection_config,
             envd_api_url,
             for_streaming=True,
+            http_version=ENVD_API_FILE_STREAM_HTTP_VERSION,
+        )
+        self._envd_api_stream = get_envd_api(
+            connection_config,
+            envd_api_url,
+            http_version=ENVD_API_FILE_STREAM_HTTP_VERSION,
         )
         # The health probe run after a request failed goes without the
         # connection retries, so a sandbox that cannot be reached is not tried
@@ -231,7 +240,7 @@ class Filesystem:
             # stream is bounded by the streaming transport's idle read
             # timeout (see `get_transport`); an explicit
             # `stream_idle_timeout` is applied per read with `wait_for` on
-            # the regular transport instead — so values above the transport
+            # a transport without the idle bound instead — so values above the transport
             # bound aren't capped by it and `0` disables idle bounding
             # entirely.
             stream_timeout = ConnectionConfig._get_request_timeout(
@@ -240,7 +249,7 @@ class Filesystem:
             client = (
                 self._envd_api_streaming
                 if stream_idle_timeout is None
-                else self._envd_api
+                else self._envd_api_stream
             )
             request = client.build_request(
                 "GET",

@@ -2,6 +2,7 @@ import httpx
 
 from typing import Callable, Optional
 
+from e2b.connection_config import HttpVersion
 
 from e2b.envd.rpc import (
     format_sandbox_unreachable_exception,
@@ -21,6 +22,14 @@ from e2b.exceptions import (
 
 ENVD_API_FILES_ROUTE = "/files"
 ENVD_API_HEALTH_ROUTE = "/health"
+
+# Streamed file downloads (`files.read(format="stream")`) go over HTTP/1.1
+# whatever the configured HTTP version. The caller reads them at its own pace,
+# and over HTTP/2 the data a reader has not consumed holds the connection's
+# flow-control window, so a few partly read or abandoned streams stall every
+# other request multiplexed on that connection. HTTP/1.1 gives each stream its
+# own connection.
+ENVD_API_FILE_STREAM_HTTP_VERSION: HttpVersion = "1.1"
 
 _DEFAULT_API_ERROR_MAP: dict[int, Callable[[str], Exception]] = {
     400: InvalidArgumentException,
