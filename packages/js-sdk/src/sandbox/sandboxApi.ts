@@ -381,6 +381,23 @@ export type SandboxNetworkOpts = {
    */
   allowPublicTraffic?: boolean
 
+  /**
+   * Whether services listening only on loopback (`127.0.0.1`, `localhost`, `::1`)
+   * inside the sandbox are reachable through sandbox URLs. Services listening on
+   * all interfaces are reachable either way.
+   *
+   * When omitted, the project's default applies, which is `true` unless the
+   * project changed it. `false` needs a template built with envd 0.12.0 or newer:
+   * for an older template the create is refused until the template is rebuilt.
+   * The sandbox keeps the value through pause and resume.
+   *
+   * @example
+   * ```ts
+   * await Sandbox.create({ network: { exposeLocalhostPorts: false } })
+   * ```
+   */
+  exposeLocalhostPorts?: boolean
+
   /** Specify host mask which will be used for all sandbox requests in the header.
    * You can use the ${PORT} variable that will be replaced with the actual port number of the service.
    *
@@ -426,6 +443,8 @@ export type SandboxNetworkInfo = {
    */
   dnsServers?: string[]
   allowPublicTraffic?: boolean
+  /** See {@link SandboxNetworkOpts.exposeLocalhostPorts}. */
+  exposeLocalhostPorts?: boolean
   maskRequestHost?: string
   httpsPorts?: number[]
 }
@@ -621,6 +640,27 @@ export type SandboxLifecycle = {
    * explicitly via `connect()`).
    */
   autoResume?: boolean
+
+  /**
+   * How long the sandbox may stay paused and unused before it is deleted, in
+   * **milliseconds**. Must be a whole number of seconds, from 1 hour
+   * (`3_600_000`) to 100 years (`3_153_600_000_000`).
+   *
+   * The clock restarts every time a run of the sandbox ends, by pause or by
+   * kill. Leave unset to keep the sandbox until it is deleted explicitly.
+   * Change it later with {@link SandboxApi.setPausedRetention}.
+   *
+   * @throws {@link InvalidArgumentError} if the value is not a whole number of
+   * seconds. The API refuses a value outside the range.
+   *
+   * @example
+   * ```ts
+   * await Sandbox.create({
+   *   lifecycle: { onTimeout: 'pause', pausedRetentionMs: 7 * 24 * 3600_000 },
+   * })
+   * ```
+   */
+  pausedRetentionMs?: number
 }
 
 export type SandboxInfoLifecycle = {
@@ -633,6 +673,34 @@ export type SandboxInfoLifecycle = {
    * Whether the sandbox can auto-resume.
    */
   autoResume: boolean
+
+  /**
+   * How long the sandbox may stay paused and unused before it is deleted, in
+   * milliseconds. Unset when the sandbox has no paused retention.
+   */
+  pausedRetentionMs?: number
+}
+
+/**
+ * Convert a paused retention in milliseconds to the whole seconds the API
+ * takes. The allowed range is the API's to enforce; only a value that does not
+ * convert to whole seconds is refused here.
+ */
+function pausedRetentionToSeconds(field: string, retentionMs: number): number {
+  if (
+    typeof retentionMs !== 'number' ||
+    !Number.isInteger(retentionMs) ||
+    retentionMs % 1000 !== 0
+  ) {
+    throw new InvalidArgumentError(
+      `${field} must be a whole number of seconds, in milliseconds (got ${formatRetention(retentionMs)}).`
+    )
+  }
+  return retentionMs / 1000
+}
+
+function formatRetention(value: unknown): string {
+  return typeof value === 'number' ? String(value) : JSON.stringify(value)
 }
 
 /**
@@ -802,6 +870,15 @@ export interface SandboxOpts extends ConnectionOpts {
   cpuCount?: number
 
   /**
+   * Memory in MiB to start with, from the template's `memoryMB` up to its
+   * `maxMemoryMB`, in steps of 128 MiB. Templates without a `maxMemoryMB`
+   * accept only their own `memoryMB`.
+   *
+   * @default the template's `memoryMB`
+   */
+  memoryMB?: number
+
+  /**
    * @deprecated Every sandbox secures envd access; this option is accepted for backward compatibility and ignored.
    */
   secure?: boolean
@@ -881,6 +958,46 @@ export interface SandboxOpts extends ConnectionOpts {
 export type SandboxOnResume = 'restore' | 'reboot'
 
 /**
+ * How to bring a paused sandbox back, with the sizes to resume it at.
+ *
+ * Everything here applies only when the connect resumes a paused sandbox, by
+ * a restore or a reboot. A sandbox that is already running keeps its sizes and
+ * these values are ignored. For a paused sandbox, a size its template or the
+ * team cannot take is refused by the API; a size it can take is ignored when
+ * another request is already resuming the sandbox. Read the sizes the sandbox
+ * runs with from `getInfo()`.
+ *
+ * The sizes need a control plane that knows them: E2B Cloud, or a self-hosted
+ * or BYOC deployment built from `e2b-dev/runtime` at or after the commit that
+ * added `memoryMB` and `cpuCount` to connect (2026-11-25). An older control
+ * plane drops them and resumes at the paused sizes with no error.
+ */
+export type SandboxOnResumeOptions = {
+  /**
+   * `'restore'` restores the memory snapshot; `'reboot'` cold-boots from disk
+   * state, so writes not flushed before the pause may be lost.
+   *
+   * @default 'restore'
+   */
+  action?: SandboxOnResume
+  /**
+   * Memory in MiB to resume with. At least the size the sandbox was paused
+   * with and at most the template's `maxMemoryMB`, in steps of 128 MiB above
+   * its `memoryMB`.
+   *
+   * @default the size the sandbox was paused with
+   */
+  memoryMB?: number
+  /**
+   * CPUs to resume with, from 1 to the template's `maxCpuCount`. Fixed-size
+   * templates accept only their own `cpuCount`.
+   *
+   * @default the count the sandbox was paused with
+   */
+  cpuCount?: number
+}
+
+/**
  * Options for connecting to a Sandbox.
  */
 export type SandboxConnectOpts = ConnectionOpts & {
@@ -896,7 +1013,8 @@ export type SandboxConnectOpts = ConnectionOpts & {
    * memory snapshot; `'reboot'` cold-boots from disk state, so writes not
    * flushed before the pause may be lost. Rejected where filesystem-only resume
    * is not enabled; a no-op for a snapshot without memory or a sandbox that is
-   * already running.
+   * already running. Pass a {@link SandboxOnResumeOptions} object to also
+   * choose the memory and CPUs it resumes with.
    *
    * Needs a control plane that knows this option: E2B Cloud, or a self-hosted
    * or BYOC deployment built from `e2b-dev/runtime` at or after the commit that
@@ -905,9 +1023,11 @@ export type SandboxConnectOpts = ConnectionOpts & {
    * request had succeeded.
    *
    * @default 'restore'
-   * @throws {@link InvalidArgumentError} if the value is outside the two literals.
+   * @throws {@link InvalidArgumentError} if the action is outside the two
+   * literals, a size is not a positive integer, or the object has an unknown
+   * key.
    */
-  onResume?: SandboxOnResume
+  onResume?: SandboxOnResume | SandboxOnResumeOptions
 }
 
 /**
@@ -1087,7 +1207,7 @@ export interface SandboxInfo {
   cpuCount: number
 
   /**
-   * Sandbox Memory size in MiB.
+   * Memory the sandbox runs with, in MiB.
    */
   memoryMB: number
 
@@ -1128,6 +1248,13 @@ export interface SandboxInfo {
    * {@link GuestUnresponsiveError}. Unset otherwise.
    */
   envdUnresponsiveAtPause?: boolean
+
+  /**
+   * When this paused sandbox will be deleted. Set only while the sandbox is
+   * paused and has a paused retention (see
+   * {@link SandboxLifecycle.pausedRetentionMs}); unset while it runs.
+   */
+  pausedExpiresAt?: Date
 }
 
 /**
@@ -1412,6 +1539,9 @@ function buildNetworkBody(
     ...(network.allowPublicTraffic !== undefined
       ? { allowPublicTraffic: network.allowPublicTraffic }
       : {}),
+    ...(network.exposeLocalhostPorts !== undefined
+      ? { exposeLocalhostPorts: network.exposeLocalhostPorts }
+      : {}),
     ...(network.maskRequestHost !== undefined
       ? { maskRequestHost: network.maskRequestHost }
       : {}),
@@ -1584,6 +1714,8 @@ export class SandboxApi extends ClientFactory {
               : {}),
             allowPublicTraffic:
               res.data.network.allowPublicTraffic ?? undefined,
+            exposeLocalhostPorts:
+              res.data.network.exposeLocalhostPorts ?? undefined,
             maskRequestHost: res.data.network.maskRequestHost,
             httpsPorts: res.data.network.httpsPorts,
           }
@@ -1592,11 +1724,17 @@ export class SandboxApi extends ClientFactory {
         ? {
             onTimeout: res.data.lifecycle.onTimeout,
             autoResume: res.data.lifecycle.autoResume,
+            ...(res.data.pausedRetentionSeconds != null
+              ? { pausedRetentionMs: res.data.pausedRetentionSeconds * 1000 }
+              : {}),
           }
         : undefined,
       sandboxDomain: res.data.domain || undefined,
       volumeMounts: res.data.volumeMounts ?? [],
       envdUnresponsiveAtPause: res.data.envdUnresponsiveAtPause || undefined,
+      pausedExpiresAt: res.data.expiresAt
+        ? new Date(res.data.expiresAt)
+        : undefined,
     }
   }
 
@@ -1714,6 +1852,79 @@ export class SandboxApi extends ClientFactory {
     })
 
     if (res.error?.code === 404) {
+      throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
+    }
+
+    const err = handleApiError(res)
+    if (err) {
+      throw err
+    }
+  }
+
+  /**
+   * Set how long the specified sandbox may stay paused and unused before it is
+   * deleted, replacing the retention set on create or by an earlier call.
+   *
+   * For a paused sandbox the clock restarts: it is deleted `retentionMs` after
+   * this call, or never when the retention is removed. A running sandbox keeps
+   * the new retention for when its current run ends.
+   *
+   * @param sandboxId sandbox ID.
+   * @param retentionMs paused retention in **milliseconds**, a whole number of
+   * seconds from 1 hour (`3_600_000`) to 100 years (`3_153_600_000_000`), or
+   * `null` to remove it.
+   * @param opts connection options.
+   *
+   * @throws {@link InvalidArgumentError} if `retentionMs` is not a whole number
+   * of seconds.
+   * @throws {@link SandboxError} with `statusCode` 400 if `retentionMs` is
+   * outside the range.
+   * @throws {@link SandboxNotFoundError} if the sandbox does not exist.
+   * @throws {@link SandboxError} with `statusCode` 409 while the sandbox is
+   * changing state (pausing or resuming); retry once it settles.
+   */
+  static async setPausedRetention(
+    sandboxId: string,
+    retentionMs: number | null,
+    opts?: SandboxApiOpts
+  ): Promise<void> {
+    if (retentionMs === undefined) {
+      // The API requires the field; a missing value is a mistake, not a removal.
+      throw new InvalidArgumentError(
+        'retentionMs is required; pass null to remove the paused retention.'
+      )
+    }
+    const pausedRetentionSeconds =
+      retentionMs === null
+        ? null
+        : pausedRetentionToSeconds('retentionMs', retentionMs)
+
+    const apiOpts = this.resolveOpts(opts)
+    const config = new ConnectionConfig(apiOpts)
+
+    if (config.debug) {
+      // Skip setting the paused retention in debug mode
+      return
+    }
+
+    const client = new ApiClient(config)
+
+    const res = await client.api.PUT(
+      '/sandboxes/{sandboxID}/paused-retention',
+      {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
+        },
+        body: { pausedRetentionSeconds },
+        signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      }
+    )
+
+    // Checked on the status: openapi-fetch leaves `error` unset for a
+    // non-2xx response with an empty body.
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -1973,6 +2184,18 @@ export class SandboxApi extends ClientFactory {
       )
     }
 
+    // A missing retention (or an explicit null from an untyped caller) is left
+    // out of the request: the sandbox then has none, which is what the API
+    // does with an omitted field.
+    const requestedRetentionMs = opts?.lifecycle?.pausedRetentionMs ?? undefined
+    const pausedRetentionSeconds =
+      requestedRetentionMs === undefined
+        ? undefined
+        : pausedRetentionToSeconds(
+            'lifecycle.pausedRetentionMs',
+            requestedRetentionMs
+          )
+
     // Built before the network config: `transform` callbacks are resolved
     // against the workload tokens this request registers.
     const iam = buildIamBody(opts?.iam)
@@ -1985,6 +2208,7 @@ export class SandboxApi extends ClientFactory {
       timeout:
         timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
       cpuCount: opts?.cpuCount,
+      memoryMB: opts?.memoryMB,
       allow_internet_access: opts?.allowInternetAccess,
       network: buildNetworkBody(opts?.network, iam),
       iam,
@@ -1992,6 +2216,7 @@ export class SandboxApi extends ClientFactory {
       autoPauseMemory: action === 'pause' ? memory : undefined,
       autoResume:
         autoResume === undefined ? undefined : { enabled: autoResume },
+      pausedRetentionSeconds,
     }
 
     if (opts?.volumeMounts) {
@@ -2103,13 +2328,7 @@ export class SandboxApi extends ClientFactory {
     // option. Any other value outside the union never reaches the API — it is
     // resolved here into the boolean memory field — so it cannot be rejected
     // server-side, and resolving it to restore would silently skip the reboot.
-    const onResume = apiOpts?.onResume ?? undefined
-    const allowedOnResume = ['restore', 'reboot']
-    if (onResume !== undefined && !allowedOnResume.includes(onResume)) {
-      throw new InvalidArgumentError(
-        `onResume must be one of: ${allowedOnResume.join(', ')} (got ${JSON.stringify(onResume)}).`
-      )
-    }
+    const onResume = resolveOnResume(apiOpts?.onResume)
 
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
@@ -2123,7 +2342,9 @@ export class SandboxApi extends ClientFactory {
       body: {
         timeout:
           timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
-        memory: onResume === 'reboot' ? false : undefined,
+        memory: onResume.action === 'reboot' ? false : undefined,
+        memoryMB: onResume.memoryMB,
+        cpuCount: onResume.cpuCount,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
@@ -2221,6 +2442,9 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
         envdVersion: sandbox.envdVersion,
         volumeMounts: sandbox.volumeMounts ?? [],
         envdUnresponsiveAtPause: sandbox.envdUnresponsiveAtPause || undefined,
+        pausedExpiresAt: sandbox.expiresAt
+          ? new Date(sandbox.expiresAt)
+          : undefined,
       })
     )
   }
@@ -2283,5 +2507,59 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
         names: snapshot.names ?? [],
       })
     )
+  }
+}
+
+const allowedOnResumeActions: readonly SandboxOnResume[] = ['restore', 'reboot']
+const allowedOnResumeKeys: readonly string[] = [
+  'action',
+  'memoryMB',
+  'cpuCount',
+]
+
+// A nullish value is not a choice of restore, matching every other nullish
+// option. Anything else invalid never reaches the API, which cannot reject an
+// action it only sees as the memory flag, so it is refused here.
+function resolveOnResume(
+  onResume: SandboxOnResume | SandboxOnResumeOptions | null | undefined
+): SandboxOnResumeOptions {
+  if (onResume === undefined || onResume === null) {
+    return {}
+  }
+  const options: SandboxOnResumeOptions =
+    typeof onResume === 'string' ? { action: onResume } : onResume
+  if (typeof options !== 'object' || Array.isArray(options)) {
+    throw new InvalidArgumentError(
+      `onResume must be one of: ${allowedOnResumeActions.join(', ')}, or an object (got ${JSON.stringify(onResume)}).`
+    )
+  }
+  // A misspelled size would otherwise resume at the paused size in silence.
+  const unknownKeys = Object.keys(options).filter(
+    (key) => !allowedOnResumeKeys.includes(key)
+  )
+  if (unknownKeys.length > 0) {
+    throw new InvalidArgumentError(
+      `onResume has unknown keys: ${unknownKeys.sort().join(', ')}.`
+    )
+  }
+  const action = options.action ?? undefined
+  if (action !== undefined && !allowedOnResumeActions.includes(action)) {
+    throw new InvalidArgumentError(
+      `onResume${typeof onResume === 'string' ? '' : '.action'} must be one of: ${allowedOnResumeActions.join(', ')} (got ${JSON.stringify(action)}).`
+    )
+  }
+  for (const key of ['memoryMB', 'cpuCount'] as const) {
+    const value = options[key] ?? undefined
+    if (value !== undefined && !(Number.isInteger(value) && value > 0)) {
+      throw new InvalidArgumentError(
+        `onResume.${key} must be a positive integer (got ${JSON.stringify(value)}).`
+      )
+    }
+  }
+
+  return {
+    action,
+    memoryMB: options.memoryMB ?? undefined,
+    cpuCount: options.cpuCount ?? undefined,
   }
 }

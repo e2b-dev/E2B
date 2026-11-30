@@ -16,7 +16,7 @@ from e2b.connection_config import (
     default_username,
 )
 from e2b.envd.api import (
-    ENVD_API_FILE_DOWNLOAD_HTTP_VERSION,
+    ENVD_API_FILE_STREAM_HTTP_VERSION,
     ENVD_API_FILES_ROUTE,
     acheck_sandbox_health,
     ahandle_envd_api_exception,
@@ -56,7 +56,6 @@ from e2b.sandbox.filesystem.filesystem import (
     map_file_type,
     metadata_to_headers,
     to_upload_body_async,
-    ChunkCheck,
     validate_metadata,
 )
 from e2b.sandbox.filesystem.watch_handle import FilesystemEvent
@@ -105,20 +104,20 @@ class Filesystem:
             connection_config,
         )
         self._envd_api = envd_api
-        # Downloads go over their own HTTP/1.1 clients (see
-        # `ENVD_API_FILE_DOWNLOAD_HTTP_VERSION`). Streamed downloads default
-        # to the one whose transport carries the idle read timeout (see
-        # `get_transport`).
-        self._envd_api_download = get_envd_api(
-            connection_config,
-            envd_api_url,
-            http_version=ENVD_API_FILE_DOWNLOAD_HTTP_VERSION,
-        )
+        # Streamed downloads go over HTTP/1.1 (see
+        # `ENVD_API_FILE_STREAM_HTTP_VERSION`). They default to the client
+        # whose transport carries the idle read timeout (see `get_transport`);
+        # an explicit `stream_idle_timeout` takes the one without it.
         self._envd_api_streaming = get_envd_api(
             connection_config,
             envd_api_url,
             for_streaming=True,
-            http_version=ENVD_API_FILE_DOWNLOAD_HTTP_VERSION,
+            http_version=ENVD_API_FILE_STREAM_HTTP_VERSION,
+        )
+        self._envd_api_stream = get_envd_api(
+            connection_config,
+            envd_api_url,
+            http_version=ENVD_API_FILE_STREAM_HTTP_VERSION,
         )
         # The health probe run after a request failed goes without the
         # connection retries, so a sandbox that cannot be reached is not tried
@@ -241,7 +240,7 @@ class Filesystem:
             # stream is bounded by the streaming transport's idle read
             # timeout (see `get_transport`); an explicit
             # `stream_idle_timeout` is applied per read with `wait_for` on
-            # the regular transport instead — so values above the transport
+            # a transport without the idle bound instead — so values above the transport
             # bound aren't capped by it and `0` disables idle bounding
             # entirely.
             stream_timeout = ConnectionConfig._get_request_timeout(
@@ -250,7 +249,7 @@ class Filesystem:
             client = (
                 self._envd_api_streaming
                 if stream_idle_timeout is None
-                else self._envd_api_download
+                else self._envd_api_stream
             )
             request = client.build_request(
                 "GET",
@@ -283,7 +282,7 @@ class Filesystem:
             return AsyncFileStreamReader(r, idle_timeout=stream_idle_timeout)
 
         try:
-            r = await self._envd_api_download.get(
+            r = await self._envd_api.get(
                 ENVD_API_FILES_ROUTE,
                 params=params,
                 headers=headers,
@@ -435,18 +434,15 @@ class Filesystem:
                     headers["Content-Encoding"] = "gzip"
 
                 is_streamed = not isinstance(file_data, (str, bytes))
-                check = ChunkCheck()
                 try:
                     r = await self._envd_api.post(
                         ENVD_API_FILES_ROUTE,
-                        content=to_upload_body_async(file_data, gzip, check),
+                        content=to_upload_body_async(file_data, gzip),
                         headers=headers,
                         params=params,
                         timeout=None if is_streamed else upload_timeout,
                     )
                 except httpx.TransportError as e:
-                    if check.error is not None:
-                        raise check.error from None
                     raise await ahandle_envd_api_transport_exception_with_health(
                         e, self._envd_health_api
                     )

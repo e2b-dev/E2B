@@ -26,6 +26,7 @@ class NewSandboxV2:
             template_id (str): Identifier of the required template
             timeout (Union[Unset, int]): Time to live for the sandbox in seconds. Default: 300.
             cpu_count (Union[Unset, int]): CPU cores for the sandbox
+            memory_mb (Union[Unset, int]): Memory for the sandbox in MiB
             auto_pause (Union[Unset, bool]): Automatically pauses the sandbox after the timeout Default: False.
             auto_pause_memory (Union[Unset, bool]): Controls the snapshot kind taken when the sandbox auto-pauses on timeout
                 (only relevant when autoPause is true). When false, the auto-pause drops the in-memory state and persists only
@@ -33,6 +34,9 @@ class NewSandboxV2:
                 snapshot cannot be auto-resumed by traffic and must be resumed explicitly, so it cannot be combined with
                 autoResume. Defaults to true (full memory snapshot). Default: True.
             auto_resume (Union[Unset, SandboxAutoResumeConfig]): Auto-resume configuration for paused sandboxes.
+            paused_retention_seconds (Union[None, Unset, int]): Seconds a paused sandbox may stay unused before it is
+                deleted, from 1 hour to 100 years. The clock restarts every time a run of the sandbox ends, by pause or by kill.
+                Null means the sandbox is never deleted automatically.
             allow_internet_access (Union[Unset, bool]): Allow sandbox to access the internet. When set to false, it behaves
                 the same as specifying denyOut to 0.0.0.0/0 in the network config.
             network (Union[Unset, SandboxNetworkConfig]):
@@ -47,9 +51,11 @@ class NewSandboxV2:
     template_id: str
     timeout: Union[Unset, int] = 300
     cpu_count: Union[Unset, int] = UNSET
+    memory_mb: Union[Unset, int] = UNSET
     auto_pause: Union[Unset, bool] = False
     auto_pause_memory: Union[Unset, bool] = True
     auto_resume: Union[Unset, "SandboxAutoResumeConfig"] = UNSET
+    paused_retention_seconds: Union[None, Unset, int] = UNSET
     allow_internet_access: Union[Unset, bool] = UNSET
     network: Union[Unset, "SandboxNetworkConfig"] = UNSET
     metadata: Union[Unset, Any] = UNSET
@@ -68,6 +74,8 @@ class NewSandboxV2:
 
         cpu_count = self.cpu_count
 
+        memory_mb = self.memory_mb
+
         auto_pause = self.auto_pause
 
         auto_pause_memory = self.auto_pause_memory
@@ -75,6 +83,12 @@ class NewSandboxV2:
         auto_resume: Union[Unset, dict[str, Any]] = UNSET
         if not isinstance(self.auto_resume, Unset):
             auto_resume = self.auto_resume.to_dict()
+
+        paused_retention_seconds: Union[None, Unset, int]
+        if isinstance(self.paused_retention_seconds, Unset):
+            paused_retention_seconds = UNSET
+        else:
+            paused_retention_seconds = self.paused_retention_seconds
 
         allow_internet_access = self.allow_internet_access
 
@@ -116,12 +130,16 @@ class NewSandboxV2:
             field_dict["timeout"] = timeout
         if cpu_count is not UNSET:
             field_dict["cpuCount"] = cpu_count
+        if memory_mb is not UNSET:
+            field_dict["memoryMB"] = memory_mb
         if auto_pause is not UNSET:
             field_dict["autoPause"] = auto_pause
         if auto_pause_memory is not UNSET:
             field_dict["autoPauseMemory"] = auto_pause_memory
         if auto_resume is not UNSET:
             field_dict["autoResume"] = auto_resume
+        if paused_retention_seconds is not UNSET:
+            field_dict["pausedRetentionSeconds"] = paused_retention_seconds
         if allow_internet_access is not UNSET:
             field_dict["allow_internet_access"] = allow_internet_access
         if network is not UNSET:
@@ -154,6 +172,8 @@ class NewSandboxV2:
 
         cpu_count = d.pop("cpuCount", UNSET)
 
+        memory_mb = d.pop("memoryMB", UNSET)
+
         auto_pause = d.pop("autoPause", UNSET)
 
         auto_pause_memory = d.pop("autoPauseMemory", UNSET)
@@ -164,6 +184,17 @@ class NewSandboxV2:
             auto_resume = UNSET
         else:
             auto_resume = SandboxAutoResumeConfig.from_dict(_auto_resume)
+
+        def _parse_paused_retention_seconds(data: object) -> Union[None, Unset, int]:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(Union[None, Unset, int], data)
+
+        paused_retention_seconds = _parse_paused_retention_seconds(
+            d.pop("pausedRetentionSeconds", UNSET)
+        )
 
         allow_internet_access = d.pop("allow_internet_access", UNSET)
 
@@ -213,9 +244,11 @@ class NewSandboxV2:
             template_id=template_id,
             timeout=timeout,
             cpu_count=cpu_count,
+            memory_mb=memory_mb,
             auto_pause=auto_pause,
             auto_pause_memory=auto_pause_memory,
             auto_resume=auto_resume,
+            paused_retention_seconds=paused_retention_seconds,
             allow_internet_access=allow_internet_access,
             network=network,
             metadata=metadata,

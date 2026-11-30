@@ -9,6 +9,7 @@ from typing import (
     List,
     Literal,
     Mapping,
+    NamedTuple,
     NotRequired,
     Optional,
     TypedDict,
@@ -490,6 +491,22 @@ class SandboxNetworkOpts(TypedDict):
     When omitted, the server applies its default.
     """
 
+    expose_localhost_ports: NotRequired[bool]
+    """
+    Whether services listening only on loopback (``127.0.0.1``, ``localhost``, ``::1``)
+    inside the sandbox are reachable through sandbox URLs. Services listening on all
+    interfaces are reachable either way.
+
+    When omitted, the project's default applies, which is ``True`` unless the project
+    changed it. ``False`` needs a template built with envd 0.12.0 or newer: for an older
+    template the create is refused until the template is rebuilt. The sandbox keeps the
+    value through pause and resume.
+
+    Example::
+
+        Sandbox.create(network={"expose_localhost_ports": False})
+    """
+
     mask_request_host: NotRequired[str]
     """
     Allows specifying a custom host mask for all sandbox requests.
@@ -620,6 +637,8 @@ class SandboxNetworkInfo(TypedDict, total=False):
     ``8.8.8.8``.
     """
     allow_public_traffic: bool
+    expose_localhost_ports: bool
+    """See :attr:`SandboxNetworkOpts.expose_localhost_ports`."""
     mask_request_host: str
     https_ports: List[int]
 
@@ -741,6 +760,22 @@ class SandboxLifecycle(TypedDict):
     filesystem-only snapshot must be resumed explicitly via `connect()`).
     """
 
+    paused_retention: NotRequired[int]
+    """
+    How long the sandbox may stay paused and unused before it is deleted, in
+    **seconds**, from 1 hour (``3_600``) to 100 years (``3_153_600_000``). The
+    clock restarts every time a run of the sandbox ends, by pause or by kill.
+    Leave unset to keep the sandbox until it is deleted explicitly. Change it
+    later with ``set_paused_retention()``. A value that is not an ``int`` raises
+    `InvalidArgumentException`; the API refuses a value outside the range.
+
+    Example::
+
+        Sandbox.create(
+            lifecycle={"on_timeout": "pause", "paused_retention": 7 * 24 * 3600}
+        )
+    """
+
 
 class SandboxInfoLifecycle(TypedDict):
     """
@@ -757,27 +792,22 @@ class SandboxInfoLifecycle(TypedDict):
     Whether activity should cause the sandbox to resume when paused.
     """
 
-
-def resolve_connect_memory(
-    on_resume: Optional["SandboxOnResume"],
-) -> Union[Unset, bool]:
-    """Resolve ``on_resume`` into ``ConnectSandboxV2.memory``.
-
-    ``"restore"`` is the API's own default, so it travels as an omitted field.
+    paused_retention: Optional[int]
     """
-    # A nullish value is not a choice of restore, matching how every other
-    # nullish option is treated. Any other value outside the union never reaches
-    # the API — it is resolved here into the boolean memory field — so it cannot
-    # be rejected server-side, and resolving it to restore would silently skip
-    # the reboot the caller asked for.
-    if on_resume is None:
-        return UNSET
-    allowed = ("restore", "reboot")
-    if on_resume not in allowed:
+    How long the sandbox may stay paused and unused before it is deleted, in
+    seconds. `None` when the sandbox has no paused retention.
+    """
+
+
+def validate_paused_retention(field: str, paused_retention: Any) -> int:
+    """Refuse a paused retention that is not a whole number of seconds. The
+    allowed range is the API's to enforce."""
+    # bool is an int subclass; True would otherwise pass as one second.
+    if not isinstance(paused_retention, int) or isinstance(paused_retention, bool):
         raise InvalidArgumentException(
-            f"on_resume must be one of: {', '.join(allowed)} (got {on_resume!r})."
+            f"{field} must be a whole number of seconds (got {paused_retention!r})."
         )
-    return False if on_resume == "reboot" else UNSET
+    return paused_retention
 
 
 SandboxOnResume = Literal["restore", "reboot"]
@@ -789,6 +819,91 @@ survive the pause. ``"reboot"`` ignores any memory in the snapshot and
 cold-boots from disk state alone — the rescue path for a snapshot whose memory
 image wedges the guest.
 """
+
+
+class SandboxOnResumeOptions(TypedDict, total=False):
+    """
+    How to bring a paused sandbox back, with the sizes to resume it at.
+
+    Everything here applies only when the connect resumes a paused sandbox, by
+    a restore or a reboot. A sandbox that is already running keeps its sizes
+    and these values are ignored. For a paused sandbox, a size its template or
+    the team cannot take is refused by the API; a size it can take is ignored
+    when another request is already resuming the sandbox. Read the sizes the
+    sandbox runs with from ``get_info()``.
+
+    The sizes need a control plane that knows them: E2B Cloud, or a self-hosted
+    or BYOC deployment built from ``e2b-dev/runtime`` at or after the commit
+    that added ``memoryMB`` and ``cpuCount`` to connect (2026-11-25). An older
+    control plane drops them and resumes at the paused sizes with no error.
+    """
+
+    action: SandboxOnResume
+    """``"restore"`` (the default) restores the memory snapshot; ``"reboot"`` cold-boots from disk state, so writes not flushed before the pause may be lost."""
+
+    memory_mb: int
+    """Memory in MiB to resume with. At least the size the sandbox was paused with and at most the template's ``max_memory_mb``, in steps of 128 MiB above its ``memory_mb``. Defaults to the size it was paused with."""
+
+    cpu_count: int
+    """CPUs to resume with, from 1 to the template's ``max_cpu_count``. Fixed-size templates accept only their own ``cpu_count``. Defaults to the count it was paused with."""
+
+
+class ConnectResume(NamedTuple):
+    """``on_resume`` resolved into the flat ``ConnectSandboxV2`` fields."""
+
+    memory: Union[Unset, bool]
+    memory_mb: Union[Unset, int]
+    cpu_count: Union[Unset, int]
+
+
+def resolve_connect_resume(
+    on_resume: Union[None, "SandboxOnResume", SandboxOnResumeOptions],
+) -> ConnectResume:
+    """Resolve ``on_resume`` into the flat connect fields: the action into
+    ``memory`` (``"restore"`` is the API's default, so it travels as an omitted
+    field) and the sizes into ``memory_mb`` and ``cpu_count``."""
+    # A nullish value is not a choice of restore, matching how every other
+    # nullish option is treated. Any other value outside the union never reaches
+    # the API — it is resolved here into the boolean memory field — so it cannot
+    # be rejected server-side, and resolving it to restore would silently skip
+    # the reboot the caller asked for.
+    if on_resume is None:
+        return ConnectResume(UNSET, UNSET, UNSET)
+    if isinstance(on_resume, str):
+        if on_resume not in ("restore", "reboot"):
+            raise InvalidArgumentException(
+                f"on_resume must be one of: restore, reboot (got {on_resume!r})."
+            )
+        return ConnectResume(False if on_resume == "reboot" else UNSET, UNSET, UNSET)
+    if not isinstance(on_resume, dict):
+        raise InvalidArgumentException(
+            f"on_resume must be one of: restore, reboot, or a dict (got {on_resume!r})."
+        )
+    unknown = set(on_resume) - {"action", "memory_mb", "cpu_count"}
+    if unknown:
+        raise InvalidArgumentException(
+            f"on_resume has unknown keys: {', '.join(sorted(unknown))}."
+        )
+    action = on_resume.get("action")
+    if action is not None and action not in ("restore", "reboot"):
+        raise InvalidArgumentException(
+            f"on_resume['action'] must be one of: restore, reboot (got {action!r})."
+        )
+    sizes = {}
+    for key in ("memory_mb", "cpu_count"):
+        value = on_resume.get(key)
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int) or value <= 0
+        ):
+            raise InvalidArgumentException(
+                f"on_resume['{key}'] must be a positive integer (got {value!r})."
+            )
+        sizes[key] = value if value is not None else UNSET
+    return ConnectResume(
+        False if action == "reboot" else UNSET,
+        sizes["memory_mb"],
+        sizes["cpu_count"],
+    )
 
 
 def _resolve_network_selector(
@@ -988,6 +1103,8 @@ def build_network_config(
         body["rules"] = client_rules
     if "allow_public_traffic" in network:
         body["allow_public_traffic"] = network["allow_public_traffic"]
+    if "expose_localhost_ports" in network:
+        body["expose_localhost_ports"] = network["expose_localhost_ports"]
     if "mask_request_host" in network:
         body["mask_request_host"] = network["mask_request_host"]
     if network.get("https_ports") is not None:
@@ -1049,6 +1166,7 @@ class SandboxLifecycleBody:
     auto_pause: Union[Unset, bool]
     auto_pause_memory: Union[Unset, bool]
     auto_resume: Union[Unset, ClientSandboxAutoResumeConfig]
+    paused_retention_seconds: Union[Unset, int]
 
 
 def build_lifecycle_config(
@@ -1114,6 +1232,13 @@ def build_lifecycle_config(
             "must be resumed explicitly using Sandbox.connect()."
         )
 
+    # A missing retention — or an explicit None from an untyped caller — is
+    # left out of the request: the sandbox then has none, which is what the API
+    # does with an omitted field.
+    paused_retention = lifecycle.get("paused_retention") if lifecycle else None
+    if paused_retention is not None:
+        validate_paused_retention('lifecycle["paused_retention"]', paused_retention)
+
     return SandboxLifecycleBody(
         auto_pause=(on_timeout == "pause") if on_timeout_configured else UNSET,
         auto_pause_memory=memory if on_timeout == "pause" else UNSET,
@@ -1121,6 +1246,9 @@ def build_lifecycle_config(
             ClientSandboxAutoResumeConfig(enabled=auto_resume)
             if auto_resume is not None
             else UNSET
+        ),
+        paused_retention_seconds=(
+            paused_retention if paused_retention is not None else UNSET
         ),
     )
 
@@ -1203,6 +1331,10 @@ def from_client_network_config(
         network.allow_public_traffic, Unset
     ):
         result["allow_public_traffic"] = network.allow_public_traffic
+    if network.expose_localhost_ports is not None and not isinstance(
+        network.expose_localhost_ports, Unset
+    ):
+        result["expose_localhost_ports"] = network.expose_localhost_ports
     if not isinstance(network.mask_request_host, Unset):
         result["mask_request_host"] = network.mask_request_host
     if not isinstance(network.https_ports, Unset):
@@ -1213,6 +1345,7 @@ def from_client_network_config(
 
 def from_client_lifecycle(
     lifecycle: Union[Unset, ClientSandboxLifecycle],
+    paused_retention_seconds: Optional[int],
 ) -> Optional[SandboxInfoLifecycle]:
     if isinstance(lifecycle, Unset):
         return None
@@ -1220,6 +1353,7 @@ def from_client_lifecycle(
     result: SandboxInfoLifecycle = {
         "on_timeout": cast(Literal["pause", "kill"], lifecycle.on_timeout),
         "auto_resume": lifecycle.auto_resume,
+        "paused_retention": paused_retention_seconds,
     }
 
     return result
@@ -1248,7 +1382,7 @@ class SandboxInfo:
     cpu_count: int
     """Number of CPUs online in the sandbox."""
     memory_mb: int
-    """Sandbox Memory size in MiB."""
+    """Memory the sandbox runs with, in MiB."""
     envd_version: str
     """Envd version."""
     allow_internet_access: Optional[bool] = None
@@ -1261,6 +1395,8 @@ class SandboxInfo:
     """Volume mounts for the sandbox."""
     envd_unresponsive_at_pause: Optional[bool] = None
     """`True` when the snapshot this paused sandbox resumes from was taken while its guest agent (envd) was not responding. Such a sandbox resumes only with `on_resume="reboot"`; a plain resume raises `GuestUnresponsiveException`. `None` otherwise."""
+    paused_expires_at: Optional[datetime] = None
+    """When this paused sandbox will be deleted. Set only while the sandbox is paused and has a paused retention (see `SandboxLifecycle.paused_retention`); `None` while it runs."""
 
     @classmethod
     def _from_sandbox_data(
@@ -1297,6 +1433,9 @@ class SandboxInfo:
             envd_unresponsive_at_pause=(
                 True if sandbox.envd_unresponsive_at_pause is True else None
             ),
+            paused_expires_at=(
+                sandbox.expires_at if isinstance(sandbox.expires_at, datetime) else None
+            ),
         )
 
     @classmethod
@@ -1318,7 +1457,10 @@ class SandboxInfo:
                 else None
             ),
             network=from_client_network_config(sandbox_detail.network),
-            lifecycle=from_client_lifecycle(sandbox_detail.lifecycle),
+            lifecycle=from_client_lifecycle(
+                sandbox_detail.lifecycle,
+                sandbox_detail.paused_retention_seconds,
+            ),
         )
 
 

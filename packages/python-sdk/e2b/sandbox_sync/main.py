@@ -27,6 +27,7 @@ from e2b.sandbox.sandbox_api import (
     SandboxNetworkOpts,
     SandboxNetworkUpdate,
     SandboxOnResume,
+    SandboxOnResumeOptions,
     SnapshotInfo,
     SnapshotMode,
 )
@@ -181,6 +182,7 @@ class Sandbox(SandboxApi):
         idempotency_key: Optional[str] = None,
         *,
         cpu_count: Optional[int] = None,
+        memory_mb: Optional[int] = None,
         **opts: Unpack[ApiParams],
     ) -> Self:
         """
@@ -205,6 +207,7 @@ class Sandbox(SandboxApi):
             1–255 lowercase ASCII letters, digits or hyphens (e.g. a lowercase
             UUID), otherwise ``InvalidArgumentException`` is raised.
         :param cpu_count: CPUs to start with, from 1 to the template's ``max_cpu_count``. Defaults to the template's ``cpu_count``. Fixed-size templates accept only their own ``cpu_count``.
+        :param memory_mb: Memory in MiB to start with, from the template's ``memory_mb`` up to its ``max_memory_mb``, in steps of 128 MiB. Defaults to the template's ``memory_mb``. Templates without a ``max_memory_mb`` accept only their own ``memory_mb``.
 
         :return: A Sandbox instance for the new sandbox
 
@@ -239,6 +242,7 @@ class Sandbox(SandboxApi):
             logger=logger,
             idempotency_key=idempotency_key,
             cpu_count=cpu_count,
+            memory_mb=memory_mb,
             **opts,
         )
 
@@ -270,7 +274,7 @@ class Sandbox(SandboxApi):
         self,
         timeout: Optional[int] = None,
         *,
-        on_resume: SandboxOnResume = "restore",
+        on_resume: Union[SandboxOnResume, SandboxOnResumeOptions, None] = "restore",
         **opts: Unpack[ApiParams],
     ) -> Self:
         """
@@ -290,6 +294,14 @@ class Sandbox(SandboxApi):
             deployment built from `e2b-dev/runtime` at or after the commit that added the `memory`
             field to connect/resume (2026-08-20). An older control plane drops the field and
             restores memory while answering as if the request had succeeded.
+            Pass a ``SandboxOnResumeOptions`` dict (``action``, ``memory_mb``, ``cpu_count``) to also
+            choose the memory and CPUs it resumes with. A sandbox that is already running keeps its
+            sizes and they are ignored. For a paused sandbox, a size its template or the team cannot
+            take is refused by the API; a size it can take is ignored when another request is already
+            resuming the sandbox. Read them back with ``get_info()``. The sizes need a control plane
+            built from `e2b-dev/runtime` at or after 2026-11-25; an older one drops them and resumes
+            at the paused sizes with no error. An unknown action or key, or a size that is not a
+            positive integer, raises `InvalidArgumentException`.
         :raises GuestUnresponsiveException: when the paused sandbox's snapshot was taken while its guest agent was not responding (``envd_unresponsive_at_pause``); connect with ``on_resume="reboot"``.
         :return: A running sandbox instance
 
@@ -312,7 +324,7 @@ class Sandbox(SandboxApi):
         timeout: Optional[int] = None,
         logger: Optional[logging.Logger] = None,
         *,
-        on_resume: SandboxOnResume = "restore",
+        on_resume: Union[SandboxOnResume, SandboxOnResumeOptions, None] = "restore",
         **opts: Unpack[ApiParams],
     ) -> "Sandbox":
         """
@@ -334,6 +346,14 @@ class Sandbox(SandboxApi):
             deployment built from `e2b-dev/runtime` at or after the commit that added the `memory`
             field to connect/resume (2026-08-20). An older control plane drops the field and
             restores memory while answering as if the request had succeeded.
+            Pass a ``SandboxOnResumeOptions`` dict (``action``, ``memory_mb``, ``cpu_count``) to also
+            choose the memory and CPUs it resumes with. A sandbox that is already running keeps its
+            sizes and they are ignored. For a paused sandbox, a size its template or the team cannot
+            take is refused by the API; a size it can take is ignored when another request is already
+            resuming the sandbox. Read them back with ``get_info()``. The sizes need a control plane
+            built from `e2b-dev/runtime` at or after 2026-11-25; an older one drops them and resumes
+            at the paused sizes with no error. An unknown action or key, or a size that is not a
+            positive integer, raises `InvalidArgumentException`.
         :raises GuestUnresponsiveException: when the paused sandbox's snapshot was taken while its guest agent was not responding (``envd_unresponsive_at_pause``); connect with ``on_resume="reboot"``.
         :return: A running sandbox instance
 
@@ -353,7 +373,7 @@ class Sandbox(SandboxApi):
         self,
         timeout: Optional[int] = None,
         *,
-        on_resume: SandboxOnResume = "restore",
+        on_resume: Union[SandboxOnResume, SandboxOnResumeOptions, None] = "restore",
         **opts: Unpack[ApiParams],
     ) -> Self:
         """
@@ -373,6 +393,14 @@ class Sandbox(SandboxApi):
             deployment built from `e2b-dev/runtime` at or after the commit that added the `memory`
             field to connect/resume (2026-08-20). An older control plane drops the field and
             restores memory while answering as if the request had succeeded.
+            Pass a ``SandboxOnResumeOptions`` dict (``action``, ``memory_mb``, ``cpu_count``) to also
+            choose the memory and CPUs it resumes with. A sandbox that is already running keeps its
+            sizes and they are ignored. For a paused sandbox, a size its template or the team cannot
+            take is refused by the API; a size it can take is ignored when another request is already
+            resuming the sandbox. Read them back with ``get_info()``. The sizes need a control plane
+            built from `e2b-dev/runtime` at or after 2026-11-25; an older one drops them and resumes
+            at the paused sizes with no error. An unknown action or key, or a size that is not a
+            positive integer, raises `InvalidArgumentException`.
         :raises GuestUnresponsiveException: when the paused sandbox's snapshot was taken while its guest agent was not responding (``envd_unresponsive_at_pause``); connect with ``on_resume="reboot"``.
         :return: A running sandbox instance
 
@@ -620,6 +648,99 @@ class Sandbox(SandboxApi):
         SandboxApi._cls_set_timeout(
             sandbox_id=self.sandbox_id,
             timeout=timeout,
+            **self.connection_config.get_api_params(**opts),
+        )
+
+    @overload
+    def set_paused_retention(
+        self,
+        paused_retention: Optional[int],
+        **opts: Unpack[ApiParams],
+    ) -> None:
+        """
+        Set how long the sandbox may stay paused and unused before it is deleted,
+        replacing the retention set on create or by an earlier call.
+
+        For a paused sandbox the clock restarts: it is deleted `paused_retention`
+        seconds after this call, or never when the retention is removed. A running
+        sandbox keeps the new retention for when its current run ends.
+
+        :param paused_retention: Paused retention in **seconds**, from 1 hour
+            (``3_600``) to 100 years (``3_153_600_000``), or ``None`` to remove it.
+        """
+        ...
+
+    @overload
+    @staticmethod
+    def set_paused_retention(
+        sandbox_id: str,
+        paused_retention: Optional[int],
+        **opts: Unpack[ApiParams],
+    ) -> None:
+        """
+        Set how long the sandbox specified by sandbox ID may stay paused and unused
+        before it is deleted, replacing the retention set on create or by an earlier
+        call.
+
+        For a paused sandbox the clock restarts: it is deleted `paused_retention`
+        seconds after this call, or never when the retention is removed. A running
+        sandbox keeps the new retention for when its current run ends.
+
+        :param sandbox_id: Sandbox ID
+        :param paused_retention: Paused retention in **seconds**, from 1 hour
+            (``3_600``) to 100 years (``3_153_600_000``), or ``None`` to remove it.
+        :param api_key: E2B API key to use for authentication, defaults to ``E2B_API_KEY`` environment variable
+        :param api_headers: Additional headers to send with E2B API requests
+        :param headers: Additional headers to send with the request (deprecated, use ``api_headers``)
+        :param domain: E2B domain to use, defaults to ``E2B_DOMAIN`` environment variable
+        :param debug: Debug mode, defaults to ``E2B_DEBUG`` environment variable; the call does nothing in debug mode
+        :param request_timeout: Timeout for the request in **seconds**, defaults to 60 seconds
+        :param retries: Number of control-plane retries for retryable responses, defaults to 3
+        :param proxy: Proxy to use for the request
+        :param http_version: HTTP version for the request, defaults to ``E2B_HTTP_VERSION`` environment variable or ``"2"``
+        :param api_url: URL to use for the API (deprecated, for internal use only)
+        :param sandbox_url: URL to connect to the sandbox (deprecated)
+        :param validate_api_key: Deprecated, has no effect
+
+        :raises InvalidArgumentException: If ``paused_retention`` is not an ``int``.
+        :raises SandboxNotFoundException: If the sandbox does not exist.
+        :raises SandboxException: With status 400 if ``paused_retention`` is outside
+            the range, and with status 409 while the sandbox is changing state
+            (pausing or resuming); retry once it settles.
+        """
+        ...
+
+    @class_method_variant("_cls_set_paused_retention")
+    def set_paused_retention(
+        self,
+        paused_retention: Optional[int],
+        **opts: Unpack[ApiParams],
+    ) -> None:
+        """
+        Set how long the sandbox may stay paused and unused before it is deleted,
+        replacing the retention set on create or by an earlier call.
+
+        For a paused sandbox the clock restarts: it is deleted `paused_retention`
+        seconds after this call, or never when the retention is removed. A running
+        sandbox keeps the new retention for when its current run ends.
+
+        :param paused_retention: Paused retention in **seconds**, from 1 hour
+            (``3_600``) to 100 years (``3_153_600_000``), or ``None`` to remove it.
+
+        :raises InvalidArgumentException: If ``paused_retention`` is not an ``int``.
+        :raises SandboxNotFoundException: If the sandbox does not exist.
+        :raises SandboxException: With status 400 if ``paused_retention`` is outside
+            the range, and with status 409 while the sandbox is changing state
+            (pausing or resuming); retry once it settles.
+
+        Example::
+
+            sandbox.set_paused_retention(24 * 3600)  # delete after a day paused
+            sandbox.set_paused_retention(None)  # keep it until deleted explicitly
+        """
+        SandboxApi._cls_set_paused_retention(
+            sandbox_id=self.sandbox_id,
+            paused_retention=paused_retention,
             **self.connection_config.get_api_params(**opts),
         )
 
@@ -1089,7 +1210,7 @@ class Sandbox(SandboxApi):
         timeout: Optional[int] = None,
         logger: Optional[logging.Logger] = None,
         *,
-        on_resume: SandboxOnResume = "restore",
+        on_resume: Union[SandboxOnResume, SandboxOnResumeOptions, None] = "restore",
         **opts: Unpack[ApiParams],
     ) -> Self:
         params = cls._resolve_api_params(**opts)
@@ -1202,6 +1323,7 @@ class Sandbox(SandboxApi):
         logger: Optional[logging.Logger] = None,
         idempotency_key: Optional[str] = None,
         cpu_count: Optional[int] = None,
+        memory_mb: Optional[int] = None,
         **opts: Unpack[ApiParams],
     ) -> Self:
         params = cls._resolve_api_params(**opts)
@@ -1229,6 +1351,7 @@ class Sandbox(SandboxApi):
                 logger=logger,
                 idempotency_key=idempotency_key,
                 cpu_count=cpu_count,
+                memory_mb=memory_mb,
                 **params,
             )
 

@@ -1,5 +1,28 @@
 # @e2b/python-sdk
 
+## 2.67.0
+
+### Minor Changes
+
+- 037dd3c: Add the `exposeLocalhostPorts` network option (Python: `expose_localhost_ports`). Set it to `false` on create to keep services that listen only on loopback (`127.0.0.1`, `localhost`, `::1`) unreachable through sandbox URLs; services listening on all interfaces stay reachable. When omitted, the project's default applies. `false` needs a template built with envd 0.12.0 or newer. Sandbox info reports the value.
+- 4811446: Add paused sandbox retention: how long a sandbox may stay paused and unused before it is deleted. Set it on create with `lifecycle.pausedRetentionMs` (Python: `lifecycle["paused_retention"]`, in seconds), change or remove it later with `setPausedRetention()` (Python: `set_paused_retention()`), which also works on paused sandboxes. Sandbox info reports the setting (`lifecycle.pausedRetentionMs` / `lifecycle["paused_retention"]`) and when a paused sandbox will be deleted (`pausedExpiresAt` / `paused_expires_at`, also on list results).
+
+## 2.66.0
+
+### Minor Changes
+
+- 00da275: Add resizable memory: build a template with `maxMemoryMB`, pick each sandbox's `memoryMB` on create, and pick the memory and CPUs a paused sandbox resumes with on `Sandbox.connect`. `onResume` (`on_resume`) now also accepts an object, `{ action, memoryMB, cpuCount }` (`{"action", "memory_mb", "cpu_count"}` in Python), next to the existing `'restore'` / `'reboot'` strings, which keep working unchanged. The sizes apply only when the connect resumes a paused sandbox, and a size the sandbox cannot take is refused. `Template.list()`, `Template.getInfo()` and `Template.listBuilds()` return `maxMemoryMB`, and `e2b template list` shows a `Max RAM MiB` column.
+
+## 2.65.0
+
+### Minor Changes
+
+- 08c4eeb: Add `Template.getInfo(nameOrId)` (`get_info` in Python), which returns a template with its default build as `TemplateDetail`, and `Template.listBuilds(nameOrId, { statuses, tags })` (`list_builds` in Python), which returns a `TemplateBuildPaginator` (`AsyncTemplateBuildPaginator` for `AsyncTemplate`) over the template's builds, newest first. Each build carries its `cpuCount`, `maxCpuCount` and the tags that point at it, so `Template.listBuilds('my-template', { tags: ['v2'] })` reads the build a tag points at. `getInfo` and fetching a page of builds throw the new `TemplateNotFoundError` (`TemplateNotFoundException` in Python), a subclass of `TemplateError`, when the template is not found. Both methods take a name or ID without a tag and throw `InvalidArgumentError` (`InvalidArgumentException` in Python) for `name:tag`.
+
+### Patch Changes
+
+- 6a729b0: Mark every `sandbox.git` method as deprecated; run git with `sandbox.commands.run()` instead.
+
 ## 2.64.0
 
 ### Minor Changes

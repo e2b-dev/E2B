@@ -14,7 +14,6 @@ from e2b.exceptions import InvalidArgumentException, TemplateException
 from e2b.sandbox.filesystem.filesystem import (
     AsyncWriteEntry,
     SyncWriteEntry,
-    ChunkCheck,
     WriteEntry,
     check_stream_upload,
     multipart_body_is_streamed,
@@ -278,11 +277,9 @@ def test_file_like_wrappers_are_read_as_files():
         assert [len(c) for c in chunks] == [IO_CHUNK_SIZE, 1]
 
 
-def test_chunk_check_records_the_validation_error():
-    check = ChunkCheck()
-    with pytest.raises(InvalidArgumentException) as raised:
-        b"".join(to_upload_body(iter([b"ok", "text"]), check=check))  # type: ignore[arg-type]
-    assert check.error is raised.value
+def test_non_bytes_chunk_raises_invalid_argument():
+    with pytest.raises(InvalidArgumentException, match="bytes chunks"):
+        b"".join(to_upload_body(iter([b"ok", "text"])))  # type: ignore[arg-type]
 
 
 async def test_async_readers_are_not_file_like():

@@ -344,42 +344,26 @@ def _is_async_chunk_iterable(data) -> TypeGuard[AsyncIterable[bytes]]:
     return isinstance(data, AsyncIterable) and not _is_file_like(data)
 
 
-class ChunkCheck:
-    """Records a chunk validation error raised while the transport pulls the
-    upload body: the transport reports it as its own ``httpx.WriteError``, so
-    the write re-raises the recorded error instead."""
-
-    def __init__(self) -> None:
-        self.error: Optional[InvalidArgumentException] = None
-
-
-def _check_chunk(chunk, check: Optional[ChunkCheck] = None) -> bytes:
+def _check_chunk(chunk) -> bytes:
     if isinstance(chunk, bytes):
         return chunk
     if isinstance(chunk, (bytearray, memoryview)):
         return bytes(chunk)
-    err = InvalidArgumentException(
+    raise InvalidArgumentException(
         f"Iterable upload data must yield bytes chunks, got {type(chunk).__name__}"
     )
-    if check is not None:
-        check.error = err
-    raise err
 
 
-def iter_chunks(
-    data: Iterable[bytes], check: Optional[ChunkCheck] = None
-) -> Iterator[bytes]:
+def iter_chunks(data: Iterable[bytes]) -> Iterator[bytes]:
     """Iterate user-supplied upload chunks, rejecting anything but bytes."""
     for chunk in data:
-        yield _check_chunk(chunk, check)
+        yield _check_chunk(chunk)
 
 
-async def aiter_chunks(
-    data: AsyncIterable[bytes], check: Optional[ChunkCheck] = None
-) -> AsyncIterator[bytes]:
+async def aiter_chunks(data: AsyncIterable[bytes]) -> AsyncIterator[bytes]:
     """Iterate user-supplied async upload chunks, rejecting anything but bytes."""
     async for chunk in data:
-        yield _check_chunk(chunk, check)
+        yield _check_chunk(chunk)
 
 
 def _is_wrong_iterable(data, is_async: bool) -> bool:
@@ -491,7 +475,6 @@ def multipart_body_is_streamed(
 def to_upload_body(
     data: WriteData,
     use_gzip: bool = False,
-    check: Optional[ChunkCheck] = None,
 ) -> Union[bytes, IO, Iterator[bytes]]:
     """Prepare file data for upload, optionally gzip-compressed.
 
@@ -514,7 +497,7 @@ def to_upload_body(
         chunks = iter_io_chunks(data)
         return gzip_iter(chunks) if use_gzip else chunks
     elif _is_chunk_iterable(data):
-        chunks = iter_chunks(data, check)
+        chunks = iter_chunks(data)
         return gzip_iter(chunks) if use_gzip else chunks
     else:
         raise _unsupported_data(data, is_async=False)
@@ -523,7 +506,6 @@ def to_upload_body(
 def to_upload_body_async(
     data: AsyncWriteData,
     use_gzip: bool = False,
-    check: Optional[ChunkCheck] = None,
 ) -> Union[bytes, AsyncIterator[bytes]]:
     """Prepare file data for upload with async httpx, optionally gzip-compressed.
 
@@ -538,7 +520,7 @@ def to_upload_body_async(
         chunks = aiter_io_chunks(data)
         return agzip_iter(chunks) if use_gzip else chunks
     elif _is_async_chunk_iterable(data):
-        chunks = aiter_chunks(data, check)
+        chunks = aiter_chunks(data)
         return agzip_iter(chunks) if use_gzip else chunks
     else:
         raise _unsupported_data(data, is_async=True)
