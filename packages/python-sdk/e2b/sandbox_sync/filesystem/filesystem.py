@@ -15,7 +15,7 @@ from e2b.connection_config import (
 )
 
 from e2b.envd.api import (
-    ENVD_API_FILE_DOWNLOAD_HTTP_VERSION,
+    ENVD_API_FILE_STREAM_HTTP_VERSION,
     ENVD_API_FILES_ROUTE,
     check_sandbox_health,
     handle_envd_api_exception,
@@ -53,7 +53,6 @@ from e2b.sandbox.filesystem.filesystem import (
     map_file_type,
     metadata_to_headers,
     to_upload_body,
-    ChunkCheck,
     validate_metadata,
 )
 from e2b.sandbox_sync.filesystem.watch_handle import WatchHandle
@@ -101,21 +100,16 @@ class Filesystem:
             connection_config,
         )
         self._envd_api = envd_api
-        # Downloads go over their own HTTP/1.1 clients (see
-        # `ENVD_API_FILE_DOWNLOAD_HTTP_VERSION`). Streamed downloads take the
-        # one whose transport carries the idle read timeout (see
-        # `get_transport`). Like the RPC client, the pyqwest transports
-        # underneath are thread-safe, so one client serves all threads.
-        self._envd_api_download = get_envd_api(
-            connection_config,
-            envd_api_url,
-            http_version=ENVD_API_FILE_DOWNLOAD_HTTP_VERSION,
-        )
+        # Streamed downloads take an HTTP/1.1 client (see
+        # `ENVD_API_FILE_STREAM_HTTP_VERSION`) whose transport carries the idle
+        # read timeout (see `get_transport`). Like the RPC client, the pyqwest
+        # transports underneath are thread-safe, so one client serves all
+        # threads.
         self._envd_api_streaming = get_envd_api(
             connection_config,
             envd_api_url,
             for_streaming=True,
-            http_version=ENVD_API_FILE_DOWNLOAD_HTTP_VERSION,
+            http_version=ENVD_API_FILE_STREAM_HTTP_VERSION,
         )
         # The health probe run after a request failed goes without the
         # connection retries, so a sandbox that cannot be reached is not tried
@@ -259,7 +253,7 @@ class Filesystem:
             return FileStreamReader(r)
 
         try:
-            r = self._envd_api_download.get(
+            r = self._envd_api.get(
                 ENVD_API_FILES_ROUTE,
                 params=params,
                 headers=headers,
@@ -410,18 +404,15 @@ class Filesystem:
                     headers["Content-Encoding"] = "gzip"
 
                 is_streamed = not isinstance(file_data, (str, bytes))
-                check = ChunkCheck()
                 try:
                     r = self._envd_api.post(
                         ENVD_API_FILES_ROUTE,
-                        content=to_upload_body(file_data, gzip, check),
+                        content=to_upload_body(file_data, gzip),
                         headers=headers,
                         params=params,
                         timeout=None if is_streamed else upload_timeout,
                     )
                 except httpx.TransportError as e:
-                    if check.error is not None:
-                        raise check.error from None
                     raise handle_envd_api_transport_exception_with_health(
                         e, self._envd_health_api
                     )

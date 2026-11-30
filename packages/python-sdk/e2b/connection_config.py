@@ -129,9 +129,9 @@ class ApiParams(TypedDict, total=False):
     uses one connection per concurrent request instead of multiplexing streams
     over shared connections — for example when an intermediary on the path
     retires or mishandles long-lived HTTP/2 connections. In the Python SDK,
-    file downloads (`files.read`) always use HTTP/1.1, overriding this
-    option, to work around an HTTP/2 empty-DATA-frame limit in the
-    underlying transport."""
+    streamed file downloads (`files.read(format="stream")`) always use
+    HTTP/1.1, overriding this option, so a stream the caller reads slowly or
+    leaves open cannot hold up other requests on a shared HTTP/2 connection."""
 
 
 class ApiParamsWithLogger(ApiParams, total=False):

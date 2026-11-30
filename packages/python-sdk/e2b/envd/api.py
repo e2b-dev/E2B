@@ -23,12 +23,13 @@ from e2b.exceptions import (
 ENVD_API_FILES_ROUTE = "/files"
 ENVD_API_HEALTH_ROUTE = "/health"
 
-# File downloads go over HTTP/1.1 whatever the configured HTTP version: the
-# sandbox proxy pads them with an empty DATA frame every ~32 KiB, and h2 (under
-# pyqwest) closes a connection with ENHANCE_YOUR_CALM ("too_many_data_frames")
-# after 100 such frames over its lifetime — failing the download and every
-# other stream multiplexed on that connection.
-ENVD_API_FILE_DOWNLOAD_HTTP_VERSION: HttpVersion = "1.1"
+# Streamed file downloads (`files.read(format="stream")`) go over HTTP/1.1
+# whatever the configured HTTP version. The caller reads them at its own pace,
+# and over HTTP/2 the data a reader has not consumed holds the connection's
+# flow-control window, so a few partly read or abandoned streams stall every
+# other request multiplexed on that connection. HTTP/1.1 gives each stream its
+# own connection.
+ENVD_API_FILE_STREAM_HTTP_VERSION: HttpVersion = "1.1"
 
 _DEFAULT_API_ERROR_MAP: dict[int, Callable[[str], Exception]] = {
     400: InvalidArgumentException,
