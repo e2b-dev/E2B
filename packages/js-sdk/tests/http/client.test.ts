@@ -195,12 +195,14 @@ describe('createHttpClient', () => {
   })
 
   test('logs requests and responses', async () => {
-    const { client, logs } = setup(() => json({ message: 'missing' }, 404))
+    const { client, logs } = setup(
+      () => new Response(null, { status: 404, statusText: 'Not Found' })
+    )
     await client.GET('/items/{id}', { params: { path: { id: '1' } } })
 
     assert.deepEqual(logs, [
       ['info', 'Request GET https://api.test/items/1'],
-      ['error', 'Response:', 404, ''],
+      ['error', 'Response:', 404, 'Not Found'],
     ])
   })
 
