@@ -712,8 +712,7 @@ export class Volume extends ClientFactory {
           force: opts?.force,
         },
       },
-      bodySerializer: () => body,
-      body: {} as any,
+      body,
       headers: {
         'Content-Type': 'application/octet-stream',
       },

@@ -1,5 +1,3 @@
-import createClient, { FetchResponse } from 'openapi-fetch'
-
 import type { components, paths } from './schema.gen'
 import { defaultHeaders } from './metadata'
 import { createApiFetch } from './http2'
@@ -11,7 +9,11 @@ import {
   SandboxError,
   GuestUnresponsiveError,
 } from '../errors'
-import { createApiLogger } from '../logs'
+import {
+  createHttpClient,
+  type ApiResponse,
+  type HttpClient,
+} from '../http/client'
 import { withRetry } from '../retry'
 
 /**
@@ -54,15 +56,15 @@ export function apiErrorFromCode(
 }
 
 export function handleApiError(
-  response: FetchResponse<any, any, any>,
+  response: ApiResponse<unknown, any>,
   errorClass: new (
     message: string,
     stackTrace?: string
   ) => Error = SandboxError,
   stackTrace?: string
 ): Error | undefined {
-  // openapi-fetch leaves `error` undefined for non-2xx responses with
-  // Content-Length: 0, so check the status instead
+  // `error` is undefined for non-2xx responses without a body, so check the
+  // status instead
   if (response.response.ok) {
     return
   }
@@ -95,7 +97,7 @@ export function handleApiError(
  * Client for interacting with the E2B API.
  */
 class ApiClient {
-  readonly api: ReturnType<typeof createClient<paths>>
+  readonly api: HttpClient<paths>
 
   constructor(
     config: ConnectionConfig,
@@ -116,7 +118,7 @@ class ApiClient {
       )
     }
 
-    this.api = createClient<paths>({
+    this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       fetch: withRetry(
         createApiFetch(config),
@@ -130,17 +132,8 @@ class ApiClient {
         ...(config.apiKey && { 'X-API-KEY': config.apiKey }),
         ...config.headers,
       },
-      querySerializer: {
-        array: {
-          style: 'form',
-          explode: false,
-        },
-      },
+      logger: config.logger,
     })
-
-    if (config.logger) {
-      this.api.use(createApiLogger(config.logger))
-    }
   }
 }
 

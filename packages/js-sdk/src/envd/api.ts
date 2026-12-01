@@ -1,8 +1,6 @@
-import createClient from 'openapi-fetch'
-
 import type { paths } from './schema.gen'
 import { ConnectionConfig } from '../connectionConfig'
-import { createApiLogger } from '../logs'
+import { createHttpClient, type HttpClient } from '../http/client'
 import {
   SandboxError,
   InvalidArgumentError,
@@ -111,7 +109,7 @@ async function getEnvdApiErrorMessage(res: {
   let message =
     (typeof res.error === 'string' ? res.error : res.error?.message) ?? ''
 
-  // openapi-fetch consumes the body when parsing the error, except for
+  // The client consumes the body when parsing the error, except for
   // responses without content
   if (!message && !res.response.bodyUsed) {
     try {
@@ -138,9 +136,8 @@ export async function handleEnvdApiError(
   },
   errorMap?: Record<number, (message: string) => Error>
 ) {
-  // openapi-fetch leaves `error` empty for non-2xx responses without content
-  // (undefined for Content-Length: 0, '' for an empty body without the
-  // header), so check the status instead
+  // `error` is undefined for non-2xx responses without content, so check the
+  // status instead
   if (res.response.ok) {
     return
   }
@@ -188,7 +185,7 @@ export async function handleWatchDirStartEvent(
 }
 
 class EnvdApiClient {
-  readonly api: ReturnType<typeof createClient<paths>>
+  readonly api: HttpClient<paths>
   readonly version: string
 
   constructor(
@@ -204,7 +201,7 @@ class EnvdApiClient {
       version: string
     }
   ) {
-    this.api = createClient({
+    this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       fetch: config?.fetch,
       headers: {
@@ -213,14 +210,9 @@ class EnvdApiClient {
           'X-Access-Token': config.envdAccessToken,
         }),
       },
-      // In HTTP 1.1, all connections are considered persistent unless declared otherwise
-      // keepalive: true,
+      logger: config.logger,
     })
     this.version = metadata.version
-
-    if (config.logger) {
-      this.api.use(createApiLogger(config.logger))
-    }
   }
 }
 

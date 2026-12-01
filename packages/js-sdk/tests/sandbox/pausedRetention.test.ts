@@ -238,7 +238,7 @@ test('setPausedRetention throws SandboxNotFoundError for an unknown sandbox', as
 })
 
 test('setPausedRetention throws SandboxNotFoundError for an empty-bodied 404', async () => {
-  // openapi-fetch leaves `error` unset when a non-2xx response has no body.
+  // The API client leaves `error` unset when a non-2xx response has no body.
   server.use(
     http.put(
       apiUrl(`/sandboxes/${sandboxId}/paused-retention`),

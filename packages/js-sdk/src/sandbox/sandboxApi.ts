@@ -1922,7 +1922,7 @@ export class SandboxApi extends ClientFactory {
       }
     )
 
-    // Checked on the status: openapi-fetch leaves `error` unset for a
+    // Checked on the status: the API client leaves `error` unset for a
     // non-2xx response with an empty body.
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
@@ -2281,7 +2281,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    // check the status, not the parsed error body — openapi-fetch leaves
+    // check the status, not the parsed error body — the API client leaves
     // `error` unset for non-2xx responses with an empty body
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(

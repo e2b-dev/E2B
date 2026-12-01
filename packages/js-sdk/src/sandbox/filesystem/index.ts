@@ -736,10 +736,9 @@ export class Filesystem {
                   username: user,
                 },
               },
-              bodySerializer: () => body,
+              body,
               headers,
               signal,
-              body: {},
               fetch: this.uploadFetch,
               // Streaming request bodies require half-duplex mode.
               ...(streamed && {
@@ -797,13 +796,12 @@ export class Filesystem {
               username: user,
             },
           },
-          bodySerializer: () => formData,
+          body: formData,
           headers: extraHeaders,
           signal: this.connectionConfig.getSignal(
             writeOpts?.requestTimeoutMs,
             writeOpts?.signal
           ),
-          body: {},
           fetch: this.uploadFetch,
         })
         .catch(async (err) => {

@@ -1,0 +1,325 @@
+import type { Logger } from '../logs'
+
+/**
+ * Minimal typed HTTP client for the OpenAPI specs, typed by the `paths`
+ * that `openapi-typescript` generates.
+ *
+ * Supports only what the SDK's specs use: path params (simple style), query
+ * params with primitive values and comma-separated arrays (`form`,
+ * `explode: false`), JSON bodies, and raw bodies (`Blob`, `FormData`,
+ * streams, ...) for non-JSON request content types.
+ */
+
+type Method = 'get' | 'put' | 'post' | 'delete' | 'patch'
+
+type ParseAs = 'json' | 'text' | 'blob' | 'arrayBuffer' | 'stream'
+
+type SuccessStatus = 200 | 201 | 202 | 203 | 204 | 206 | '2XX'
+
+type PathsWith<Paths, M extends Method> = {
+  [P in keyof Paths]: Paths[P] extends Record<M, object> ? P : never
+}[keyof Paths]
+
+type OperationOf<Paths, P extends keyof Paths, M extends Method> =
+  Paths[P] extends Record<M, infer O> ? O : never
+
+type IsEmpty<T> = [Exclude<T, undefined>] extends [never] ? true : false
+
+type RequiredKeys<T> = {
+  [K in keyof T]-?: {} extends Pick<T, K> ? never : K
+}[keyof T]
+
+type Params<O> = O extends { parameters: infer Ps }
+  ? {
+      [
+        K in keyof Ps as K extends 'cookie'
+          ? never
+          : IsEmpty<Ps[K]> extends true
+            ? never
+            : K
+      ]: Ps[K]
+    }
+  : {}
+
+type ParamsOption<O> = keyof Params<O> extends never
+  ? { params?: never }
+  : [RequiredKeys<Params<O>>] extends [never]
+    ? { params?: Params<O> }
+    : { params: Params<O> }
+
+type RequestContent<O> = O extends { requestBody?: infer B }
+  ? NonNullable<B> extends { content: infer C }
+    ? C
+    : never
+  : never
+
+/** JSON content is serialized; any other content type is sent as is. */
+type RequestBody<O> =
+  RequestContent<O> extends { 'application/json': infer J } ? J : BodyInit
+
+type BodyOption<O> =
+  IsEmpty<RequestContent<O>> extends true
+    ? { body?: never }
+    : O extends { requestBody: object }
+      ? { body: RequestBody<O> }
+      : { body?: RequestBody<O> }
+
+type ResponseContent<R> = R extends { content?: infer C }
+  ? [NonNullable<C>] extends [never]
+    ? undefined
+    : NonNullable<C> extends { 'application/json': infer J }
+      ? J
+      : NonNullable<C>[keyof NonNullable<C>]
+  : never
+
+type Responses<O> = O extends { responses: infer Rs } ? Rs : never
+
+type SuccessData<O> = {
+  [S in keyof Responses<O>]: S extends SuccessStatus
+    ? ResponseContent<Responses<O>[S]>
+    : never
+}[keyof Responses<O>]
+
+type ErrorData<O> = {
+  [S in keyof Responses<O>]: S extends SuccessStatus
+    ? never
+    : ResponseContent<Responses<O>[S]>
+}[keyof Responses<O>]
+
+type Parsed<T, As extends ParseAs> = As extends 'text'
+  ? string
+  : As extends 'blob'
+    ? Blob
+    : As extends 'arrayBuffer'
+      ? ArrayBuffer
+      : As extends 'stream'
+        ? ReadableStream<Uint8Array> | null
+        : T
+
+type RequestOptions<O, As extends ParseAs = ParseAs> = ParamsOption<O> &
+  BodyOption<O> & {
+    headers?: Record<string, string | undefined>
+    signal?: AbortSignal | null
+    /** How to read a successful response body. @default 'json' */
+    parseAs?: As
+    /** Overrides the client's `fetch` for this request. */
+    fetch?: (request: Request) => Promise<Response>
+    /** Required by `fetch` for streamed request bodies. */
+    duplex?: 'half'
+  }
+
+/**
+ * Result of a request. `error` is the parsed (JSON, else text) body of a
+ * non-2xx response, `undefined` when that body is empty; check
+ * `response.ok` to tell success from failure.
+ */
+export type ApiResponse<T, E> =
+  | { data: T; error?: never; response: Response }
+  | { data?: never; error: E | undefined; response: Response }
+
+type OptionsArg<O, As extends ParseAs> = [
+  RequiredKeys<RequestOptions<O>>,
+] extends [never]
+  ? [opts?: RequestOptions<O, As>]
+  : [opts: RequestOptions<O, As>]
+
+type MethodFn<Paths, M extends Method> = <
+  P extends PathsWith<Paths, M>,
+  As extends ParseAs = 'json',
+>(
+  path: P,
+  ...opts: OptionsArg<OperationOf<Paths, P, M>, As>
+) => Promise<
+  ApiResponse<
+    Parsed<SuccessData<OperationOf<Paths, P, M>>, As>,
+    ErrorData<OperationOf<Paths, P, M>>
+  >
+>
+
+export interface HttpClient<Paths> {
+  GET: MethodFn<Paths, 'get'>
+  PUT: MethodFn<Paths, 'put'>
+  POST: MethodFn<Paths, 'post'>
+  DELETE: MethodFn<Paths, 'delete'>
+  PATCH: MethodFn<Paths, 'patch'>
+}
+
+interface HttpClientOpts {
+  baseUrl: string
+  /** @default globalThis.fetch */
+  fetch?: (request: Request) => Promise<Response>
+  headers?: Record<string, string | undefined>
+  logger?: Logger
+}
+
+type AnyRequestOptions = {
+  params?: {
+    path?: Record<string, unknown>
+    query?: Record<string, unknown>
+    header?: Record<string, unknown>
+  }
+  body?: unknown
+  headers?: Record<string, string | undefined>
+  signal?: AbortSignal | null
+  parseAs?: ParseAs
+  fetch?: (request: Request) => Promise<Response>
+  duplex?: 'half'
+}
+
+function buildUrl(
+  baseUrl: string,
+  path: string,
+  params: AnyRequestOptions['params']
+): string {
+  const pathname = path.replace(/\{([^{}]+)\}/g, (match, name: string) => {
+    const value = params?.path?.[name]
+    return value === undefined || value === null
+      ? match
+      : encodeURIComponent(String(value))
+  })
+
+  const query: string[] = []
+  for (const [name, value] of Object.entries(params?.query ?? {})) {
+    if (
+      value === undefined ||
+      value === null ||
+      (Array.isArray(value) && value.length === 0)
+    ) {
+      continue
+    }
+    const serialized = Array.isArray(value)
+      ? value.map((v) => encodeURIComponent(String(v))).join(',')
+      : encodeURIComponent(String(value))
+    query.push(`${encodeURIComponent(name)}=${serialized}`)
+  }
+
+  const url = baseUrl.replace(/\/+$/, '') + pathname
+  return query.length ? `${url}?${query.join('&')}` : url
+}
+
+function isJsonBody(body: unknown): boolean {
+  if (Array.isArray(body)) {
+    return true
+  }
+  if (typeof body !== 'object' || body === null) {
+    return typeof body === 'number' || typeof body === 'boolean'
+  }
+  const proto = Object.getPrototypeOf(body)
+  return proto === Object.prototype || proto === null
+}
+
+function setHeaders(
+  headers: Headers,
+  values: Record<string, unknown> | undefined
+) {
+  for (const [name, value] of Object.entries(values ?? {})) {
+    if (value !== undefined && value !== null) {
+      headers.set(name, String(value))
+    }
+  }
+}
+
+function hasEmptyBody(response: Response, method: string): boolean {
+  return (
+    response.status === 204 ||
+    method === 'HEAD' ||
+    (response.headers.get('Content-Length') === '0' &&
+      !response.headers.get('Transfer-Encoding')?.includes('chunked'))
+  )
+}
+
+async function readData(response: Response, parseAs: ParseAs) {
+  switch (parseAs) {
+    case 'stream':
+      return response.body
+    case 'json': {
+      const text = await response.text()
+      return text ? JSON.parse(text) : undefined
+    }
+    default:
+      return response[parseAs]()
+  }
+}
+
+async function readError(response: Response) {
+  const text = await response.text()
+  if (!text) {
+    return undefined
+  }
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+export function createHttpClient<Paths>(
+  opts: HttpClientOpts
+): HttpClient<Paths> {
+  const baseFetch =
+    opts.fetch ?? ((request: Request) => globalThis.fetch(request))
+
+  async function request(
+    method: string,
+    path: string,
+    init: AnyRequestOptions = {}
+  ): Promise<ApiResponse<unknown, unknown>> {
+    const headers = new Headers()
+    let body: BodyInit | undefined
+    if (init.body !== undefined) {
+      if (isJsonBody(init.body)) {
+        headers.set('Content-Type', 'application/json')
+        body = JSON.stringify(init.body)
+      } else {
+        body = init.body as BodyInit
+      }
+    }
+    setHeaders(headers, opts.headers)
+    setHeaders(headers, init.headers)
+    setHeaders(headers, init.params?.header)
+
+    const req = new Request(buildUrl(opts.baseUrl, path, init.params), {
+      method,
+      headers,
+      body,
+      signal: init.signal,
+      ...(init.duplex && { duplex: init.duplex }),
+    } as RequestInit)
+
+    opts.logger?.info?.(`Request ${req.method} ${req.url}`)
+    const response = await (init.fetch ?? baseFetch)(req)
+    if (response.status >= 400) {
+      opts.logger?.error?.('Response:', response.status, response.statusText)
+    } else {
+      opts.logger?.info?.('Response:', response.status, response.statusText)
+    }
+
+    if (hasEmptyBody(response, method)) {
+      return response.ok
+        ? { data: undefined, response }
+        : { error: undefined, response }
+    }
+
+    if (response.ok) {
+      return {
+        data: await readData(response, init.parseAs ?? 'json'),
+        response,
+      }
+    }
+
+    return { error: await readError(response), response }
+  }
+
+  const method =
+    (name: string) =>
+    (path: string, init?: AnyRequestOptions): Promise<any> =>
+      request(name, path, init)
+
+  return {
+    GET: method('GET'),
+    PUT: method('PUT'),
+    POST: method('POST'),
+    DELETE: method('DELETE'),
+    PATCH: method('PATCH'),
+  } as HttpClient<Paths>
+}
