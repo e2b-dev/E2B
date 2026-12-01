@@ -19,6 +19,7 @@ import {
   SandboxHealthCheck,
 } from './rpc'
 import { isNetworkError } from '../retry'
+import { createApiLogger } from '../logs'
 
 type ApiError = { message?: string } | string
 
@@ -210,9 +211,12 @@ class EnvdApiClient {
           'X-Access-Token': config.envdAccessToken,
         }),
       },
-      logger: config.logger,
     })
     this.version = metadata.version
+
+    if (config.logger) {
+      this.api.use(createApiLogger(config.logger))
+    }
   }
 }
 

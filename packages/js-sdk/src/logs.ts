@@ -1,4 +1,5 @@
 import type { Interceptor } from '@connectrpc/connect'
+import type { Middleware } from './http/client'
 
 /**
  * Logger interface compatible with {@link console} used for logging Sandbox messages.
@@ -54,5 +55,20 @@ export function createRpcLogger(logger: Logger): Interceptor {
     }
 
     return res
+  }
+}
+
+export function createApiLogger(logger: Logger): Middleware {
+  return {
+    onRequest({ request }) {
+      logger.info?.(`Request ${request.method} ${request.url}`)
+    },
+    onResponse({ response }) {
+      if (response.status >= 400) {
+        logger.error?.('Response:', response.status, response.statusText)
+      } else {
+        logger.info?.('Response:', response.status, response.statusText)
+      }
+    },
   }
 }

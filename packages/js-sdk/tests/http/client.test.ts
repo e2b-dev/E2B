@@ -1,6 +1,7 @@
-import { assert, describe, test } from 'vitest'
+import { assert, describe, expect, test } from 'vitest'
 
-import { createHttpClient } from '../../src/http/client'
+import { createHttpClient, type Middleware } from '../../src/http/client'
+import { createApiLogger } from '../../src/logs'
 
 type Paths = {
   '/items/{id}': {
@@ -43,12 +44,14 @@ function setup(respond: (request: Request) => Response = () => json({})) {
       requests.push(request)
       return respond(request)
     },
-    logger: {
-      info: (...args) => logs.push(['info', ...args]),
-      error: (...args) => logs.push(['error', ...args]),
-    },
     querySerializer: { array: { explode: false } },
   })
+  client.use(
+    createApiLogger({
+      info: (...args) => logs.push(['info', ...args]),
+      error: (...args) => logs.push(['error', ...args]),
+    })
+  )
   return { client, requests, logs }
 }
 
@@ -226,6 +229,94 @@ describe('createHttpClient', () => {
       ['info', 'Request GET https://api.test/items/1'],
       ['error', 'Response:', 404, 'Not Found'],
     ])
+  })
+
+  test('runs middleware onRequest in order and onResponse in reverse', async () => {
+    const { client, requests } = setup()
+    const calls: string[] = []
+    const first: Middleware = {
+      onRequest({ request, schemaPath, params }) {
+        calls.push(`first:request:${schemaPath}:${params.path?.id}`)
+        const headers = new Headers(request.headers)
+        headers.set('X-Trace', 'abc')
+        return new Request(request, { headers })
+      },
+      onResponse({ response }) {
+        calls.push(`first:response:${response.status}`)
+      },
+    }
+    const second: Middleware = {
+      onRequest({ request }) {
+        calls.push(`second:request:${request.headers.get('X-Trace')}`)
+      },
+      onResponse() {
+        calls.push('second:response')
+        return json({ id: 'replaced' }, 201)
+      },
+    }
+    client.use(first, second)
+
+    const res = await client.GET('/items/{id}', {
+      params: { path: { id: '1' } },
+    })
+
+    assert.equal(requests[0].headers.get('X-Trace'), 'abc')
+    assert.deepEqual(res.data, { id: 'replaced' })
+    assert.deepEqual(calls, [
+      'first:request:/items/{id}:1',
+      'second:request:abc',
+      'second:response',
+      'first:response:201',
+    ])
+
+    client.eject(first, second)
+    await client.GET('/items/{id}', { params: { path: { id: '1' } } })
+    assert.isNull(requests[1].headers.get('X-Trace'))
+    assert.lengthOf(calls, 4)
+  })
+
+  test('middleware can short-circuit a request with a Response', async () => {
+    const { client, requests } = setup()
+    let responded = false
+    client.use({
+      onRequest: () => json({ id: 'cached' }),
+      onResponse: () => {
+        responded = true
+      },
+    })
+
+    const res = await client.GET('/items/{id}', {
+      params: { path: { id: '1' } },
+    })
+
+    assert.deepEqual(res.data, { id: 'cached' })
+    assert.lengthOf(requests, 0)
+    assert.isFalse(responded)
+  })
+
+  test('middleware onError can recover or replace fetch failures', async () => {
+    const client = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      fetch: async () => {
+        throw new TypeError('fetch failed')
+      },
+    })
+    const replace: Middleware = { onError: () => new Error('replaced') }
+    client.use(replace)
+    await expect(
+      client.GET('/items/{id}', { params: { path: { id: '1' } } })
+    ).rejects.toThrow('replaced')
+
+    client.eject(replace)
+    client.use({
+      onError: ({ error }) =>
+        json({ message: String((error as Error).message) }, 503),
+    })
+    const res = await client.GET('/items/{id}', {
+      params: { path: { id: '1' } },
+    })
+    assert.equal(res.response.status, 503)
+    assert.deepEqual(res.error, { message: 'fetch failed' })
   })
 
   test('propagates fetch failures', async () => {

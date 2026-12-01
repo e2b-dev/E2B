@@ -15,6 +15,7 @@ import {
   type HttpClient,
 } from '../http/client'
 import { withRetry } from '../retry'
+import { createApiLogger } from '../logs'
 
 /**
  * Map an API error code and message to the matching error class — the same
@@ -132,11 +133,14 @@ class ApiClient {
         ...(config.apiKey && { 'X-API-KEY': config.apiKey }),
         ...config.headers,
       },
-      logger: config.logger,
       // The control-plane spec uses comma-separated arrays (`explode: false`)
       // except where a request overrides it.
       querySerializer: { array: { explode: false } },
     })
+
+    if (config.logger) {
+      this.api.use(createApiLogger(config.logger))
+    }
   }
 }
 

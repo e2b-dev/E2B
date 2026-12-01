@@ -1,5 +1,3 @@
-import type { Logger } from '../logs'
-
 /**
  * Minimal typed HTTP client for the OpenAPI specs, typed by the `paths`
  * that `openapi-typescript` generates.
@@ -159,6 +157,38 @@ export interface HttpClient<Paths> {
   POST: MethodFn<Paths, 'post'>
   DELETE: MethodFn<Paths, 'delete'>
   PATCH: MethodFn<Paths, 'patch'>
+  /** Register middleware. */
+  use(...middleware: Middleware[]): void
+  /** Unregister middleware. */
+  eject(...middleware: Middleware[]): void
+}
+
+export interface MiddlewareParams {
+  request: Request
+  /** The OpenAPI path template, e.g. `/sandboxes/{sandboxID}`. */
+  schemaPath: string
+  params: NonNullable<AnyRequestOptions['params']>
+}
+
+type MaybePromise<T> = T | Promise<T>
+
+/**
+ * Request hooks with the same semantics as `openapi-fetch` middleware.
+ * `onRequest` runs in registration order and may return a new `Request`, or
+ * a `Response` to skip `fetch` (and `onResponse`). `onResponse` and `onError`
+ * run in reverse order; `onResponse` may replace the response, `onError` may
+ * recover with a `Response` or replace the error.
+ */
+export interface Middleware {
+  onRequest?: (
+    params: MiddlewareParams
+  ) => MaybePromise<Request | Response | undefined | void>
+  onResponse?: (
+    params: MiddlewareParams & { response: Response }
+  ) => MaybePromise<Response | undefined | void>
+  onError?: (
+    params: MiddlewareParams & { error: unknown }
+  ) => MaybePromise<Response | Error | undefined | void>
 }
 
 interface HttpClientOpts {
@@ -166,7 +196,6 @@ interface HttpClientOpts {
   /** @default globalThis.fetch */
   fetch?: (request: Request) => Promise<Response>
   headers?: Record<string, string | undefined>
-  logger?: Logger
   querySerializer?: QuerySerializerOptions
 }
 
@@ -290,6 +319,56 @@ export function createHttpClient<Paths>(
 ): HttpClient<Paths> {
   const baseFetch =
     opts.fetch ?? ((request: Request) => globalThis.fetch(request))
+  let middlewares: Middleware[] = []
+
+  async function send(
+    request: Request,
+    fetch: (request: Request) => Promise<Response>,
+    params: Omit<MiddlewareParams, 'request'>
+  ): Promise<Response> {
+    const chain = middlewares
+    for (const m of chain) {
+      const result = await m.onRequest?.({ ...params, request })
+      if (result instanceof Response) {
+        return result
+      }
+      if (result instanceof Request) {
+        request = result
+      }
+    }
+
+    let response: Response | undefined
+    try {
+      response = await fetch(request)
+    } catch (err) {
+      let error: unknown = err
+      for (let i = chain.length - 1; i >= 0; i--) {
+        const result = await chain[i].onError?.({ ...params, request, error })
+        if (result instanceof Response) {
+          response = result
+          break
+        }
+        if (result instanceof Error) {
+          error = result
+        }
+      }
+      if (!response) {
+        throw error
+      }
+    }
+
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const result: Response | undefined | void = await chain[i].onResponse?.({
+        ...params,
+        request,
+        response,
+      })
+      if (result instanceof Response) {
+        response = result
+      }
+    }
+    return response
+  }
 
   async function request(
     method: string,
@@ -325,13 +404,10 @@ export function createHttpClient<Paths>(
       } as RequestInit
     )
 
-    opts.logger?.info?.(`Request ${req.method} ${req.url}`)
-    const response = await (init.fetch ?? baseFetch)(req)
-    if (response.status >= 400) {
-      opts.logger?.error?.('Response:', response.status, response.statusText)
-    } else {
-      opts.logger?.info?.('Response:', response.status, response.statusText)
-    }
+    const response = await send(req, init.fetch ?? baseFetch, {
+      schemaPath: path,
+      params: init.params ?? {},
+    })
 
     if (hasEmptyBody(response, method)) {
       return response.ok
@@ -360,5 +436,11 @@ export function createHttpClient<Paths>(
     POST: method('POST'),
     DELETE: method('DELETE'),
     PATCH: method('PATCH'),
+    use(...middleware: Middleware[]) {
+      middlewares = [...middlewares, ...middleware]
+    },
+    eject(...middleware: Middleware[]) {
+      middlewares = middlewares.filter((m) => !middleware.includes(m))
+    },
   } as HttpClient<Paths>
 }

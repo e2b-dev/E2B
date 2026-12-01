@@ -7,7 +7,7 @@ import {
   REQUEST_TIMEOUT_MS,
   resolveHttpVersion,
 } from '../connectionConfig'
-import type { Logger } from '../logs'
+import { createApiLogger, type Logger } from '../logs'
 import { createHttpClient, type HttpClient } from '../http/client'
 import type { Volume } from './index'
 
@@ -141,8 +141,11 @@ class VolumeApiClient {
         ...(config.token && { Authorization: `Bearer ${config.token}` }),
         ...config.headers,
       },
-      logger: config.logger,
     })
+
+    if (config.logger) {
+      this.api.use(createApiLogger(config.logger))
+    }
   }
 }
 
