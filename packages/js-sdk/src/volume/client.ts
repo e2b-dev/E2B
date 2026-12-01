@@ -1,6 +1,10 @@
 import type { components } from './schema.gen'
 import { type Client, createClient, createConfig } from './gen/client'
-import { throwTransportErrors, useApiLogger } from '../api/interceptors'
+import {
+  omitClientOption,
+  throwTransportErrors,
+  useApiLogger,
+} from '../api/interceptors'
 import { defaultHeaders, getEnvVar } from '../api/metadata'
 import { createApiFetch } from '../api/http2'
 import {
@@ -134,19 +138,21 @@ class VolumeApiClient {
   readonly api: Client
 
   constructor(config: VolumeConnectionConfig) {
-    this.api = createClient(
-      createConfig({
-        // Parse as JSON regardless of content type (as openapi-fetch did); envd
-        // answers file uploads with a text content type.
-        parseAs: 'json',
-        baseUrl: config.apiUrl,
-        fetch: createApiFetch(config),
-        headers: {
-          ...defaultHeaders,
-          ...(config.token && { Authorization: `Bearer ${config.token}` }),
-          ...config.headers,
-        },
-      })
+    this.api = omitClientOption(
+      createClient(
+        createConfig({
+          // Parse as JSON regardless of content type (as openapi-fetch did); envd
+          // answers file uploads with a text content type.
+          parseAs: 'json',
+          baseUrl: config.apiUrl,
+          fetch: createApiFetch(config),
+          headers: {
+            ...defaultHeaders,
+            ...(config.token && { Authorization: `Bearer ${config.token}` }),
+            ...config.headers,
+          },
+        })
+      )
     )
     throwTransportErrors(this.api)
 

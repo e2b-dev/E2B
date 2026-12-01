@@ -2,6 +2,7 @@ import type { components, paths } from './schema.gen'
 import { type Client, createClient, createConfig } from './gen/client'
 import {
   apiErrorMessage,
+  omitClientOption,
   throwTransportErrors,
   useApiLogger,
 } from './interceptors'
@@ -119,31 +120,33 @@ class ApiClient {
       )
     }
 
-    this.api = createClient(
-      createConfig({
-        // Parse as JSON regardless of content type (as openapi-fetch did); envd
-        // answers file uploads with a text content type.
-        parseAs: 'json',
-        baseUrl: config.apiUrl,
-        fetch: withRetry(
-          createApiFetch(config),
-          config.retries,
-          config.requestTimeoutMs
-        ),
-        // In HTTP 1.1, all connections are considered persistent unless declared otherwise
-        // keepalive: true,
-        headers: {
-          ...defaultHeaders,
-          ...(config.apiKey && { 'X-API-KEY': config.apiKey }),
-          ...config.headers,
-        },
-        querySerializer: {
-          array: {
-            style: 'form',
-            explode: false,
+    this.api = omitClientOption(
+      createClient(
+        createConfig({
+          // Parse as JSON regardless of content type (as openapi-fetch did); envd
+          // answers file uploads with a text content type.
+          parseAs: 'json',
+          baseUrl: config.apiUrl,
+          fetch: withRetry(
+            createApiFetch(config),
+            config.retries,
+            config.requestTimeoutMs
+          ),
+          // In HTTP 1.1, all connections are considered persistent unless declared otherwise
+          // keepalive: true,
+          headers: {
+            ...defaultHeaders,
+            ...(config.apiKey && { 'X-API-KEY': config.apiKey }),
+            ...config.headers,
           },
-        },
-      })
+          querySerializer: {
+            array: {
+              style: 'form',
+              explode: false,
+            },
+          },
+        })
+      )
     )
     throwTransportErrors(this.api)
 

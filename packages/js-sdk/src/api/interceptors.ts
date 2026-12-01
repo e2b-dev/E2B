@@ -15,6 +15,38 @@ export interface InterceptableClient {
   }
 }
 
+const METHODS = [
+  'connect',
+  'delete',
+  'get',
+  'head',
+  'options',
+  'patch',
+  'post',
+  'put',
+  'request',
+  'trace',
+] as const
+
+/**
+ * Drops the `client` option the generated SDK functions forward to the
+ * client, which spreads its options into the `RequestInit`; Deno rejects a
+ * `client` there that is not a `Deno.HttpClient`.
+ */
+export function omitClientOption<
+  T extends Record<(typeof METHODS)[number], (options: any) => unknown>,
+>(client: T): T {
+  for (const method of METHODS) {
+    const fn = client[method]
+    client[method] = ((options: { client?: unknown }) => {
+      const rest = { ...options }
+      delete rest.client
+      return fn(rest)
+    }) as T[typeof method]
+  }
+  return client
+}
+
 /**
  * Rejects on failures that produced no response (connection errors, aborts),
  * so callers keep telling them apart from API errors; the Hey API client

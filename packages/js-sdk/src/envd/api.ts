@@ -1,6 +1,7 @@
 import { type Client, createClient, createConfig } from './gen/client'
 import {
   apiErrorMessage,
+  omitClientOption,
   throwTransportErrors,
   useApiLogger,
 } from '../api/interceptors'
@@ -197,20 +198,22 @@ class EnvdApiClient {
       version: string
     }
   ) {
-    this.api = createClient(
-      createConfig({
-        // Parse as JSON regardless of content type (as openapi-fetch did); envd
-        // answers file uploads with a text content type.
-        parseAs: 'json',
-        baseUrl: config.apiUrl,
-        fetch: config?.fetch as typeof fetch | undefined,
-        headers: {
-          ...config?.headers,
-          ...(config.envdAccessToken && {
-            'X-Access-Token': config.envdAccessToken,
-          }),
-        },
-      })
+    this.api = omitClientOption(
+      createClient(
+        createConfig({
+          // Parse as JSON regardless of content type (as openapi-fetch did); envd
+          // answers file uploads with a text content type.
+          parseAs: 'json',
+          baseUrl: config.apiUrl,
+          fetch: config?.fetch as typeof fetch | undefined,
+          headers: {
+            ...config?.headers,
+            ...(config.envdAccessToken && {
+              'X-Access-Token': config.envdAccessToken,
+            }),
+          },
+        })
+      )
     )
     throwTransportErrors(this.api)
     this.version = metadata.version
