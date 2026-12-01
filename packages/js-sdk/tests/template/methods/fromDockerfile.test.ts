@@ -602,7 +602,8 @@ COPY --chmod=\${VERSION:-440} after /after`)
 )
 
 buildTemplateTest('fromDockerfile exports ARGs declared before FROM', () => {
-  const template = Template().fromDockerfile(`ARG MODE=640 LABEL="with space" EMPTY
+  const template = Template()
+    .fromDockerfile(`ARG MODE=640 LABEL="with space" EMPTY
 ARG REF=$LABEL
 FROM node:24
 COPY --chmod=\${MODE} source /target`)
