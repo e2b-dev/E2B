@@ -9,11 +9,8 @@ import {
   SandboxError,
   GuestUnresponsiveError,
 } from '../errors'
-import {
-  createHttpClient,
-  type ApiResponse,
-  type HttpClient,
-} from '../http/client'
+import { createHttpClient } from '../http/client'
+import type { ApiResponse, HttpClient } from '../http/types'
 import { withRetry } from '../retry'
 import { createApiLogger } from '../logs'
 

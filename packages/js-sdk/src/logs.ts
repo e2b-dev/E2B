@@ -1,5 +1,5 @@
 import type { Interceptor } from '@connectrpc/connect'
-import type { Middleware } from './http/client'
+import type { Middleware } from './http/types'
 
 /**
  * Logger interface compatible with {@link console} used for logging Sandbox messages.

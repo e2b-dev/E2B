@@ -1,6 +1,7 @@
 import { assert, describe, expect, test } from 'vitest'
 
-import { createHttpClient, type Middleware } from '../../src/http/client'
+import { createHttpClient } from '../../src/http/client'
+import type { Middleware } from '../../src/http/types'
 import { createApiLogger } from '../../src/logs'
 
 type Paths = {

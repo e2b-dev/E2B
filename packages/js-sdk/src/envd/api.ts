@@ -1,6 +1,7 @@
 import type { paths } from './schema.gen'
 import { ConnectionConfig } from '../connectionConfig'
-import { createHttpClient, type HttpClient } from '../http/client'
+import { createHttpClient } from '../http/client'
+import type { HttpClient } from '../http/types'
 import {
   SandboxError,
   InvalidArgumentError,

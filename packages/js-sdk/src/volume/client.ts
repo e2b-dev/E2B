@@ -8,7 +8,8 @@ import {
   resolveHttpVersion,
 } from '../connectionConfig'
 import { createApiLogger, type Logger } from '../logs'
-import { createHttpClient, type HttpClient } from '../http/client'
+import { createHttpClient } from '../http/client'
+import type { HttpClient } from '../http/types'
 import type { Volume } from './index'
 
 const FILE_TIMEOUT_MS = 3_600_000 // 1 hour
