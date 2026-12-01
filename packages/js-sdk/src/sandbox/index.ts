@@ -35,6 +35,7 @@ import { compareVersions } from 'compare-versions'
 import { InvalidArgumentError, SandboxError, TemplateError } from '../errors'
 import { ENVD_DEBUG_FALLBACK, ENVD_DEFAULT_USER } from '../envd/versions'
 import { shellQuote } from '../utils'
+import { getHealth } from '../envd/gen/sdk.gen'
 
 /**
  * Options for sandbox upload/download URL generation.
@@ -580,11 +581,12 @@ export class Sandbox extends SandboxApi {
       opts?.signal
     )
 
-    const res = await this.envdApi.api.GET('/health', {
+    const res = await getHealth({
+      client: this.envdApi.api,
       signal,
     })
 
-    if (res.response.status == 502) {
+    if (res.response?.status == 502) {
       return false
     }
 

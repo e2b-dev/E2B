@@ -59,6 +59,7 @@ import {
   toUploadBody,
   UploadData,
 } from '../../utils'
+import { getFiles, postFiles } from '../../envd/gen/sdk.gen'
 
 const FILESYSTEM_HTTP_ERROR_MAP: Record<number, (message: string) => Error> = {
   404: (message: string) => new FileNotFoundError(message),
@@ -82,8 +83,8 @@ async function handleFilesystemRpcError(
 }
 
 function handleFilesystemEnvdApiError(res: {
-  error?: { message?: string } | string
-  response: Response
+  error?: unknown
+  response?: Response
 }) {
   return handleEnvdApiError(res, FILESYSTEM_HTTP_ERROR_MAP)
 }
@@ -500,24 +501,21 @@ export class Filesystem {
       )
 
       try {
-        const res = await this.envdApi.api
-          .GET('/files', {
-            params: {
-              query: {
-                path,
-                username: user,
-              },
-            },
-            parseAs: 'stream',
-            signal: controller.signal,
-            headers,
-          })
-          .catch(async (err) => {
-            // Map a dropped connection during the handshake (e.g. killed
-            // sandbox) to a typed error via the health check, matching the
-            // non-stream read path below.
-            throw await handleEnvdApiFetchError(err, this.checkHealth)
-          })
+        const res = await getFiles({
+          client: this.envdApi.api,
+          query: {
+            path,
+            username: user,
+          },
+          parseAs: 'stream',
+          signal: controller.signal,
+          headers,
+        }).catch(async (err) => {
+          // Map a dropped connection during the handshake (e.g. killed
+          // sandbox) to a typed error via the health check, matching the
+          // non-stream read path below.
+          throw await handleEnvdApiFetchError(err, this.checkHealth)
+        })
 
         const err = await handleFilesystemEnvdApiError(res)
         if (err) {
@@ -525,7 +523,7 @@ export class Filesystem {
           // released before we propagate, matching the Python stream path's
           // `r.close()`. `cleanup()`'s abort would also release it, but
           // cancelling is explicit and independent of runtime abort semantics.
-          if (res.response.body && !res.response.bodyUsed) {
+          if (res.response?.body && !res.response.bodyUsed) {
             await res.response.body.cancel().catch(() => {})
           }
           cleanup()
@@ -547,24 +545,21 @@ export class Filesystem {
       }
     }
 
-    const res = await this.envdApi.api
-      .GET('/files', {
-        params: {
-          query: {
-            path,
-            username: user,
-          },
-        },
-        parseAs: format === 'bytes' ? 'arrayBuffer' : format,
-        signal: this.connectionConfig.getSignal(
-          opts?.requestTimeoutMs,
-          opts?.signal
-        ),
-        headers,
-      })
-      .catch(async (err) => {
-        throw await handleEnvdApiFetchError(err, this.checkHealth)
-      })
+    const res = await getFiles({
+      client: this.envdApi.api,
+      query: {
+        path,
+        username: user,
+      },
+      parseAs: format === 'bytes' ? 'arrayBuffer' : format,
+      signal: this.connectionConfig.getSignal(
+        opts?.requestTimeoutMs,
+        opts?.signal
+      ),
+      headers,
+    }).catch(async (err) => {
+      throw await handleEnvdApiFetchError(err, this.checkHealth)
+    })
 
     const err = await handleFilesystemEnvdApiError(res)
     if (err) {
@@ -573,7 +568,7 @@ export class Filesystem {
 
     // When the file is empty, the response body is skipped and `res.data` is
     // `undefined`. Return the proper empty value for the requested format.
-    if (res.response.headers.get('content-length') === '0') {
+    if (res.response?.headers.get('content-length') === '0') {
       if (format === 'bytes') {
         return new Uint8Array(0)
       }
@@ -728,33 +723,29 @@ export class Filesystem {
                 writeOpts?.signal
               )
 
-          const res = await this.envdApi.api
-            .POST('/files', {
-              params: {
-                query: {
-                  path: filePath,
-                  username: user,
-                },
-              },
-              bodySerializer: () => body,
-              headers,
-              signal,
-              body: {},
-              fetch: this.uploadFetch,
-              // Streaming request bodies require half-duplex mode.
-              ...(streamed && {
-                duplex: 'half' as const,
-              }),
-            })
-            .catch(async (err) => {
-              // fetch reports an error raised while reading a streamed body as
-              // its own `TypeError`; surface the SDK's own validation error.
-              const invalidChunk = sourceError()
-              if (invalidChunk) {
-                throw invalidChunk
-              }
-              throw await handleEnvdApiFetchError(err, this.checkHealth)
-            })
+          const res = await postFiles({
+            client: this.envdApi.api,
+            query: {
+              path: filePath,
+              username: user,
+            },
+            bodySerializer: () => body,
+            headers,
+            signal,
+            body: {},
+            fetch: this.uploadFetch as typeof fetch,
+            ...(streamed && {
+              duplex: 'half' as const,
+            }),
+          }).catch(async (err) => {
+            // fetch reports an error raised while reading a streamed body as
+            // its own `TypeError`; surface the SDK's own validation error.
+            const invalidChunk = sourceError()
+            if (invalidChunk) {
+              throw invalidChunk
+            }
+            throw await handleEnvdApiFetchError(err, this.checkHealth)
+          })
 
           const err = await handleFilesystemEnvdApiError(res)
           if (err) {
@@ -789,26 +780,23 @@ export class Filesystem {
         )
       }
 
-      const res = await this.envdApi.api
-        .POST('/files', {
-          params: {
-            query: {
-              path,
-              username: user,
-            },
-          },
-          bodySerializer: () => formData,
-          headers: extraHeaders,
-          signal: this.connectionConfig.getSignal(
-            writeOpts?.requestTimeoutMs,
-            writeOpts?.signal
-          ),
-          body: {},
-          fetch: this.uploadFetch,
-        })
-        .catch(async (err) => {
-          throw await handleEnvdApiFetchError(err, this.checkHealth)
-        })
+      const res = await postFiles({
+        client: this.envdApi.api,
+        query: {
+          path,
+          username: user,
+        },
+        bodySerializer: () => formData,
+        headers: extraHeaders,
+        signal: this.connectionConfig.getSignal(
+          writeOpts?.requestTimeoutMs,
+          writeOpts?.signal
+        ),
+        body: {},
+        fetch: this.uploadFetch as typeof fetch,
+      }).catch(async (err) => {
+        throw await handleEnvdApiFetchError(err, this.checkHealth)
+      })
 
       const err = await handleFilesystemEnvdApiError(res)
       if (err) {

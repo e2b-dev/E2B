@@ -553,9 +553,9 @@ test('envd clients do not retry rate-limited requests', async () => {
     { version: '0.0.0' }
   )
 
-  const response = await client.api.GET('/health')
+  const response = await client.api.get({ url: '/health' })
 
-  expect(response.response.status).toBe(429)
+  expect(response.response?.status).toBe(429)
   expect(fetchImpl).toHaveBeenCalledOnce()
 })
 

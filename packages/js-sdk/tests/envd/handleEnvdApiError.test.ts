@@ -30,7 +30,7 @@ const PORT_CLOSED = 'The sandbox is running but port is not open'
 
 function healthApi(status: number, error?: { message?: string } | string) {
   return {
-    api: { GET: async () => createMockResponse(status, error) },
+    api: { get: async () => createMockResponse(status, error) },
   } as unknown as Parameters<typeof checkSandboxHealth>[0]
 }
 
@@ -47,7 +47,7 @@ function createMockResponse(
       status,
       ok: status >= 200 && status < 300,
       statusText: '',
-      // openapi-fetch consumes the body whenever it produces an error value
+      // the generated client consumes the body whenever it produces an error value
       bodyUsed: error !== undefined,
       text: async () => (typeof error === 'string' ? error : ''),
     } as unknown as Response,
@@ -61,8 +61,7 @@ describe('handleEnvdApiError', () => {
   })
 
   test('returns an error for non-2xx response without content', async () => {
-    // openapi-fetch leaves `error` undefined for responses with
-    // Content-Length: 0
+    // a bodiless error response yields no parsed `error`
     const res = createMockResponse(500)
     const err = await handleEnvdApiError(res)
     assert.instanceOf(err, SandboxError)

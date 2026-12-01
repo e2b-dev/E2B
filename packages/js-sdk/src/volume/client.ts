@@ -1,6 +1,6 @@
-import createClient from 'openapi-fetch'
-
-import type { components, paths } from './schema.gen'
+import type { components } from './schema.gen'
+import { type Client, createClient, createConfig } from './gen/client'
+import { throwTransportErrors, useApiLogger } from '../api/interceptors'
 import { defaultHeaders, getEnvVar } from '../api/metadata'
 import { createApiFetch } from '../api/http2'
 import {
@@ -9,7 +9,7 @@ import {
   REQUEST_TIMEOUT_MS,
   resolveHttpVersion,
 } from '../connectionConfig'
-import { createApiLogger, Logger } from '../logs'
+import { Logger } from '../logs'
 import type { Volume } from './index'
 
 const FILE_TIMEOUT_MS = 3_600_000 // 1 hour
@@ -131,21 +131,27 @@ export class VolumeConnectionConfig {
  * Client for interacting with the E2B Volume API.
  */
 class VolumeApiClient {
-  readonly api: ReturnType<typeof createClient<paths>>
+  readonly api: Client
 
   constructor(config: VolumeConnectionConfig) {
-    this.api = createClient<paths>({
-      baseUrl: config.apiUrl,
-      fetch: createApiFetch(config),
-      headers: {
-        ...defaultHeaders,
-        ...(config.token && { Authorization: `Bearer ${config.token}` }),
-        ...config.headers,
-      },
-    })
+    this.api = createClient(
+      createConfig({
+        // Parse as JSON regardless of content type (as openapi-fetch did); envd
+        // answers file uploads with a text content type.
+        parseAs: 'json',
+        baseUrl: config.apiUrl,
+        fetch: createApiFetch(config),
+        headers: {
+          ...defaultHeaders,
+          ...(config.token && { Authorization: `Bearer ${config.token}` }),
+          ...config.headers,
+        },
+      })
+    )
+    throwTransportErrors(this.api)
 
     if (config.logger) {
-      this.api.use(createApiLogger(config.logger))
+      useApiLogger(this.api, config.logger)
     }
   }
 }

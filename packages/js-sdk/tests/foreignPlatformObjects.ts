@@ -102,7 +102,7 @@ export function foreignReadableStream(
 /**
  * Two sibling `Request` classes, both extending the native one. An instance of
  * either is a fully functional `Request` that the *other* class disowns — which
- * is what `@hono/node-server` and friends produce once a client (openapi-fetch
+ * is what `@hono/node-server` and friends produce once a client (the generated API client
  * captures `globalThis.Request` when the client is created) outlives a swap of
  * the global.
  */

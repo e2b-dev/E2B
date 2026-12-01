@@ -19,6 +19,10 @@ import type {
   TemplateInfo,
   TemplateListOpts,
 } from './types'
+import {
+  getTemplatesByTemplateIdBuilds,
+  getV2Templates,
+} from '../api/gen/sdk.gen'
 
 /**
  * Paginator for listing templates.
@@ -46,12 +50,11 @@ export class TemplatePaginator extends Paginator<TemplateInfo> {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/v2/templates', {
-      params: {
-        query: {
-          limit: this.limit,
-          nextToken: this.nextToken,
-        },
+    const res = await getV2Templates({
+      client: client.api,
+      query: {
+        limit: this.limit,
+        nextToken: this.nextToken,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
@@ -135,17 +138,16 @@ export class TemplateBuildPaginator extends Paginator<TemplateBuildWithTags> {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/templates/{templateID}/builds', {
-      params: {
-        path: {
-          templateID: this.nameOrId,
-        },
-        query: {
-          limit: this.limit,
-          nextToken: this.nextToken,
-          statuses: this.statuses,
-          tags: this.tags,
-        },
+    const res = await getTemplatesByTemplateIdBuilds({
+      client: client.api,
+      path: {
+        templateID: this.nameOrId,
+      },
+      query: {
+        limit: this.limit,
+        nextToken: this.nextToken,
+        statuses: this.statuses,
+        tags: this.tags,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })

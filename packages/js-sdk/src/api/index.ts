@@ -1,6 +1,10 @@
-import createClient, { FetchResponse } from 'openapi-fetch'
-
 import type { components, paths } from './schema.gen'
+import { type Client, createClient, createConfig } from './gen/client'
+import {
+  apiErrorMessage,
+  throwTransportErrors,
+  useApiLogger,
+} from './interceptors'
 import { defaultHeaders } from './metadata'
 import { createApiFetch } from './http2'
 import { ConnectionConfig } from '../connectionConfig'
@@ -11,7 +15,6 @@ import {
   SandboxError,
   GuestUnresponsiveError,
 } from '../errors'
-import { createApiLogger } from '../logs'
 import { withRetry } from '../retry'
 
 /**
@@ -54,38 +57,38 @@ export function apiErrorFromCode(
 }
 
 export function handleApiError(
-  response: FetchResponse<any, any, any>,
+  result: { error?: unknown; response?: Response },
   errorClass: new (
     message: string,
     stackTrace?: string
   ) => Error = SandboxError,
   stackTrace?: string
 ): Error | undefined {
-  // openapi-fetch leaves `error` undefined for non-2xx responses with
-  // Content-Length: 0, so check the status instead
-  if (response.response.ok) {
+  const { response } = result
+  // No response means the request could not be built.
+  if (!response) {
+    return result.error as Error
+  }
+  if (response.ok) {
     return
   }
 
-  const status = response.response.status
-  if (response.error?.error_code === GuestUnresponsiveError.code) {
+  const status = response.status
+  const message = apiErrorMessage(result.error)
+  const error = result.error as { error_code?: unknown } | undefined
+  if (error?.error_code === GuestUnresponsiveError.code) {
     return new GuestUnresponsiveError(
-      `${response.error.message}. Resume the sandbox with \`onResume: 'reboot'\`.`
+      `${message}. Resume the sandbox with \`onResume: 'reboot'\`.`
     )
   }
 
   if (status === 401 || status === 429 || status === 503) {
-    return apiErrorFromCode(
-      status,
-      response.error?.message ?? response.error,
-      errorClass,
-      stackTrace
-    )
+    return apiErrorFromCode(status, message, errorClass, stackTrace)
   }
 
   return apiErrorFromCode(
     status,
-    response.error?.message || response.error || response.response.statusText,
+    message || response.statusText,
     errorClass,
     stackTrace
   )
@@ -95,7 +98,7 @@ export function handleApiError(
  * Client for interacting with the E2B API.
  */
 class ApiClient {
-  readonly api: ReturnType<typeof createClient<paths>>
+  readonly api: Client
 
   constructor(
     config: ConnectionConfig,
@@ -116,30 +119,36 @@ class ApiClient {
       )
     }
 
-    this.api = createClient<paths>({
-      baseUrl: config.apiUrl,
-      fetch: withRetry(
-        createApiFetch(config),
-        config.retries,
-        config.requestTimeoutMs
-      ),
-      // In HTTP 1.1, all connections are considered persistent unless declared otherwise
-      // keepalive: true,
-      headers: {
-        ...defaultHeaders,
-        ...(config.apiKey && { 'X-API-KEY': config.apiKey }),
-        ...config.headers,
-      },
-      querySerializer: {
-        array: {
-          style: 'form',
-          explode: false,
+    this.api = createClient(
+      createConfig({
+        // Parse as JSON regardless of content type (as openapi-fetch did); envd
+        // answers file uploads with a text content type.
+        parseAs: 'json',
+        baseUrl: config.apiUrl,
+        fetch: withRetry(
+          createApiFetch(config),
+          config.retries,
+          config.requestTimeoutMs
+        ),
+        // In HTTP 1.1, all connections are considered persistent unless declared otherwise
+        // keepalive: true,
+        headers: {
+          ...defaultHeaders,
+          ...(config.apiKey && { 'X-API-KEY': config.apiKey }),
+          ...config.headers,
         },
-      },
-    })
+        querySerializer: {
+          array: {
+            style: 'form',
+            explode: false,
+          },
+        },
+      })
+    )
+    throwTransportErrors(this.api)
 
     if (config.logger) {
-      this.api.use(createApiLogger(config.logger))
+      useApiLogger(this.api, config.logger)
     }
   }
 }

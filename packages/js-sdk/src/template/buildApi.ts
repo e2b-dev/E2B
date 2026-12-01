@@ -22,6 +22,18 @@ import {
   TemplateTag,
   TemplateTagInfo,
 } from './types'
+import {
+  deleteTemplatesByTemplateId,
+  deleteTemplatesTags,
+  getTemplatesAliasesByAlias,
+  getTemplatesByTemplateIdBuildsByBuildIdStatus,
+  getTemplatesByTemplateIdFilesByHash,
+  getTemplatesByTemplateIdTags,
+  getV2TemplatesByTemplateId,
+  postTemplatesTags,
+  postV2TemplatesByTemplateIdBuildsByBuildId,
+  postV3Templates,
+} from '../api/gen/sdk.gen'
 
 type RequestBuildInput = {
   name: string
@@ -71,7 +83,8 @@ export async function requestBuild(
   }: RequestBuildInput,
   signal?: AbortSignal
 ) {
-  const requestBuildRes = await client.api.POST('/v3/templates', {
+  const requestBuildRes = await postV3Templates({
+    client: client.api,
     body: {
       name,
       tags,
@@ -102,18 +115,14 @@ export async function getFileUploadLink(
   stackTrace?: string,
   signal?: AbortSignal
 ) {
-  const fileUploadLinkRes = await client.api.GET(
-    '/templates/{templateID}/files/{hash}',
-    {
-      params: {
-        path: {
-          templateID,
-          hash: filesHash,
-        },
-      },
-      signal,
-    }
-  )
+  const fileUploadLinkRes = await getTemplatesByTemplateIdFilesByHash({
+    client: client.api,
+    path: {
+      templateID,
+      hash: filesHash,
+    },
+    signal,
+  })
 
   const error = handleApiError(fileUploadLinkRes, FileUploadError, stackTrace)
   if (error) {
@@ -233,19 +242,15 @@ export async function triggerBuild(
   { templateID, buildID, template }: TriggerBuildInput,
   signal?: AbortSignal
 ) {
-  const triggerBuildRes = await client.api.POST(
-    '/v2/templates/{templateID}/builds/{buildID}',
-    {
-      params: {
-        path: {
-          templateID,
-          buildID,
-        },
-      },
-      body: template,
-      signal,
-    }
-  )
+  const triggerBuildRes = await postV2TemplatesByTemplateIdBuildsByBuildId({
+    client: client.api,
+    path: {
+      templateID,
+      buildID,
+    },
+    body: template,
+    signal,
+  })
 
   const error = handleApiError(triggerBuildRes, BuildError)
   if (error) {
@@ -277,21 +282,17 @@ export async function getBuildStatus(
   { templateID, buildID, logsOffset }: GetBuildStatusInput,
   signal?: AbortSignal
 ): Promise<TemplateBuildStatusResponse> {
-  const buildStatusRes = await client.api.GET(
-    '/templates/{templateID}/builds/{buildID}/status',
-    {
-      params: {
-        path: {
-          templateID,
-          buildID,
-        },
-        query: {
-          logsOffset,
-        },
-      },
-      signal,
-    }
-  )
+  const buildStatusRes = await getTemplatesByTemplateIdBuildsByBuildIdStatus({
+    client: client.api,
+    path: {
+      templateID,
+      buildID,
+    },
+    query: {
+      logsOffset,
+    },
+    signal,
+  })
 
   const error = handleApiError(buildStatusRes, BuildError)
   if (error) {
@@ -317,22 +318,21 @@ export async function checkAliasExists(
   { alias }: CheckAliasExistsInput,
   signal?: AbortSignal
 ): Promise<boolean> {
-  const aliasRes = await client.api.GET('/templates/aliases/{alias}', {
-    params: {
-      path: {
-        alias,
-      },
+  const aliasRes = await getTemplatesAliasesByAlias({
+    client: client.api,
+    path: {
+      alias,
     },
     signal,
   })
 
   // If we get a NotFound, the alias doesn't exist
-  if (aliasRes.response.status === 404) {
+  if (aliasRes.response?.status === 404) {
     return false
   }
 
   // If we get a Forbidden, alias exists, but you are not owner
-  if (aliasRes.response.status === 403) {
+  if (aliasRes.response?.status === 403) {
     return true
   }
 
@@ -440,7 +440,8 @@ export async function assignTags(
   { targetName, tags }: { targetName: string; tags: string[] },
   signal?: AbortSignal
 ): Promise<TemplateTagInfo> {
-  const res = await client.api.POST('/templates/tags', {
+  const res = await postTemplatesTags({
+    client: client.api,
     body: { target: targetName, tags },
     signal,
   })
@@ -465,7 +466,8 @@ export async function removeTags(
   { name, tags }: { name: string; tags: string[] },
   signal?: AbortSignal
 ): Promise<void> {
-  const res = await client.api.DELETE('/templates/tags', {
+  const res = await deleteTemplatesTags({
+    client: client.api,
     body: { name, tags },
     signal,
   })
@@ -481,11 +483,10 @@ export async function getTemplateTags(
   { templateID }: { templateID: string },
   signal?: AbortSignal
 ): Promise<TemplateTag[]> {
-  const res = await client.api.GET('/templates/{templateID}/tags', {
-    params: {
-      path: {
-        templateID,
-      },
+  const res = await getTemplatesByTemplateIdTags({
+    client: client.api,
+    path: {
+      templateID,
     },
     signal,
   })
@@ -511,11 +512,10 @@ export async function getTemplateInfo(
   { templateID }: { templateID: string },
   signal?: AbortSignal
 ): Promise<TemplateDetail> {
-  const res = await client.api.GET('/v2/templates/{templateID}', {
-    params: {
-      path: {
-        templateID,
-      },
+  const res = await getV2TemplatesByTemplateId({
+    client: client.api,
+    path: {
+      templateID,
     },
     signal,
   })
@@ -541,16 +541,15 @@ export async function deleteTemplate(
   { templateID }: { templateID: string },
   signal?: AbortSignal
 ): Promise<boolean> {
-  const res = await client.api.DELETE('/templates/{templateID}', {
-    params: {
-      path: {
-        templateID,
-      },
+  const res = await deleteTemplatesByTemplateId({
+    client: client.api,
+    path: {
+      templateID,
     },
     signal,
   })
 
-  if (res.response.status === 404) {
+  if (res.response?.status === 404) {
     return false
   }
 

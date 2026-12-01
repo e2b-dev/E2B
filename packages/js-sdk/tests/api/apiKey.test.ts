@@ -33,7 +33,8 @@ describe('ApiClient API key requirement', () => {
         apiHeaders: { [header]: 'Bearer access-token', 'X-Team-ID': 'team' },
       })
       const client = new ApiClient(config)
-      await client.api.GET('/teams', {
+      await client.api.get({
+        url: '/teams',
         fetch: async (request: Request) => {
           seen.push(request.headers)
           return new Response('[]', {

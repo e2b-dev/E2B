@@ -11,6 +11,13 @@ import {
 } from './errors'
 import { Paginator } from './paginator'
 import type { SandboxIamToken } from './sandbox/sandboxApi'
+import {
+  deleteSecretsBySecretId,
+  getSecrets,
+  getSecretsBySecretId,
+  postSecrets,
+  postSecretsBySecretId,
+} from './api/gen/sdk.gen'
 
 const INVALID_SECRET_NAME_CHARS = /[{}\p{Cc}]/u
 
@@ -126,12 +133,11 @@ export class SecretPaginator extends Paginator<SecretInfo> {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/secrets', {
-      params: {
-        query: {
-          limit: this.limit,
-          nextToken: this.nextToken,
-        },
+    const res = await getSecrets({
+      client: client.api,
+      query: {
+        limit: this.limit,
+        nextToken: this.nextToken,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
@@ -173,7 +179,8 @@ export class Secret extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/secrets', {
+    const res = await postSecrets({
+      client: client.api,
       body: {
         name,
         value,
@@ -213,11 +220,10 @@ export class Secret extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/secrets/{secretID}', {
-      params: {
-        path: {
-          secretID: secret,
-        },
+    const res = await postSecretsBySecretId({
+      client: client.api,
+      path: {
+        secretID: secret,
       },
       body: {
         value,
@@ -226,7 +232,7 @@ export class Secret extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new SecretNotFoundError(`Secret ${secret} not found`)
     }
 
@@ -259,16 +265,15 @@ export class Secret extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/secrets/{secretID}', {
-      params: {
-        path: {
-          secretID: secret,
-        },
+    const res = await getSecretsBySecretId({
+      client: client.api,
+      path: {
+        secretID: secret,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new SecretNotFoundError(`Secret ${secret} not found`)
     }
 
@@ -343,16 +348,15 @@ export class Secret extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.DELETE('/secrets/{secretID}', {
-      params: {
-        path: {
-          secretID: secret,
-        },
+    const res = await deleteSecretsBySecretId({
+      client: client.api,
+      path: {
+        secretID: secret,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       return false
     }
 

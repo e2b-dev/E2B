@@ -1,4 +1,5 @@
 import * as commander from '@commander-js/extra-typings'
+import * as e2b from 'e2b'
 import * as chalk from 'chalk'
 
 import {
@@ -14,11 +15,15 @@ import { handleE2BRequestError } from '../../utils/errors'
 
 async function publishTemplate(templateID: string, publish: boolean) {
   const client = await apiClient()
-  const res = await client.api.PATCH('/v2/templates/{templateID}', {
-    params: {
-      path: {
-        templateID,
-      },
+  const res = await client.api.patch<
+    {
+      200: e2b.components['schemas']['TemplateUpdateResponse']
+    },
+    { default: e2b.components['schemas']['Error'] }
+  >({
+    url: '/v2/templates/{templateID}',
+    path: {
+      templateID,
     },
     body: {
       public: publish,

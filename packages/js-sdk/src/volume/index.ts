@@ -30,6 +30,21 @@ import type {
   VolumeReadOpts,
   VolumeWriteOpts,
 } from './types'
+import {
+  deleteVolumecontentByVolumeIdPath,
+  getVolumecontentByVolumeIdDir,
+  getVolumecontentByVolumeIdFile,
+  getVolumecontentByVolumeIdPath,
+  patchVolumecontentByVolumeIdPath,
+  postVolumecontentByVolumeIdDir,
+  putVolumecontentByVolumeIdFile,
+} from './gen/sdk.gen'
+import {
+  deleteVolumesByVolumeId,
+  getVolumes,
+  getVolumesByVolumeId,
+  postVolumes,
+} from '../api/gen/sdk.gen'
 
 /**
  * Convert API VolumeEntryStat to SDK VolumeEntryStat.
@@ -135,7 +150,8 @@ export class Volume extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/volumes', {
+    const res = await postVolumes({
+      client: client.api,
       body: {
         name,
       },
@@ -205,16 +221,15 @@ export class Volume extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/volumes/{volumeID}', {
-      params: {
-        path: {
-          volumeID: volumeId,
-        },
+    const res = await getVolumesByVolumeId({
+      client: client.api,
+      path: {
+        volumeID: volumeId,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new VolumeNotFoundError(`Volume ${volumeId} not found`)
     }
 
@@ -243,7 +258,8 @@ export class Volume extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/volumes', {
+    const res = await getVolumes({
+      client: client.api,
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
@@ -272,16 +288,15 @@ export class Volume extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.DELETE('/volumes/{volumeID}', {
-      params: {
-        path: {
-          volumeID: volumeId,
-        },
+    const res = await deleteVolumesByVolumeId({
+      client: client.api,
+      path: {
+        volumeID: volumeId,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       return false
     }
 
@@ -309,20 +324,19 @@ export class Volume extends ClientFactory {
     const config = new VolumeConnectionConfig(this, opts)
     const client = new VolumeApiClient(config)
 
-    const res = await client.api.GET('/volumecontent/{volumeID}/dir', {
-      params: {
-        path: {
-          volumeID: this.volumeId,
-        },
-        query: {
-          path,
-          depth: opts?.depth,
-        },
+    const res = await getVolumecontentByVolumeIdDir({
+      client: client.api,
+      path: {
+        volumeID: this.volumeId,
+      },
+      query: {
+        path,
+        depth: opts?.depth,
       },
       signal: config.getSignal(),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new VolumePathNotFoundError(`Path ${path} not found`)
     }
 
@@ -350,23 +364,22 @@ export class Volume extends ClientFactory {
     const config = new VolumeConnectionConfig(this, opts)
     const client = new VolumeApiClient(config)
 
-    const res = await client.api.POST('/volumecontent/{volumeID}/dir', {
-      params: {
-        path: {
-          volumeID: this.volumeId,
-        },
-        query: {
-          path,
-          uid: opts?.uid,
-          gid: opts?.gid,
-          mode: opts?.mode,
-          force: opts?.force,
-        },
+    const res = await postVolumecontentByVolumeIdDir({
+      client: client.api,
+      path: {
+        volumeID: this.volumeId,
+      },
+      query: {
+        path,
+        uid: opts?.uid,
+        gid: opts?.gid,
+        mode: opts?.mode,
+        force: opts?.force,
       },
       signal: config.getSignal(),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new VolumePathNotFoundError(`Path ${path} not found`)
     }
 
@@ -396,19 +409,18 @@ export class Volume extends ClientFactory {
     const config = new VolumeConnectionConfig(this, opts)
     const client = new VolumeApiClient(config)
 
-    const res = await client.api.GET('/volumecontent/{volumeID}/path', {
-      params: {
-        path: {
-          volumeID: this.volumeId,
-        },
-        query: {
-          path,
-        },
+    const res = await getVolumecontentByVolumeIdPath({
+      client: client.api,
+      path: {
+        volumeID: this.volumeId,
+      },
+      query: {
+        path,
       },
       signal: config.getSignal(),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new VolumePathNotFoundError(`Path ${path} not found`)
     }
 
@@ -466,14 +478,13 @@ export class Volume extends ClientFactory {
     const config = new VolumeConnectionConfig(this, opts)
     const client = new VolumeApiClient(config)
 
-    const res = await client.api.PATCH('/volumecontent/{volumeID}/path', {
-      params: {
-        path: {
-          volumeID: this.volumeId,
-        },
-        query: {
-          path,
-        },
+    const res = await patchVolumecontentByVolumeIdPath({
+      client: client.api,
+      path: {
+        volumeID: this.volumeId,
+      },
+      query: {
+        path,
       },
       body: {
         uid: metadata.uid,
@@ -483,7 +494,7 @@ export class Volume extends ClientFactory {
       signal: config.getSignal(),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new VolumePathNotFoundError(`Path ${path} not found`)
     }
 
@@ -585,19 +596,18 @@ export class Volume extends ClientFactory {
       )
 
       try {
-        const res = await client.api.GET('/volumecontent/{volumeID}/file', {
-          params: {
-            path: { volumeID: this.volumeId },
-            query: { path },
-          },
+        const res = await getVolumecontentByVolumeIdFile({
+          client: client.api,
+          path: { volumeID: this.volumeId },
+          query: { path },
           parseAs: 'stream',
           signal: controller.signal,
         })
 
-        if (res.response.status === 404) {
+        if (res.response?.status === 404) {
           // Cancel the unconsumed body so the pooled connection is released
           // before we propagate.
-          if (res.response.body && !res.response.bodyUsed) {
+          if (res.response?.body && !res.response.bodyUsed) {
             await res.response.body.cancel().catch(() => {})
           }
           cleanup()
@@ -606,7 +616,7 @@ export class Volume extends ClientFactory {
 
         const err = handleApiError(res, VolumeError)
         if (err) {
-          if (res.response.body && !res.response.bodyUsed) {
+          if (res.response?.body && !res.response.bodyUsed) {
             await res.response.body.cancel().catch(() => {})
           }
           cleanup()
@@ -614,7 +624,7 @@ export class Volume extends ClientFactory {
         }
 
         return wrapStreamWithConnectionCleanup(
-          res.data as ReadableStream<Uint8Array> | null,
+          res.data as unknown as ReadableStream<Uint8Array> | null,
           {
             clearStartTimeout,
             cleanup,
@@ -628,20 +638,19 @@ export class Volume extends ClientFactory {
       }
     }
 
-    const res = await client.api.GET('/volumecontent/{volumeID}/file', {
-      params: {
-        path: {
-          volumeID: this.volumeId,
-        },
-        query: {
-          path,
-        },
+    const res = await getVolumecontentByVolumeIdFile({
+      client: client.api,
+      path: {
+        volumeID: this.volumeId,
+      },
+      query: {
+        path,
       },
       parseAs: format === 'bytes' ? 'arrayBuffer' : format,
       signal: config.getSignal(),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new VolumePathNotFoundError(`Path ${path} not found`)
     }
 
@@ -651,18 +660,17 @@ export class Volume extends ClientFactory {
     }
 
     // When the file is empty, `res.data` is `undefined`, so empty values are synthesized below.
+    const data: unknown = res.data
     if (format === 'bytes') {
-      return isArrayBufferLike(res.data)
-        ? new Uint8Array(res.data)
-        : new Uint8Array()
+      return isArrayBufferLike(data) ? new Uint8Array(data) : new Uint8Array()
     }
 
     if (format === 'text') {
-      return typeof res.data === 'string' ? res.data : ''
+      return typeof data === 'string' ? data : ''
     }
 
     // format === 'blob'
-    return isBlobLike(res.data) ? res.data : new Blob([])
+    return isBlobLike(data) ? data : new Blob([])
   }
 
   /**
@@ -699,18 +707,17 @@ export class Volume extends ClientFactory {
     // via `opts.signal`). Buffered uploads keep the normal request timeout.
     const signal = streamed ? opts?.signal : config.getSignal()
 
-    const res = await client.api.PUT('/volumecontent/{volumeID}/file', {
-      params: {
-        path: {
-          volumeID: this.volumeId,
-        },
-        query: {
-          path,
-          uid: opts?.uid,
-          gid: opts?.gid,
-          mode: opts?.mode,
-          force: opts?.force,
-        },
+    const res = await putVolumecontentByVolumeIdFile({
+      client: client.api,
+      path: {
+        volumeID: this.volumeId,
+      },
+      query: {
+        path,
+        uid: opts?.uid,
+        gid: opts?.gid,
+        mode: opts?.mode,
+        force: opts?.force,
       },
       bodySerializer: () => body,
       body: {} as any,
@@ -718,11 +725,10 @@ export class Volume extends ClientFactory {
         'Content-Type': 'application/octet-stream',
       },
       signal,
-      // Streaming request bodies require half-duplex mode.
       ...(streamed && { duplex: 'half' as const }),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new VolumePathNotFoundError(`Path ${path} not found`)
     }
 
@@ -750,19 +756,18 @@ export class Volume extends ClientFactory {
     const config = new VolumeConnectionConfig(this, opts)
     const client = new VolumeApiClient(config)
 
-    const res = await client.api.DELETE('/volumecontent/{volumeID}/path', {
-      params: {
-        path: {
-          volumeID: this.volumeId,
-        },
-        query: {
-          path,
-        },
+    const res = await deleteVolumecontentByVolumeIdPath({
+      client: client.api,
+      path: {
+        volumeID: this.volumeId,
+      },
+      query: {
+        path,
       },
       signal: config.getSignal(),
     })
 
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new VolumePathNotFoundError(`Path ${path} not found`)
     }
 

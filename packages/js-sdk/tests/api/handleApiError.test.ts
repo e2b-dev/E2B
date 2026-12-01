@@ -25,8 +25,7 @@ function createMockResponse(
 
 describe('handleApiError', () => {
   describe('without content', () => {
-    // openapi-fetch leaves `error` undefined for non-2xx responses with
-    // Content-Length: 0
+    // a bodiless non-2xx response yields no parsed `error`
     test('catches 404 with undefined error', () => {
       const res = createMockResponse(404, undefined)
       const err = handleApiError(res as any)

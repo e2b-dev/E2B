@@ -1,8 +1,10 @@
-import createClient from 'openapi-fetch'
-
-import type { paths } from './schema.gen'
+import { type Client, createClient, createConfig } from './gen/client'
+import {
+  apiErrorMessage,
+  throwTransportErrors,
+  useApiLogger,
+} from '../api/interceptors'
 import { ConnectionConfig } from '../connectionConfig'
-import { createApiLogger } from '../logs'
 import {
   SandboxError,
   InvalidArgumentError,
@@ -21,8 +23,7 @@ import {
   SandboxHealthCheck,
 } from './rpc'
 import { isNetworkError } from '../retry'
-
-type ApiError = { message?: string } | string
+import { getHealth } from './gen/sdk.gen'
 
 const DEFAULT_ERROR_MAP: Record<number, (message: string) => Error> = {
   400: (message) => new InvalidArgumentError(message),
@@ -46,18 +47,21 @@ const HEALTH_CHECK_TIMEOUT_MS = 5_000
 export async function checkSandboxHealth(
   envdApi: EnvdApiClient
 ): Promise<boolean | undefined> {
-  const res = await envdApi.api.GET('/health', {
+  const res = await getHealth({
+    client: envdApi.api,
     signal: AbortSignal.timeout(HEALTH_CHECK_TIMEOUT_MS),
   })
 
-  if (res.response.status === 502) {
-    const err = formatSandboxUnavailableError(await getEnvdApiErrorMessage(res))
+  if (res.response?.status === 502) {
+    const err = formatSandboxUnavailableError(
+      getEnvdApiErrorMessage({ error: res.error, response: res.response })
+    )
     if (err instanceof SandboxNotRunningError) {
       return false
     }
     throw err
   }
-  if (res.response.ok) {
+  if (res.response?.ok) {
     return true
   }
 
@@ -104,24 +108,11 @@ export async function handleEnvdApiFetchError(
  * Extracts the error message of a non-2xx envd API response: the `message` of its
  * JSON body, else its text body, else its status text.
  */
-async function getEnvdApiErrorMessage(res: {
-  error?: ApiError
+function getEnvdApiErrorMessage(res: {
+  error?: unknown
   response: Response
-}): Promise<string> {
-  let message =
-    (typeof res.error === 'string' ? res.error : res.error?.message) ?? ''
-
-  // openapi-fetch consumes the body when parsing the error, except for
-  // responses without content
-  if (!message && !res.response.bodyUsed) {
-    try {
-      message = await res.response.text()
-    } catch {
-      // ignore unreadable bodies
-    }
-  }
-
-  return message || res.response.statusText
+}): string {
+  return apiErrorMessage(res.error) || res.response.statusText
 }
 
 /**
@@ -133,32 +124,34 @@ async function getEnvdApiErrorMessage(res: {
  */
 export async function handleEnvdApiError(
   res: {
-    error?: ApiError
-    response: Response
+    error?: unknown
+    response?: Response
   },
   errorMap?: Record<number, (message: string) => Error>
 ) {
-  // openapi-fetch leaves `error` empty for non-2xx responses without content
-  // (undefined for Content-Length: 0, '' for an empty body without the
-  // header), so check the status instead
-  if (res.response.ok) {
+  const { response } = res
+  // No response means the request could not be built.
+  if (!response) {
+    return res.error as Error
+  }
+  if (response.ok) {
     return
   }
 
-  const message = await getEnvdApiErrorMessage(res)
+  const message = getEnvdApiErrorMessage({ error: res.error, response })
 
   // Check if a custom error mapping is provided for this error code
-  if (errorMap && res.response.status in errorMap) {
-    return errorMap[res.response.status]?.(message)
+  if (errorMap && response.status in errorMap) {
+    return errorMap[response.status]?.(message)
   }
 
   // Check if there is a default error mapping for this error code
-  if (res.response.status in DEFAULT_ERROR_MAP) {
-    return DEFAULT_ERROR_MAP[res.response.status]?.(message)
+  if (response.status in DEFAULT_ERROR_MAP) {
+    return DEFAULT_ERROR_MAP[response.status]?.(message)
   }
 
   // Fallback to a generic SandboxError if no specific mapping is found
-  return new SandboxError(`${res.response.status}: ${message}`)
+  return new SandboxError(`${response.status}: ${message}`)
 }
 
 export async function handleProcessStartEvent(
@@ -188,7 +181,7 @@ export async function handleWatchDirStartEvent(
 }
 
 class EnvdApiClient {
-  readonly api: ReturnType<typeof createClient<paths>>
+  readonly api: Client
   readonly version: string
 
   constructor(
@@ -204,22 +197,26 @@ class EnvdApiClient {
       version: string
     }
   ) {
-    this.api = createClient({
-      baseUrl: config.apiUrl,
-      fetch: config?.fetch,
-      headers: {
-        ...config?.headers,
-        ...(config.envdAccessToken && {
-          'X-Access-Token': config.envdAccessToken,
-        }),
-      },
-      // In HTTP 1.1, all connections are considered persistent unless declared otherwise
-      // keepalive: true,
-    })
+    this.api = createClient(
+      createConfig({
+        // Parse as JSON regardless of content type (as openapi-fetch did); envd
+        // answers file uploads with a text content type.
+        parseAs: 'json',
+        baseUrl: config.apiUrl,
+        fetch: config?.fetch as typeof fetch | undefined,
+        headers: {
+          ...config?.headers,
+          ...(config.envdAccessToken && {
+            'X-Access-Token': config.envdAccessToken,
+          }),
+        },
+      })
+    )
+    throwTransportErrors(this.api)
     this.version = metadata.version
 
     if (config.logger) {
-      this.api.use(createApiLogger(config.logger))
+      useApiLogger(this.api, config.logger)
     }
   }
 }

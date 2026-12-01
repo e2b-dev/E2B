@@ -237,15 +237,19 @@ async function listSandboxLogs({
   // A fresh client per call: `--follow` can outlive the hour-long access token.
   const client = await apiClient()
   const signal = connectionConfig.getSignal()
-  const res = await client.api.GET('/sandboxes/{sandboxID}/logs', {
+  const res = await client.api.get<
+    {
+      200: e2b.components['schemas']['SandboxLogs']
+    },
+    { default: e2b.components['schemas']['Error'] }
+  >({
+    url: '/sandboxes/{sandboxID}/logs',
     signal,
-    params: {
-      path: {
-        sandboxID,
-      },
-      query: {
-        start,
-      },
+    path: {
+      sandboxID,
+    },
+    query: {
+      start,
     },
   })
 

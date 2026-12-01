@@ -20,6 +20,21 @@ import { timeoutToSeconds } from '../utils'
 import { deleteTemplate } from '../template/buildApi'
 import type { Volume } from '../volume'
 import type { McpServer as BaseMcpServer } from './mcp'
+import {
+  deleteSandboxesBySandboxId,
+  getSandboxesBySandboxId,
+  getSandboxesBySandboxIdMetrics,
+  getSnapshots,
+  getV2Sandboxes,
+  postSandboxesBySandboxIdFork,
+  postSandboxesBySandboxIdPause,
+  postSandboxesBySandboxIdSnapshots,
+  postSandboxesBySandboxIdTimeout,
+  postV2Sandboxes,
+  postV2SandboxesBySandboxIdConnect,
+  putSandboxesBySandboxIdNetwork,
+  putSandboxesBySandboxIdPausedRetention,
+} from '../api/gen/sdk.gen'
 
 /**
  * Extended MCP server configuration that includes base servers
@@ -1631,11 +1646,10 @@ export class SandboxApi extends ClientFactory {
 
     const client = new ApiClient(config)
 
-    const res = await client.api.DELETE('/sandboxes/{sandboxID}', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
+    const res = await deleteSandboxesBySandboxId({
+      client: client.api,
+      path: {
+        sandboxID: sandboxId,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
@@ -1668,11 +1682,10 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/sandboxes/{sandboxID}', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
+    const res = await getSandboxesBySandboxId({
+      client: client.api,
+      path: {
+        sandboxID: sandboxId,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
@@ -1782,15 +1795,14 @@ export class SandboxApi extends ClientFactory {
     const end = apiOpts?.end
       ? Math.round(apiOpts.end.getTime() / 1000)
       : undefined
-    const res = await client.api.GET('/sandboxes/{sandboxID}/metrics', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
-        query: {
-          start,
-          end,
-        },
+    const res = await getSandboxesBySandboxIdMetrics({
+      client: client.api,
+      path: {
+        sandboxID: sandboxId,
+      },
+      query: {
+        start,
+        end,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
@@ -1839,11 +1851,10 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/timeout', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
+    const res = await postSandboxesBySandboxIdTimeout({
+      client: client.api,
+      path: {
+        sandboxID: sandboxId,
       },
       body: {
         timeout: timeoutToSeconds(timeoutMs),
@@ -1909,22 +1920,18 @@ export class SandboxApi extends ClientFactory {
 
     const client = new ApiClient(config)
 
-    const res = await client.api.PUT(
-      '/sandboxes/{sandboxID}/paused-retention',
-      {
-        params: {
-          path: {
-            sandboxID: sandboxId,
-          },
-        },
-        body: { pausedRetentionSeconds },
-        signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-      }
-    )
+    const res = await putSandboxesBySandboxIdPausedRetention({
+      client: client.api,
+      path: {
+        sandboxID: sandboxId,
+      },
+      body: { pausedRetentionSeconds },
+      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+    })
 
-    // Checked on the status: openapi-fetch leaves `error` unset for a
+    // Checked on the status: the generated client leaves `error` empty for a
     // non-2xx response with an empty body.
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -1953,11 +1960,10 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.PUT('/sandboxes/{sandboxID}/network', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
+    const res = await putSandboxesBySandboxIdNetwork({
+      client: client.api,
+      path: {
+        sandboxID: sandboxId,
       },
       body: buildNetworkUpdateBody(network),
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
@@ -1990,11 +1996,10 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/pause', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
+    const res = await postSandboxesBySandboxIdPause({
+      client: client.api,
+      path: {
+        sandboxID: sandboxId,
       },
       body: {
         memory,
@@ -2058,11 +2063,10 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/snapshots', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
+    const res = await postSandboxesBySandboxIdSnapshots({
+      client: client.api,
+      path: {
+        sandboxID: sandboxId,
       },
       body: {
         ...(apiOpts?.name ? { name: apiOpts.name } : {}),
@@ -2231,11 +2235,12 @@ export class SandboxApi extends ClientFactory {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
-    const res = await client.api.POST('/v2/sandboxes', {
+    const res = await postV2Sandboxes({
+      client: client.api,
       body,
-      params:
+      headers:
         idempotencyKey !== undefined
-          ? { header: { 'Idempotency-Key': idempotencyKey } }
+          ? { 'Idempotency-Key': idempotencyKey }
           : undefined,
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
@@ -2267,11 +2272,10 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/fork', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
+    const res = await postSandboxesBySandboxIdFork({
+      client: client.api,
+      path: {
+        sandboxID: sandboxId,
       },
       body: {
         timeout:
@@ -2281,9 +2285,9 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    // check the status, not the parsed error body — openapi-fetch leaves
+    // check the status, not the parsed error body — the generated client leaves
     // `error` unset for non-2xx responses with an empty body
-    if (res.response.status === 404) {
+    if (res.response?.status === 404) {
       throw new SandboxNotFoundError(
         res.error?.message ?? `Sandbox ${sandboxId} not found`
       )
@@ -2333,11 +2337,10 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/v2/sandboxes/{sandboxID}/connect', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
+    const res = await postV2SandboxesBySandboxIdConnect({
+      client: client.api,
+      path: {
+        sandboxID: sandboxId,
       },
       body: {
         timeout:
@@ -2406,17 +2409,16 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/v2/sandboxes', {
-      params: {
-        query: {
-          metadata,
-          state: this.query?.state,
-          startedAfter: this.query?.startedAfter?.toISOString(),
-          template: this.query?.template || undefined,
-          order: this.order,
-          limit: this.limit,
-          nextToken: this.nextToken,
-        },
+    const res = await getV2Sandboxes({
+      client: client.api,
+      query: {
+        metadata,
+        state: this.query?.state,
+        startedAfter: this.query?.startedAfter?.toISOString(),
+        template: this.query?.template || undefined,
+        order: this.order,
+        limit: this.limit,
+        nextToken: this.nextToken,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
@@ -2482,14 +2484,13 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/snapshots', {
-      params: {
-        query: {
-          sandboxID: this.sandboxId,
-          name: this.name,
-          limit: this.limit,
-          nextToken: this.nextToken,
-        },
+    const res = await getSnapshots({
+      client: client.api,
+      query: {
+        sandboxID: this.sandboxId,
+        name: this.name,
+        limit: this.limit,
+        nextToken: this.nextToken,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })

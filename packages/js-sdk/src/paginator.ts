@@ -55,8 +55,8 @@ export abstract class Paginator<T, O extends ConnectionOpts = ConnectionOpts> {
    * header. Concrete paginators call this from {@link Paginator.nextItems}
    * after fetching a page.
    */
-  protected updatePagination(response: Response) {
-    this._nextToken = response.headers.get('x-next-token') || undefined
+  protected updatePagination(response?: Response) {
+    this._nextToken = response?.headers.get('x-next-token') || undefined
     this._hasNext = !!this._nextToken
   }
 
