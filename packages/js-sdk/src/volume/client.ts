@@ -1,7 +1,8 @@
 import type { components } from './schema.gen'
 import { type Client, createClient, createConfig } from './gen/client'
 import {
-  omitClientOption,
+  emptyBodyAsUndefined,
+  normalizeOptions,
   throwTransportErrors,
   useApiLogger,
 } from '../api/interceptors'
@@ -138,12 +139,13 @@ class VolumeApiClient {
   readonly api: Client
 
   constructor(config: VolumeConnectionConfig) {
-    this.api = omitClientOption(
+    this.api = normalizeOptions(
       createClient(
         createConfig({
           // Parse as JSON regardless of content type (as openapi-fetch did); envd
           // answers file uploads with a text content type.
           parseAs: 'json',
+          responseTransformer: async (data) => emptyBodyAsUndefined(data),
           baseUrl: config.apiUrl,
           fetch: createApiFetch(config),
           headers: {

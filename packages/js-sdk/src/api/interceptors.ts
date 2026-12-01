@@ -29,22 +29,45 @@ const METHODS = [
 ] as const
 
 /**
- * Drops the `client` option the generated SDK functions forward to the
- * client, which spreads its options into the `RequestInit`; Deno rejects a
- * `client` there that is not a `Deno.HttpClient`.
+ * Adapts the options the generated SDK functions pass to the client:
+ * - drops `client`, which the client spreads into the `RequestInit`; Deno
+ *   rejects a `client` there that is not a `Deno.HttpClient`.
+ * - drops empty array query params, which the client would send as `key=`.
  */
-export function omitClientOption<
+export function normalizeOptions<
   T extends Record<(typeof METHODS)[number], (options: any) => unknown>,
 >(client: T): T {
   for (const method of METHODS) {
     const fn = client[method]
-    client[method] = ((options: { client?: unknown }) => {
+    client[method] = ((options: {
+      client?: unknown
+      query?: Record<string, unknown>
+    }) => {
       const rest = { ...options }
       delete rest.client
+      if (rest.query) {
+        rest.query = Object.fromEntries(
+          Object.entries(rest.query).filter(
+            ([, value]) => !(Array.isArray(value) && value.length === 0)
+          )
+        )
+      }
       return fn(rest)
     }) as T[typeof method]
   }
   return client
+}
+
+/**
+ * Reads an empty JSON body as no data, which the client would return as `{}`.
+ */
+export function emptyBodyAsUndefined(data: unknown) {
+  return data &&
+    typeof data === 'object' &&
+    !Array.isArray(data) &&
+    Object.keys(data).length === 0
+    ? undefined
+    : data
 }
 
 /**

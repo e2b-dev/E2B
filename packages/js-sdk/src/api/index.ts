@@ -2,7 +2,8 @@ import type { components, paths } from './schema.gen'
 import { type Client, createClient, createConfig } from './gen/client'
 import {
   apiErrorMessage,
-  omitClientOption,
+  emptyBodyAsUndefined,
+  normalizeOptions,
   throwTransportErrors,
   useApiLogger,
 } from './interceptors'
@@ -120,12 +121,13 @@ class ApiClient {
       )
     }
 
-    this.api = omitClientOption(
+    this.api = normalizeOptions(
       createClient(
         createConfig({
           // Parse as JSON regardless of content type (as openapi-fetch did); envd
           // answers file uploads with a text content type.
           parseAs: 'json',
+          responseTransformer: async (data) => emptyBodyAsUndefined(data),
           baseUrl: config.apiUrl,
           fetch: withRetry(
             createApiFetch(config),
