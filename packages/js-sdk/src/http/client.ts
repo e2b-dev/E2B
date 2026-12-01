@@ -193,7 +193,11 @@ function buildUrl(
     query.push(`${encodeURIComponent(name)}=${serialized}`)
   }
 
-  const url = baseUrl.replace(/\/+$/, '') + pathname
+  let end = baseUrl.length
+  while (end > 0 && baseUrl[end - 1] === '/') {
+    end--
+  }
+  const url = baseUrl.slice(0, end) + pathname
   return query.length ? `${url}?${query.join('&')}` : url
 }
 
