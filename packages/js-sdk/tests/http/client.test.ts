@@ -3,6 +3,7 @@ import { assert, describe, expect, test } from 'vitest'
 import { createHttpClient } from '../../src/http/client'
 import type { Middleware } from '../../src/http/types'
 import { createApiLogger } from '../../src/logs'
+import { runtime } from '../../src/utils'
 
 type Paths = {
   '/items/{id}': {
@@ -136,6 +137,25 @@ describe('createHttpClient', () => {
     )
     assert.equal(await requests[0].text(), 'raw')
   })
+
+  test.skipIf(runtime !== 'node')(
+    'sends plain-object async iterables as streamed bodies',
+    async () => {
+      const { client, requests } = setup()
+      const body = {
+        async *[Symbol.asyncIterator]() {
+          yield new TextEncoder().encode('streamed')
+        },
+      }
+      await client.PUT('/items', {
+        body: body as unknown as string,
+        duplex: 'half',
+      })
+
+      assert.isNull(requests[0].headers.get('Content-Type'))
+      assert.equal(await requests[0].text(), 'streamed')
+    }
+  )
 
   test('lets fetch set the multipart Content-Type for FormData', async () => {
     const { client, requests } = setup()

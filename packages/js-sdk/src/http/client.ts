@@ -68,6 +68,14 @@ function isJsonBody(body: unknown): boolean {
   if (typeof body !== 'object' || body === null) {
     return typeof body === 'number' || typeof body === 'boolean'
   }
+  // Plain-object streams (async iterables, foreign `ReadableStream`s) are
+  // upload bodies, not JSON.
+  if (
+    Symbol.asyncIterator in body ||
+    typeof (body as { getReader?: unknown }).getReader === 'function'
+  ) {
+    return false
+  }
   const proto = Object.getPrototypeOf(body)
   return proto === Object.prototype || proto === null
 }
