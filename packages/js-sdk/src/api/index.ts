@@ -133,6 +133,9 @@ class ApiClient {
         ...config.headers,
       },
       logger: config.logger,
+      // The control-plane spec uses comma-separated arrays (`explode: false`)
+      // except where a request overrides it.
+      querySerializer: { array: { explode: false } },
     })
   }
 }

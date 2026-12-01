@@ -47,6 +47,7 @@ function setup(respond: (request: Request) => Response = () => json({})) {
       info: (...args) => logs.push(['info', ...args]),
       error: (...args) => logs.push(['error', ...args]),
     },
+    querySerializer: { array: { explode: false } },
   })
   return { client, requests, logs }
 }
@@ -77,6 +78,27 @@ describe('createHttpClient', () => {
     )
     assert.equal(requests[1].url, 'https://api.test/items/1')
     assert.equal(requests[0].method, 'GET')
+  })
+
+  test('repeats array query keys when explode is set per request or by default', async () => {
+    const { client, requests } = setup()
+    await client.GET('/items/{id}', {
+      params: { path: { id: '1' }, query: { tags: ['a', 'b'] } },
+      querySerializer: { array: { explode: true } },
+    })
+    assert.equal(requests[0].url, 'https://api.test/items/1?tags=a&tags=b')
+
+    const defaults = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      fetch: async (request) => {
+        requests.push(request)
+        return json({ id: '1' })
+      },
+    })
+    await defaults.GET('/items/{id}', {
+      params: { path: { id: '1' }, query: { tags: ['a', 'b'] } },
+    })
+    assert.equal(requests[1].url, 'https://api.test/items/1?tags=a&tags=b')
   })
 
   test('merges client, request and param headers', async () => {

@@ -5,12 +5,27 @@ import type { Logger } from '../logs'
  * that `openapi-typescript` generates.
  *
  * Supports only what the SDK's specs use: path params (simple style), query
- * params with primitive values and comma-separated arrays (`form`,
- * `explode: false`), JSON bodies, and raw bodies (`Blob`, `FormData`,
- * streams, ...) for non-JSON request content types.
+ * params with primitive values and `form` style arrays, JSON bodies, and raw
+ * bodies (`Blob`, `FormData`, streams, ...) for non-JSON request content types.
  */
 
 type Method = 'get' | 'put' | 'post' | 'delete' | 'patch'
+
+/**
+ * Query serialization options, mirroring `openapi-fetch`'s `querySerializer`.
+ * The generated types don't carry the spec's `explode` setting, so it is
+ * configured per client and overridden per request where the spec differs.
+ */
+interface QuerySerializerOptions {
+  array?: {
+    /**
+     * `true` repeats the key (`a=1&a=2`), `false` joins values with commas
+     * (`a=1,2`).
+     * @default true
+     */
+    explode?: boolean
+  }
+}
 
 type ParseAs = 'json' | 'text' | 'blob' | 'arrayBuffer' | 'stream'
 
@@ -106,6 +121,8 @@ type RequestOptions<O, As extends ParseAs = ParseAs> = ParamsOption<O> &
     fetch?: (request: Request) => Promise<Response>
     /** Required by `fetch` for streamed request bodies. */
     duplex?: 'half'
+    /** Overrides the client's query serialization for this request. */
+    querySerializer?: QuerySerializerOptions
   }
 
 /**
@@ -150,6 +167,7 @@ interface HttpClientOpts {
   fetch?: (request: Request) => Promise<Response>
   headers?: Record<string, string | undefined>
   logger?: Logger
+  querySerializer?: QuerySerializerOptions
 }
 
 type AnyRequestOptions = {
@@ -164,12 +182,14 @@ type AnyRequestOptions = {
   parseAs?: ParseAs
   fetch?: (request: Request) => Promise<Response>
   duplex?: 'half'
+  querySerializer?: QuerySerializerOptions
 }
 
 function buildUrl(
   baseUrl: string,
   path: string,
-  params: AnyRequestOptions['params']
+  params: AnyRequestOptions['params'],
+  explode: boolean
 ): string {
   const pathname = path.replace(/\{([^{}]+)\}/g, (match, name: string) => {
     const value = params?.path?.[name]
@@ -187,10 +207,18 @@ function buildUrl(
     ) {
       continue
     }
-    const serialized = Array.isArray(value)
-      ? value.map((v) => encodeURIComponent(String(v))).join(',')
-      : encodeURIComponent(String(value))
-    query.push(`${encodeURIComponent(name)}=${serialized}`)
+    const key = encodeURIComponent(name)
+    if (!Array.isArray(value)) {
+      query.push(`${key}=${encodeURIComponent(String(value))}`)
+    } else if (explode) {
+      for (const v of value) {
+        query.push(`${key}=${encodeURIComponent(String(v))}`)
+      }
+    } else {
+      query.push(
+        `${key}=${value.map((v) => encodeURIComponent(String(v))).join(',')}`
+      )
+    }
   }
 
   let end = baseUrl.length
@@ -282,13 +310,20 @@ export function createHttpClient<Paths>(
     setHeaders(headers, init.headers)
     setHeaders(headers, init.params?.header)
 
-    const req = new Request(buildUrl(opts.baseUrl, path, init.params), {
-      method,
-      headers,
-      body,
-      signal: init.signal,
-      ...(init.duplex && { duplex: init.duplex }),
-    } as RequestInit)
+    const explode =
+      init.querySerializer?.array?.explode ??
+      opts.querySerializer?.array?.explode ??
+      true
+    const req = new Request(
+      buildUrl(opts.baseUrl, path, init.params, explode),
+      {
+        method,
+        headers,
+        body,
+        signal: init.signal,
+        ...(init.duplex && { duplex: init.duplex }),
+      } as RequestInit
+    )
 
     opts.logger?.info?.(`Request ${req.method} ${req.url}`)
     const response = await (init.fetch ?? baseFetch)(req)
