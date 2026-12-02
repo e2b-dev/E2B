@@ -546,6 +546,14 @@ class TestDockerignoreSemantics:
         os.symlink("real", os.path.join(test_dir, "linked"))
         assert self.relative_paths("linked", test_dir, []) == ["linked"]
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="Symlinks need privileges")
+    def test_should_not_follow_a_symlink_to_a_directory_with_globstar(self, test_dir):
+        os.makedirs(os.path.join(test_dir, "real"))
+        with open(os.path.join(test_dir, "real", "secret.txt"), "w") as f:
+            f.write("x")
+        os.symlink("real", os.path.join(test_dir, "linked"))
+        assert self.relative_paths("**/secret.txt", test_dir, []) == ["real/secret.txt"]
+
     def test_should_keep_the_files_hash_stable_when_ignored_files_grow_a_directory(
         self, test_dir
     ):

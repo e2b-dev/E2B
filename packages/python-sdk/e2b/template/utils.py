@@ -5,7 +5,8 @@ import tarfile
 import tempfile
 import json
 import stat
-from wcmatch import glob
+import fnmatch
+import glob
 import re
 import inspect
 from types import TracebackType, FrameType
@@ -203,6 +204,69 @@ def _normalize_ignore_pattern(pattern: str, context_path: str) -> str:
     return ("!" if negated else "") + pattern
 
 
+def _glob(pattern: str, root_dir: str) -> List[str]:
+    """
+    Match `pattern` against the tree under `root_dir`, returning paths relative to it.
+
+    `*`, `?` and `[...]` match within one path segment, dotfiles included, `**`
+    matches zero or more directories without following symlinked directories,
+    and a trailing `/` matches only directories.
+    """
+    pattern = normalize_path(pattern)
+    start = "/" if pattern.startswith("/") else ""
+    segments = [s for s in pattern.split("/") if s]
+    dirs_only = pattern.endswith("/")
+    found = set()
+
+    def add(relative_path: str) -> None:
+        if relative_path and (
+            not dirs_only or os.path.isdir(os.path.join(root_dir, relative_path))
+        ):
+            found.add(relative_path)
+
+    def visit(relative_path: str, segments: List[str]) -> None:
+        if not segments:
+            add(relative_path)
+            return
+        segment, rest = segments[0], segments[1:]
+        dir_path = os.path.join(root_dir, relative_path or ".")
+        join = lambda name: posixpath.join(relative_path, name)  # noqa: E731
+
+        if segment == "**":
+            # Match the next segment in the same scan that walks deeper
+            match_rest = bool(rest) and rest[0] not in (".", "..", "**")
+            if not rest:
+                add(relative_path)
+            elif not match_rest:
+                visit(relative_path, rest)
+            try:
+                with os.scandir(dir_path) as entries:
+                    for entry in entries:
+                        child = join(entry.name)
+                        if not rest:
+                            add(child)
+                        elif match_rest and fnmatch.fnmatch(entry.name, rest[0]):
+                            visit(child, rest[1:])
+                        if entry.is_dir(follow_symlinks=False):
+                            visit(child, segments)
+            except OSError:
+                pass
+        elif not glob.has_magic(segment):
+            if os.path.lexists(os.path.join(dir_path, segment)):
+                visit(join(segment), rest)
+        else:
+            try:
+                with os.scandir(dir_path) as entries:
+                    for entry in entries:
+                        if fnmatch.fnmatch(entry.name, segment):
+                            visit(join(entry.name), rest)
+            except OSError:
+                pass
+
+    visit(start, segments)
+    return list(found)
+
+
 def get_all_files_in_path(
     src: str,
     context_path: str,
@@ -251,11 +315,7 @@ def get_all_files_in_path(
                     walk(entry.path, relative_path)
 
     # Use glob to find all files/directories matching the pattern under context_path
-    files_glob = glob.glob(
-        src,
-        flags=glob.GLOBSTAR | glob.DOTMATCH,
-        root_dir=abs_context_path,
-    )
+    files_glob = _glob(src, abs_context_path)
 
     matches = []
     for file in files_glob:
