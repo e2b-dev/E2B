@@ -137,6 +137,7 @@ class VolumeApiClient {
     this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       fetch: createApiFetch(config),
+      timeoutMs: config.requestTimeoutMs,
       headers: {
         ...defaultHeaders,
         ...(config.token && { Authorization: `Bearer ${config.token}` }),

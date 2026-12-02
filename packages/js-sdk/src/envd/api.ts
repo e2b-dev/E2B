@@ -47,7 +47,7 @@ export async function checkSandboxHealth(
   envdApi: EnvdApiClient
 ): Promise<boolean | undefined> {
   const res = await envdApi.api.GET('/health', {
-    signal: AbortSignal.timeout(HEALTH_CHECK_TIMEOUT_MS),
+    timeoutMs: HEALTH_CHECK_TIMEOUT_MS,
   })
 
   if (res.response.status === 502) {
@@ -179,14 +179,15 @@ class EnvdApiClient {
   readonly version: string
 
   constructor(
-    config: Pick<ConnectionConfig, 'apiUrl' | 'logger'> & {
-      /**
-       * Sandbox-scoped envd access token, sent as the `X-Access-Token` header.
-       */
-      envdAccessToken?: string
-      fetch?: (request: Request) => ReturnType<typeof fetch>
-      headers?: Record<string, string>
-    },
+    config: Pick<ConnectionConfig, 'apiUrl' | 'logger'> &
+      Partial<Pick<ConnectionConfig, 'requestTimeoutMs'>> & {
+        /**
+         * Sandbox-scoped envd access token, sent as the `X-Access-Token` header.
+         */
+        envdAccessToken?: string
+        fetch?: (request: Request) => ReturnType<typeof fetch>
+        headers?: Record<string, string>
+      },
     metadata: {
       version: string
     }
@@ -194,6 +195,7 @@ class EnvdApiClient {
     this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       fetch: config?.fetch,
+      timeoutMs: config.requestTimeoutMs,
       headers: {
         ...config?.headers,
         ...(config.envdAccessToken && {

@@ -53,7 +53,7 @@ export class TemplatePaginator extends Paginator<TemplateInfo> {
           nextToken: this.nextToken,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     const err = handleApiError(res, TemplateError)
@@ -147,7 +147,7 @@ export class TemplateBuildPaginator extends Paginator<TemplateBuildWithTags> {
           tags: this.tags,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (isTemplateNotFound(res.error)) {

@@ -118,6 +118,7 @@ class ApiClient {
 
     this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
+      timeoutMs: config.requestTimeoutMs,
       fetch: withRetry(
         createApiFetch(config),
         config.retries,

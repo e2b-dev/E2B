@@ -240,6 +240,64 @@ describe('createHttpClient', () => {
     assert.isTrue(used?.signal.aborted)
   })
 
+  test('aborts a request after the client or per-request timeout', async () => {
+    // Holds the requests so they (and their signals) aren't garbage
+    // collected while hanging, as a real in-flight fetch would.
+    const inFlight: Request[] = []
+    const hang = (request: Request) =>
+      new Promise<Response>((_, reject) => {
+        inFlight.push(request)
+        const abort = () => reject(request.signal.reason)
+        if (request.signal.aborted) abort()
+        request.signal.addEventListener('abort', abort)
+      })
+    const params = { path: { id: '1' } }
+
+    const client = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      fetch: hang,
+      timeoutMs: 10,
+    })
+    await expect(client.GET('/items/{id}', { params })).rejects.toMatchObject({
+      name: 'TimeoutError',
+    })
+
+    const slow = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      fetch: hang,
+      timeoutMs: 60_000,
+    })
+    await expect(
+      slow.GET('/items/{id}', { params, timeoutMs: 10 })
+    ).rejects.toMatchObject({ name: 'TimeoutError' })
+
+    const controller = new AbortController()
+    const pending = slow.GET('/items/{id}', {
+      params,
+      signal: controller.signal,
+    })
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  test('timeoutMs 0 disables the client timeout', async () => {
+    const client = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      fetch: async (request) => {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        assert.isFalse(request.signal.aborted)
+        return json({ id: '1' })
+      },
+      timeoutMs: 10,
+    })
+
+    const res = await client.GET('/items/{id}', {
+      params: { path: { id: '1' } },
+      timeoutMs: 0,
+    })
+    assert.deepEqual(res.data, { id: '1' })
+  })
+
   test('logs requests and responses', async () => {
     const { client, logs } = setup(
       () => new Response(null, { status: 404, statusText: 'Not Found' })

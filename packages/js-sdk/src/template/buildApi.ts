@@ -355,7 +355,6 @@ export async function waitForBuildFinish(
     logsRefreshFrequency,
     stackTraces,
     signal,
-    requestTimeoutMs,
   }: {
     templateID: string
     buildID: string
@@ -363,7 +362,6 @@ export async function waitForBuildFinish(
     logsRefreshFrequency: number
     stackTraces: (string | undefined)[]
     signal?: AbortSignal
-    requestTimeoutMs?: number
   }
 ): Promise<void> {
   let logsOffset = 0
@@ -377,7 +375,7 @@ export async function waitForBuildFinish(
         buildID,
         logsOffset,
       },
-      buildRequestSignal(requestTimeoutMs, signal)
+      signal
     )
 
     logsOffset += buildStatus.logEntries.length

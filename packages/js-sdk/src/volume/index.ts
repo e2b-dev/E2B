@@ -139,7 +139,7 @@ export class Volume extends ClientFactory {
       body: {
         name,
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     const err = handleApiError(res, VolumeError)
@@ -211,7 +211,7 @@ export class Volume extends ClientFactory {
           volumeID: volumeId,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -244,7 +244,7 @@ export class Volume extends ClientFactory {
     const client = new ApiClient(config)
 
     const res = await client.api.GET('/volumes', {
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     const err = handleApiError(res, VolumeError)
@@ -278,7 +278,7 @@ export class Volume extends ClientFactory {
           volumeID: volumeId,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -319,7 +319,7 @@ export class Volume extends ClientFactory {
           depth: opts?.depth,
         },
       },
-      signal: config.getSignal(),
+      signal: config.signal,
     })
 
     if (res.response.status === 404) {
@@ -363,7 +363,7 @@ export class Volume extends ClientFactory {
           force: opts?.force,
         },
       },
-      signal: config.getSignal(),
+      signal: config.signal,
     })
 
     if (res.response.status === 404) {
@@ -405,7 +405,7 @@ export class Volume extends ClientFactory {
           path,
         },
       },
-      signal: config.getSignal(),
+      signal: config.signal,
     })
 
     if (res.response.status === 404) {
@@ -480,7 +480,7 @@ export class Volume extends ClientFactory {
         gid: metadata.gid,
         mode: metadata.mode,
       },
-      signal: config.getSignal(),
+      signal: config.signal,
     })
 
     if (res.response.status === 404) {
@@ -592,6 +592,7 @@ export class Volume extends ClientFactory {
           },
           parseAs: 'stream',
           signal: controller.signal,
+          timeoutMs: 0,
         })
 
         if (res.response.status === 404) {
@@ -630,7 +631,7 @@ export class Volume extends ClientFactory {
         },
       },
       parseAs: format === 'bytes' ? 'arrayBuffer' : format,
-      signal: config.getSignal(),
+      signal: config.signal,
     })
 
     if (res.response.status === 404) {
@@ -689,8 +690,6 @@ export class Volume extends ClientFactory {
     // "wire" isn't observable through fetch, and a stalled producer is the
     // caller's own code, so a stuck streamed upload is bounded server-side (or
     // via `opts.signal`). Buffered uploads keep the normal request timeout.
-    const signal = streamed ? opts?.signal : config.getSignal()
-
     const res = await client.api.PUT('/volumecontent/{volumeID}/file', {
       params: {
         path: {
@@ -708,7 +707,8 @@ export class Volume extends ClientFactory {
       headers: {
         'Content-Type': 'application/octet-stream',
       },
-      signal,
+      signal: config.signal,
+      ...(streamed && { timeoutMs: 0 }),
       // Streaming request bodies require half-duplex mode.
       ...(streamed && { duplex: 'half' as const }),
     })
@@ -750,7 +750,7 @@ export class Volume extends ClientFactory {
           path,
         },
       },
-      signal: config.getSignal(),
+      signal: config.signal,
     })
 
     if (res.response.status === 404) {

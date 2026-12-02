@@ -104,6 +104,11 @@ type RequestOpts<O, As extends ParseAs = ParseAs> = ParamsOption<O> &
   BodyOption<O> & {
     headers?: Record<string, string | undefined>
     signal?: AbortSignal
+    /**
+     * Request timeout in **milliseconds**, overriding the client's
+     * `timeoutMs`. `0` disables it.
+     */
+    timeoutMs?: number
     /** How to read a successful response body. @default 'json' */
     parseAs?: As
     /** Overrides the client's `fetch` for this request. */
@@ -188,6 +193,11 @@ export interface HttpClientOpts {
   fetch?: (request: Request) => Promise<Response>
   headers?: Record<string, string | undefined>
   querySerializer?: QuerySerializerOptions
+  /**
+   * Request timeout in **milliseconds**, combined with the request's
+   * `signal`. `0` or `undefined` disables it.
+   */
+  timeoutMs?: number
 }
 
 export type AnyRequestOpts = {
@@ -199,6 +209,7 @@ export type AnyRequestOpts = {
   body?: unknown
   headers?: Record<string, string | undefined>
   signal?: AbortSignal
+  timeoutMs?: number
   parseAs?: ParseAs
   fetch?: (request: Request) => Promise<Response>
   duplex?: 'half'

@@ -510,6 +510,7 @@ export class Filesystem {
             },
             parseAs: 'stream',
             signal: controller.signal,
+            timeoutMs: 0,
             headers,
           })
           .catch(async (err) => {
@@ -549,10 +550,8 @@ export class Filesystem {
           },
         },
         parseAs: format === 'bytes' ? 'arrayBuffer' : format,
-        signal: this.connectionConfig.getSignal(
-          opts?.requestTimeoutMs,
-          opts?.signal
-        ),
+        timeoutMs: opts?.requestTimeoutMs,
+        signal: opts?.signal,
         headers,
       })
       .catch(async (err) => {
@@ -714,13 +713,6 @@ export class Filesystem {
           // the caller's own code, so a stuck streamed upload is bounded
           // server-side (or via `writeOpts.signal`). Buffered uploads keep the
           // normal request timeout.
-          const signal = streamed
-            ? writeOpts?.signal
-            : this.connectionConfig.getSignal(
-                writeOpts?.requestTimeoutMs,
-                writeOpts?.signal
-              )
-
           const res = await this.envdApi.api
             .POST('/files', {
               params: {
@@ -731,7 +723,8 @@ export class Filesystem {
               },
               body,
               headers,
-              signal,
+              timeoutMs: streamed ? 0 : writeOpts?.requestTimeoutMs,
+              signal: writeOpts?.signal,
               fetch: this.uploadFetch,
               // Streaming request bodies require half-duplex mode.
               ...(streamed && {
@@ -791,10 +784,8 @@ export class Filesystem {
           },
           body: formData,
           headers: extraHeaders,
-          signal: this.connectionConfig.getSignal(
-            writeOpts?.requestTimeoutMs,
-            writeOpts?.signal
-          ),
+          timeoutMs: writeOpts?.requestTimeoutMs,
+          signal: writeOpts?.signal,
           fetch: this.uploadFetch,
         })
         .catch(async (err) => {

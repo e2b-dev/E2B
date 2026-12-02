@@ -133,7 +133,7 @@ export class SecretPaginator extends Paginator<SecretInfo> {
           nextToken: this.nextToken,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     const err = handleApiError(res, SecretError)
@@ -179,7 +179,7 @@ export class Secret extends ClientFactory {
         value,
         metadata: apiOpts?.metadata,
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     const err = handleApiError(res, SecretError)
@@ -223,7 +223,7 @@ export class Secret extends ClientFactory {
         value,
         metadata: apiOpts?.metadata,
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -265,7 +265,7 @@ export class Secret extends ClientFactory {
           secretID: secret,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -349,7 +349,7 @@ export class Secret extends ClientFactory {
           secretID: secret,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
