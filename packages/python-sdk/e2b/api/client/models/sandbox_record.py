@@ -4,7 +4,6 @@ from typing import Any, TypeVar, Union, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
-from dateutil.parser import isoparse
 
 from ..types import UNSET, Unset
 
@@ -106,7 +105,7 @@ class SandboxRecord:
 
         sandbox_id = d.pop("sandboxID")
 
-        started_at = isoparse(d.pop("startedAt"))
+        started_at = datetime.datetime.fromisoformat(d.pop("startedAt"))
 
         cpu_count = d.pop("cpuCount")
 
@@ -128,7 +127,7 @@ class SandboxRecord:
             try:
                 if not isinstance(data, str):
                     raise TypeError()
-                stopped_at_type_0 = isoparse(data)
+                stopped_at_type_0 = datetime.datetime.fromisoformat(data)
 
                 return stopped_at_type_0
             except:  # noqa: E722

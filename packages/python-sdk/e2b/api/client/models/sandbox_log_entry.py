@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
-from dateutil.parser import isoparse
 
 from ..models.log_level import LogLevel
 
@@ -58,7 +57,7 @@ class SandboxLogEntry:
         from ..models.sandbox_log_entry_fields import SandboxLogEntryFields
 
         d = dict(src_dict)
-        timestamp = isoparse(d.pop("timestamp"))
+        timestamp = datetime.datetime.fromisoformat(d.pop("timestamp"))
 
         message = d.pop("message")
 

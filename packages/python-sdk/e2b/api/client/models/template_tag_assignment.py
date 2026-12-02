@@ -5,7 +5,6 @@ from uuid import UUID
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
-from dateutil.parser import isoparse
 
 T = TypeVar("T", bound="TemplateTagAssignment")
 
@@ -64,9 +63,9 @@ class TemplateTagAssignment:
 
         build_id = UUID(d.pop("buildId"))
 
-        assigned_at = isoparse(d.pop("assignedAt"))
+        assigned_at = datetime.datetime.fromisoformat(d.pop("assignedAt"))
 
-        build_created_at = isoparse(d.pop("buildCreatedAt"))
+        build_created_at = datetime.datetime.fromisoformat(d.pop("buildCreatedAt"))
 
         def _parse_build_finished_at(data: object) -> Union[None, datetime.datetime]:
             if data is None:
@@ -74,7 +73,7 @@ class TemplateTagAssignment:
             try:
                 if not isinstance(data, str):
                     raise TypeError()
-                build_finished_at_type_0 = isoparse(data)
+                build_finished_at_type_0 = datetime.datetime.fromisoformat(data)
 
                 return build_finished_at_type_0
             except:  # noqa: E722

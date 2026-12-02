@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Any, TypeVar, Union, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
-from dateutil.parser import isoparse
 
 from ..models.template_build_status import TemplateBuildStatus
 from ..types import UNSET, Unset
@@ -130,9 +129,9 @@ class TemplateV2:
 
         public = d.pop("public")
 
-        created_at = isoparse(d.pop("createdAt"))
+        created_at = datetime.datetime.fromisoformat(d.pop("createdAt"))
 
-        updated_at = isoparse(d.pop("updatedAt"))
+        updated_at = datetime.datetime.fromisoformat(d.pop("updatedAt"))
 
         def _parse_created_by(data: object) -> Union["TeamUser", None]:
             if data is None:
@@ -155,7 +154,7 @@ class TemplateV2:
             try:
                 if not isinstance(data, str):
                     raise TypeError()
-                last_spawned_at_type_0 = isoparse(data)
+                last_spawned_at_type_0 = datetime.datetime.fromisoformat(data)
 
                 return last_spawned_at_type_0
             except:  # noqa: E722

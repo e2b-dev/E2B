@@ -1,0 +1,31 @@
+{% macro construct_function(property, source) %}
+datetime.datetime.fromisoformat({{ source }})
+{% endmacro %}
+
+{% from "property_templates/property_macros.py.jinja" import construct_template %}
+
+{% macro construct(property, source) %}
+{{ construct_template(construct_function, property, source) }}
+{% endmacro %}
+
+{% macro check_type_for_construct(property, source) %}isinstance({{ source }}, str){% endmacro %}
+
+{% macro transform(property, source, destination, declare_type=True) %}
+{% set transformed = source + ".isoformat()" %}
+{% if property.required %}
+{{ destination }} = {{ transformed }}
+{%- else %}
+{% if declare_type %}
+{% set type_annotation = property.get_type_string(json=True) %}
+{{ destination }}: {{ type_annotation }} = UNSET
+{% else %}
+{{ destination }} = UNSET
+{% endif %}
+if not isinstance({{ source }}, Unset):
+    {{ destination }} = {{ transformed }}
+{%- endif %}
+{% endmacro %}
+
+{% macro multipart(property, source, name) %}
+files.append(({{ name }}, (None, {{ source }}.isoformat().encode(), "text/plain")))
+{% endmacro %}

@@ -5,7 +5,6 @@ from uuid import UUID
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
-from dateutil.parser import isoparse
 
 from ..models.template_build_status import TemplateBuildStatus
 from ..types import UNSET, Unset
@@ -106,9 +105,9 @@ class TemplateBuildWithTags:
 
         status = TemplateBuildStatus(d.pop("status"))
 
-        created_at = isoparse(d.pop("createdAt"))
+        created_at = datetime.datetime.fromisoformat(d.pop("createdAt"))
 
-        updated_at = isoparse(d.pop("updatedAt"))
+        updated_at = datetime.datetime.fromisoformat(d.pop("updatedAt"))
 
         cpu_count = d.pop("cpuCount")
 
@@ -121,7 +120,7 @@ class TemplateBuildWithTags:
         if isinstance(_finished_at, Unset):
             finished_at = UNSET
         else:
-            finished_at = isoparse(_finished_at)
+            finished_at = datetime.datetime.fromisoformat(_finished_at)
 
         max_cpu_count = d.pop("maxCpuCount", UNSET)
 

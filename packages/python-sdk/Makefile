@@ -6,6 +6,7 @@ generate-api:
 	rm -rf e2b/api/client
 	mv e2b/api/api/e2b_api_client e2b/api/client
 	rm -rf e2b/api/api
+	ruff check --select F401 --fix --quiet e2b/api/client
 	ruff format .
 
 generate-volume-api:
@@ -14,6 +15,7 @@ generate-volume-api:
 	rm -rf e2b/volume/client
 	mv e2b/volume/api/e2b_api_client e2b/volume/client
 	rm -rf e2b/volume/api
+	ruff check --select F401 --fix --quiet e2b/volume/client
 	ruff format .
 
 # Requires `buf` and the codegen dependency group (`make init`), which

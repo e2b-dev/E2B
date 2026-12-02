@@ -4,7 +4,6 @@ from typing import Any, TypeVar, Union
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
-from dateutil.parser import isoparse
 
 from ..models.volume_entry_stat_type import VolumeEntryStatType
 from ..types import UNSET, Unset
@@ -103,11 +102,11 @@ class VolumeEntryStat:
 
         gid = d.pop("gid")
 
-        atime = isoparse(d.pop("atime"))
+        atime = datetime.datetime.fromisoformat(d.pop("atime"))
 
-        mtime = isoparse(d.pop("mtime"))
+        mtime = datetime.datetime.fromisoformat(d.pop("mtime"))
 
-        ctime = isoparse(d.pop("ctime"))
+        ctime = datetime.datetime.fromisoformat(d.pop("ctime"))
 
         target = d.pop("target", UNSET)
 

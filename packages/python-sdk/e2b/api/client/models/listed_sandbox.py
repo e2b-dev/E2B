@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Any, TypeVar, Union, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
-from dateutil.parser import isoparse
 
 from ..models.sandbox_state import SandboxState
 from ..types import UNSET, Unset
@@ -145,9 +144,9 @@ class ListedSandbox:
 
         client_id = d.pop("clientID")
 
-        started_at = isoparse(d.pop("startedAt"))
+        started_at = datetime.datetime.fromisoformat(d.pop("startedAt"))
 
-        end_at = isoparse(d.pop("endAt"))
+        end_at = datetime.datetime.fromisoformat(d.pop("endAt"))
 
         cpu_count = d.pop("cpuCount")
 
@@ -174,7 +173,7 @@ class ListedSandbox:
             try:
                 if not isinstance(data, str):
                     raise TypeError()
-                expires_at_type_0 = isoparse(data)
+                expires_at_type_0 = datetime.datetime.fromisoformat(data)
 
                 return expires_at_type_0
             except:  # noqa: E722
