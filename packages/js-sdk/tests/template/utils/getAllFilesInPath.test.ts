@@ -10,7 +10,15 @@ import {
 } from 'vitest'
 import { createHash, randomBytes } from 'crypto'
 import fs, { statSync } from 'fs'
-import { appendFile, writeFile, mkdir, mkdtemp, rm, symlink } from 'fs/promises'
+import {
+  appendFile,
+  chmod,
+  writeFile,
+  mkdir,
+  mkdtemp,
+  rm,
+  symlink,
+} from 'fs/promises'
 import { tmpdir } from 'os'
 import { join, basename, relative, resolve } from 'path'
 import {
@@ -660,6 +668,22 @@ describe('getAllFilesInPath source patterns', () => {
     await writeFile(join(testDir, '5.txt'), 'x')
     expect(await getAllFilesInPath('[\\d].txt', testDir, [])).toEqual(['d.txt'])
   })
+
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'should find a literal path under an unreadable directory',
+    async () => {
+      await mkdir(join(testDir, 'locked'))
+      await writeFile(join(testDir, 'locked', 'f.txt'), 'x')
+      await chmod(join(testDir, 'locked'), 0o311)
+      try {
+        expect(await getAllFilesInPath('locked/f.txt', testDir, [])).toEqual([
+          'locked/f.txt',
+        ])
+      } finally {
+        await chmod(join(testDir, 'locked'), 0o755)
+      }
+    }
+  )
 
   test('should match nothing for an empty source', async () => {
     await writeFile(join(testDir, 'a.txt'), 'x')

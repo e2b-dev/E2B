@@ -300,6 +300,10 @@ async function findSourceMatches(
     )
   }
 
+  const literals = segments.map(
+    (segment) => segment !== '..' && !/[*?[\\]/.test(segment)
+  )
+
   const matches = new Map<string, boolean>()
   const visited = new Set<string>()
   const walk = async (
@@ -317,8 +321,34 @@ async function findSourceMatches(
     }
     visited.add(key)
 
-    const entries = await readDir(contextPath, dir)
     const isLast = index === segments.length - 1
+    const entries = await fs.promises
+      .readdir(path.join(contextPath, dir), { withFileTypes: true })
+      .catch(() => undefined)
+    if (!entries) {
+      if (literals[index]) {
+        // Like glob, a literal segment can be looked up without listing its
+        // parent, such as a directory that is searchable but not readable
+        const child = joinRelative(dir, segments[index])
+        const stats = await fs.promises
+          .lstat(path.join(contextPath, child))
+          .catch(() => undefined)
+        if (!stats) {
+          return
+        }
+        if (isLast) {
+          matches.set(child, stats.isDirectory())
+        } else if (
+          !ignore.childrenIgnored(child) &&
+          (stats.isDirectory() ||
+            (stats.isSymbolicLink() &&
+              (await isDirectoryPath(contextPath, child))))
+        ) {
+          await walk(child, stats.isDirectory(), index + 1)
+        }
+      }
+      return
+    }
     if (segments[index] === '**') {
       await walk(dir, isDirectory, index + 1)
       await Promise.all(
