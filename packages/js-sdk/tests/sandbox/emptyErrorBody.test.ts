@@ -1,14 +1,14 @@
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest'
 
 import { http, HttpResponse } from 'msw'
-import { setupServer } from 'msw/node'
 
 import { Sandbox, SandboxNotFoundError } from '../../src'
+import { setupMockApi } from '../mockApi'
 import { apiUrl, TEST_API_KEY } from '../setup'
 
 // Proxies can answer with a status and no body, so the SDK must branch on the
 // status rather than on the parsed error.
-const server = setupServer(
+const server = setupMockApi(
   http.delete(
     apiUrl('/sandboxes/:sandboxID'),
     () => new HttpResponse(null, { status: 404 })
