@@ -6,7 +6,7 @@ import {
   defaultUsername,
   Username,
 } from '../connectionConfig'
-import { EnvdApiClient, handleEnvdApiError } from '../envd/api'
+import { EnvdApiClient } from '../envd/api'
 import { rejectProxyUnavailableResponse } from '../envd/rpc'
 import { createEnvdFetch, createEnvdRpcFetch } from '../envd/http2'
 import { createRpcLogger } from '../logs'
@@ -32,7 +32,12 @@ import {
 } from './sandboxApi'
 import { getSignature } from './signature'
 import { compareVersions } from 'compare-versions'
-import { InvalidArgumentError, SandboxError, TemplateError } from '../errors'
+import {
+  InvalidArgumentError,
+  SandboxError,
+  SandboxNotRunningError,
+  TemplateError,
+} from '../errors'
 import { ENVD_DEBUG_FALLBACK, ENVD_DEFAULT_USER } from '../envd/versions'
 import { shellQuote } from '../utils'
 
@@ -576,17 +581,18 @@ export class Sandbox extends SandboxApi {
   async isRunning(
     opts?: Pick<ConnectionOpts, 'requestTimeoutMs' | 'signal'>
   ): Promise<boolean> {
-    const res = await this.envdApi.api.GET('/health', {
-      timeoutMs: opts?.requestTimeoutMs,
-      signal: opts?.signal,
-    })
-
-    if (res.response.status == 502) {
-      return false
-    }
-
-    const err = await handleEnvdApiError(res)
-    if (err) {
+    try {
+      await this.envdApi.api.GET('/health', {
+        timeoutMs: opts?.requestTimeoutMs,
+        signal: opts?.signal,
+        errors: {
+          502: () => new SandboxNotRunningError('Sandbox is not running'),
+        },
+      })
+    } catch (err) {
+      if (err instanceof SandboxNotRunningError) {
+        return false
+      }
       throw err
     }
 

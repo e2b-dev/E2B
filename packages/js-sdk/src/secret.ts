@@ -1,4 +1,4 @@
-import { ApiClient, components, handleApiError } from './api'
+import { ApiClient, components } from './api'
 import {
   ClientFactory,
   ConnectionConfig,
@@ -124,7 +124,7 @@ export class SecretPaginator extends Paginator<SecretInfo> {
 
     const apiOpts = ConnectionConfig.mergeOpts(this.opts, opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: SecretError })
 
     const res = await client.api.GET('/secrets', {
       params: {
@@ -135,11 +135,6 @@ export class SecretPaginator extends Paginator<SecretInfo> {
       },
       signal: apiOpts?.signal,
     })
-
-    const err = handleApiError(res, SecretError)
-    if (err) {
-      throw err
-    }
 
     this.updatePagination(res.response)
 
@@ -171,7 +166,7 @@ export class Secret extends ClientFactory {
   ): Promise<SecretInfo> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: SecretError })
 
     const res = await client.api.POST('/secrets', {
       body: {
@@ -181,11 +176,6 @@ export class Secret extends ClientFactory {
       },
       signal: apiOpts?.signal,
     })
-
-    const err = handleApiError(res, SecretError)
-    if (err) {
-      throw err
-    }
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -211,7 +201,7 @@ export class Secret extends ClientFactory {
   ): Promise<SecretInfo> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: SecretError })
 
     const res = await client.api.POST('/secrets/{secretID}', {
       params: {
@@ -224,16 +214,10 @@ export class Secret extends ClientFactory {
         metadata: apiOpts?.metadata,
       },
       signal: apiOpts?.signal,
+      errors: {
+        404: () => new SecretNotFoundError(`Secret ${secret} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new SecretNotFoundError(`Secret ${secret} not found`)
-    }
-
-    const err = handleApiError(res, SecretError)
-    if (err) {
-      throw err
-    }
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -257,7 +241,7 @@ export class Secret extends ClientFactory {
   ): Promise<SecretInfo> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: SecretError })
 
     const res = await client.api.GET('/secrets/{secretID}', {
       params: {
@@ -266,16 +250,10 @@ export class Secret extends ClientFactory {
         },
       },
       signal: apiOpts?.signal,
+      errors: {
+        404: () => new SecretNotFoundError(`Secret ${secret} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new SecretNotFoundError(`Secret ${secret} not found`)
-    }
-
-    const err = handleApiError(res, SecretError)
-    if (err) {
-      throw err
-    }
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -341,23 +319,24 @@ export class Secret extends ClientFactory {
   ): Promise<boolean> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: SecretError })
 
-    const res = await client.api.DELETE('/secrets/{secretID}', {
-      params: {
-        path: {
-          secretID: secret,
+    try {
+      await client.api.DELETE('/secrets/{secretID}', {
+        params: {
+          path: {
+            secretID: secret,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-    })
-
-    if (res.response.status === 404) {
-      return false
-    }
-
-    const err = handleApiError(res, SecretError)
-    if (err) {
+        signal: apiOpts?.signal,
+        errors: {
+          404: () => new SecretNotFoundError(`Secret ${secret} not found`),
+        },
+      })
+    } catch (err) {
+      if (err instanceof SecretNotFoundError) {
+        return false
+      }
       throw err
     }
 

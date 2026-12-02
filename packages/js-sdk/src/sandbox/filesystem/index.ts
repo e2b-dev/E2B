@@ -20,10 +20,11 @@ import { createEnvdUploadFetch } from '../../envd/http2'
 import {
   checkSandboxHealth,
   EnvdApiClient,
-  handleEnvdApiError,
+  envdApiError,
   handleEnvdApiFetchError,
   handleWatchDirStartEvent,
 } from '../../envd/api'
+import type { ToError } from '../../http/types'
 import {
   authenticationHeader,
   handleRpcErrorWithHealthCheck,
@@ -81,12 +82,8 @@ async function handleFilesystemRpcError(
   )
 }
 
-function handleFilesystemEnvdApiError(res: {
-  error?: { message?: string } | string
-  response: Response
-}) {
-  return handleEnvdApiError(res, FILESYSTEM_HTTP_ERROR_MAP)
-}
+const filesystemEnvdApiError: ToError = (result) =>
+  envdApiError(result, FILESYSTEM_HTTP_ERROR_MAP)
 
 /**
  * Sandbox filesystem object information.
@@ -512,6 +509,10 @@ export class Filesystem {
             signal: controller.signal,
             timeoutMs: 0,
             headers,
+            toError: (result) => {
+              cleanup()
+              return filesystemEnvdApiError(result)
+            },
           })
           .catch(async (err) => {
             // Map a dropped connection during the handshake (e.g. killed
@@ -519,12 +520,6 @@ export class Filesystem {
             // non-stream read path below.
             throw await handleEnvdApiFetchError(err, this.checkHealth)
           })
-
-        const err = await handleFilesystemEnvdApiError(res)
-        if (err) {
-          cleanup()
-          throw err
-        }
 
         return wrapStreamWithConnectionCleanup(
           res.data as ReadableStream<Uint8Array> | null,
@@ -553,15 +548,11 @@ export class Filesystem {
         timeoutMs: opts?.requestTimeoutMs,
         signal: opts?.signal,
         headers,
+        toError: filesystemEnvdApiError,
       })
       .catch(async (err) => {
         throw await handleEnvdApiFetchError(err, this.checkHealth)
       })
-
-    const err = await handleFilesystemEnvdApiError(res)
-    if (err) {
-      throw err
-    }
 
     // When the file is empty, the response body is skipped and `res.data` is
     // `undefined`. Return the proper empty value for the requested format.
@@ -730,6 +721,7 @@ export class Filesystem {
               ...(streamed && {
                 duplex: 'half' as const,
               }),
+              toError: filesystemEnvdApiError,
             })
             .catch(async (err) => {
               // fetch reports an error raised while reading a streamed body as
@@ -740,11 +732,6 @@ export class Filesystem {
               }
               throw await handleEnvdApiFetchError(err, this.checkHealth)
             })
-
-          const err = await handleFilesystemEnvdApiError(res)
-          if (err) {
-            throw err
-          }
 
           const files = res.data as WriteInfo[]
           if (!files || files.length === 0) {
@@ -787,15 +774,11 @@ export class Filesystem {
           timeoutMs: writeOpts?.requestTimeoutMs,
           signal: writeOpts?.signal,
           fetch: this.uploadFetch,
+          toError: filesystemEnvdApiError,
         })
         .catch(async (err) => {
           throw await handleEnvdApiFetchError(err, this.checkHealth)
         })
-
-      const err = await handleFilesystemEnvdApiError(res)
-      if (err) {
-        throw err
-      }
 
       const files = res.data as WriteInfo[]
       if (!files || files.length === 0) {

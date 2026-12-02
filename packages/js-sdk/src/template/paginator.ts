@@ -1,4 +1,4 @@
-import { ApiClient, handleApiError } from '../api'
+import { ApiClient, apiError } from '../api'
 import { ConnectionConfig, ConnectionOpts } from '../connectionConfig'
 import {
   InvalidArgumentError,
@@ -44,7 +44,7 @@ export class TemplatePaginator extends Paginator<TemplateInfo> {
 
     const apiOpts = ConnectionConfig.mergeOpts(this.opts, opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: TemplateError })
 
     const res = await client.api.GET('/v2/templates', {
       params: {
@@ -55,11 +55,6 @@ export class TemplatePaginator extends Paginator<TemplateInfo> {
       },
       signal: apiOpts?.signal,
     })
-
-    const err = handleApiError(res, TemplateError)
-    if (err) {
-      throw err
-    }
 
     this.updatePagination(res.response)
 
@@ -133,7 +128,7 @@ export class TemplateBuildPaginator extends Paginator<TemplateBuildWithTags> {
 
     const apiOpts = ConnectionConfig.mergeOpts(this.opts, opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: TemplateError })
 
     const res = await client.api.GET('/templates/{templateID}/builds', {
       params: {
@@ -148,16 +143,13 @@ export class TemplateBuildPaginator extends Paginator<TemplateBuildWithTags> {
         },
       },
       signal: apiOpts?.signal,
+      errors: {
+        404: (result) =>
+          isTemplateNotFound(result.error)
+            ? new TemplateNotFoundError(`Template '${this.nameOrId}' not found`)
+            : apiError(result, TemplateError),
+      },
     })
-
-    if (isTemplateNotFound(res.error)) {
-      throw new TemplateNotFoundError(`Template '${this.nameOrId}' not found`)
-    }
-
-    const err = handleApiError(res, TemplateError)
-    if (err) {
-      throw err
-    }
 
     this.updatePagination(res.response)
 

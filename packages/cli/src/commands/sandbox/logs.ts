@@ -6,7 +6,6 @@ import * as chalk from 'chalk'
 import { apiClient, connectionConfig } from 'src/api'
 import { asBold, asTimestamp, withUnderline } from 'src/utils/format'
 import { wait } from 'src/utils/wait'
-import { handleE2BRequestError } from '../../utils/errors'
 import { Format, parseFormat } from 'src/options'
 import { zodParser } from 'src/validation'
 import { z } from 'zod'
@@ -248,8 +247,6 @@ async function listSandboxLogs({
       },
     },
   })
-
-  handleE2BRequestError(res, 'Error while getting sandbox logs')
 
   return res.data.logs
 }

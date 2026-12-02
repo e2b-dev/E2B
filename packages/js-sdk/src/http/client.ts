@@ -14,6 +14,7 @@ import type {
   HttpClientOpts,
   Middleware,
   MiddlewareParams,
+  ToError,
 } from './types'
 import {
   buildUrl,
@@ -28,8 +29,12 @@ import { isAsyncIterable, isReadableStreamLike } from '../is'
 import { fetchWithRetry, type RetryOpts } from '../retry'
 
 export function createHttpClient<Paths>(
+  opts: HttpClientOpts & { toError: ToError }
+): HttpClient<Paths, true>
+export function createHttpClient<Paths>(opts: HttpClientOpts): HttpClient<Paths>
+export function createHttpClient<Paths>(
   opts: HttpClientOpts
-): HttpClient<Paths> {
+): HttpClient<Paths, boolean> {
   const baseFetch =
     opts.fetch ?? ((request: Request) => globalThis.fetch(request))
   let middlewares: Middleware[] = []
@@ -134,7 +139,7 @@ export function createHttpClient<Paths>(
     if (hasEmptyBody(response, method)) {
       return response.ok
         ? { data: undefined, response }
-        : { error: undefined, response }
+        : fail({ error: undefined, response })
     }
 
     if (response.ok) {
@@ -144,7 +149,16 @@ export function createHttpClient<Paths>(
       }
     }
 
-    return { error: await readError(response), response }
+    return fail({ error: await readError(response), response })
+
+    function fail(result: { error: unknown; response: Response }) {
+      const toError =
+        init.errors?.[result.response.status] ?? init.toError ?? opts.toError
+      if (toError) {
+        throw toError(result)
+      }
+      return result
+    }
   }
 
   const method =
@@ -164,5 +178,5 @@ export function createHttpClient<Paths>(
     eject(...middleware: Middleware[]) {
       middlewares = middlewares.filter((m) => !middleware.includes(m))
     },
-  } as HttpClient<Paths>
+  } as HttpClient<Paths, boolean>
 }

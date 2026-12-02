@@ -1,12 +1,13 @@
 import fs from 'node:fs'
 import stream from 'node:stream'
 
-import { ApiClient, handleApiError, components } from '../api'
+import { ApiClient, apiError, components } from '../api'
 import { buildRequestSignal } from '../connectionConfig'
 import { loadUndici } from '../undici'
 import {
   BuildError,
   FileUploadError,
+  SandboxError,
   TemplateError,
   TemplateNotFoundError,
 } from '../errors'
@@ -82,12 +83,8 @@ export async function requestBuild(
       minFreeDiskMb,
     },
     signal,
+    toError: (result) => apiError(result, BuildError),
   })
-
-  const error = handleApiError(requestBuildRes, BuildError)
-  if (error) {
-    throw error
-  }
 
   if (!requestBuildRes.data) {
     throw new BuildError('Failed to request build')
@@ -112,13 +109,9 @@ export async function getFileUploadLink(
         },
       },
       signal,
+      toError: (result) => apiError(result, FileUploadError, stackTrace),
     }
   )
-
-  const error = handleApiError(fileUploadLinkRes, FileUploadError, stackTrace)
-  if (error) {
-    throw error
-  }
 
   if (!fileUploadLinkRes.data) {
     throw new FileUploadError('Failed to get file upload link', stackTrace)
@@ -233,24 +226,17 @@ export async function triggerBuild(
   { templateID, buildID, template }: TriggerBuildInput,
   signal?: AbortSignal
 ) {
-  const triggerBuildRes = await client.api.POST(
-    '/v2/templates/{templateID}/builds/{buildID}',
-    {
-      params: {
-        path: {
-          templateID,
-          buildID,
-        },
+  await client.api.POST('/v2/templates/{templateID}/builds/{buildID}', {
+    params: {
+      path: {
+        templateID,
+        buildID,
       },
-      body: template,
-      signal,
-    }
-  )
-
-  const error = handleApiError(triggerBuildRes, BuildError)
-  if (error) {
-    throw error
-  }
+    },
+    body: template,
+    signal,
+    toError: (result) => apiError(result, BuildError),
+  })
 }
 
 function mapLogEntry(
@@ -290,13 +276,9 @@ export async function getBuildStatus(
         },
       },
       signal,
+      toError: (result) => apiError(result, BuildError),
     }
   )
-
-  const error = handleApiError(buildStatusRes, BuildError)
-  if (error) {
-    throw error
-  }
 
   if (!buildStatusRes.data) {
     throw new BuildError('Failed to get build status')
@@ -317,33 +299,28 @@ export async function checkAliasExists(
   { alias }: CheckAliasExistsInput,
   signal?: AbortSignal
 ): Promise<boolean> {
-  const aliasRes = await client.api.GET('/templates/aliases/{alias}', {
-    params: {
-      path: {
-        alias,
+  try {
+    const aliasRes = await client.api.GET('/templates/aliases/{alias}', {
+      params: {
+        path: {
+          alias,
+        },
       },
-    },
-    signal,
-  })
+      signal,
+    })
 
-  // If we get a NotFound, the alias doesn't exist
-  if (aliasRes.response.status === 404) {
-    return false
+    // If we get Ok with data, you are owner and the alias exists
+    return aliasRes.data !== undefined
+  } catch (err) {
+    // NotFound: the alias doesn't exist. Forbidden: it exists, but you are not the owner.
+    if (
+      err instanceof SandboxError &&
+      (err.statusCode === 404 || err.statusCode === 403)
+    ) {
+      return err.statusCode === 403
+    }
+    throw err
   }
-
-  // If we get a Forbidden, alias exists, but you are not owner
-  if (aliasRes.response.status === 403) {
-    return true
-  }
-
-  // Handle other errors
-  const error = handleApiError(aliasRes, TemplateError)
-  if (error) {
-    throw error
-  }
-
-  // If we get Ok with data, you are owner and the alias exists
-  return aliasRes.data !== undefined
 }
 
 export async function waitForBuildFinish(
@@ -443,11 +420,6 @@ export async function assignTags(
     signal,
   })
 
-  const error = handleApiError(res, TemplateError)
-  if (error) {
-    throw error
-  }
-
   if (!res.data) {
     throw new TemplateError('Failed to assign tags')
   }
@@ -463,15 +435,10 @@ export async function removeTags(
   { name, tags }: { name: string; tags: string[] },
   signal?: AbortSignal
 ): Promise<void> {
-  const res = await client.api.DELETE('/templates/tags', {
+  await client.api.DELETE('/templates/tags', {
     body: { name, tags },
     signal,
   })
-
-  const error = handleApiError(res, TemplateError)
-  if (error) {
-    throw error
-  }
 }
 
 export async function getTemplateTags(
@@ -487,11 +454,6 @@ export async function getTemplateTags(
     },
     signal,
   })
-
-  const error = handleApiError(res, TemplateError)
-  if (error) {
-    throw error
-  }
 
   if (!res.data) {
     throw new TemplateError('Failed to get template tags')
@@ -516,16 +478,13 @@ export async function getTemplateInfo(
       },
     },
     signal,
+    errors: {
+      404: (result) =>
+        isTemplateNotFound(result.error)
+          ? new TemplateNotFoundError(`Template '${templateID}' not found`)
+          : apiError(result, TemplateError),
+    },
   })
-
-  if (isTemplateNotFound(res.error)) {
-    throw new TemplateNotFoundError(`Template '${templateID}' not found`)
-  }
-
-  const error = handleApiError(res, TemplateError)
-  if (error) {
-    throw error
-  }
 
   if (!res.data) {
     throw new TemplateError('Failed to get template info')
@@ -539,22 +498,20 @@ export async function deleteTemplate(
   { templateID }: { templateID: string },
   signal?: AbortSignal
 ): Promise<boolean> {
-  const res = await client.api.DELETE('/templates/{templateID}', {
-    params: {
-      path: {
-        templateID,
+  try {
+    await client.api.DELETE('/templates/{templateID}', {
+      params: {
+        path: {
+          templateID,
+        },
       },
-    },
-    signal,
-  })
-
-  if (res.response.status === 404) {
-    return false
-  }
-
-  const error = handleApiError(res, TemplateError)
-  if (error) {
-    throw error
+      signal,
+    })
+  } catch (err) {
+    if (err instanceof SandboxError && err.statusCode === 404) {
+      return false
+    }
+    throw err
   }
 
   return true

@@ -46,23 +46,29 @@ const HEALTH_CHECK_TIMEOUT_MS = 5_000
 export async function checkSandboxHealth(
   envdApi: EnvdApiClient
 ): Promise<boolean | undefined> {
-  const res = await envdApi.api.GET('/health', {
-    timeoutMs: HEALTH_CHECK_TIMEOUT_MS,
-  })
-
-  if (res.response.status === 502) {
-    const err = formatSandboxUnavailableError(getEnvdApiErrorMessage(res))
+  try {
+    await envdApi.api.GET('/health', {
+      timeoutMs: HEALTH_CHECK_TIMEOUT_MS,
+      errors: {
+        502: (result) =>
+          formatSandboxUnavailableError(getEnvdApiErrorMessage(result)),
+      },
+      toError: () => new UnknownHealthError(),
+    })
+    return true
+  } catch (err) {
     if (err instanceof SandboxNotRunningError) {
       return false
     }
+    if (err instanceof UnknownHealthError) {
+      return undefined
+    }
     throw err
   }
-  if (res.response.ok) {
-    return true
-  }
-
-  return undefined
 }
+
+/** The health endpoint answered with a status that tells nothing about the sandbox state. */
+class UnknownHealthError extends Error {}
 
 /**
  * Checks whether a `fetch` rejection is a transport-level failure of the request to
@@ -105,47 +111,34 @@ export async function handleEnvdApiFetchError(
  * JSON body, else its text body, else its status text.
  */
 function getEnvdApiErrorMessage(res: {
-  error?: ApiError
+  error: unknown
   response: Response
 }): string {
-  const message = typeof res.error === 'string' ? res.error : res.error?.message
+  const error = res.error as ApiError | undefined
+  const message = typeof error === 'string' ? error : error?.message
   return message || res.response.statusText
 }
 
 /**
- * Handles errors from envd API responses by mapping HTTP status codes to specific error types.
+ * Maps a non-2xx envd API response to the matching error type. {@link EnvdApiClient}
+ * throws it for every failed request.
  *
  * @param res - The API response object containing an optional error and the raw `Response`.
  * @param errorMap - Optional map of HTTP status codes to error factory functions that override the defaults.
  * @returns The corresponding `Error` instance if an error is present, or `undefined` if the response is successful.
  */
-export async function handleEnvdApiError(
-  res: {
-    error?: ApiError
-    response: Response
-  },
+export function envdApiError(
+  result: { error: unknown; response: Response },
   errorMap?: Record<number, (message: string) => Error>
-) {
-  // `error` is undefined for non-2xx responses without content, so check the
-  // status instead
-  if (res.response.ok) {
-    return
-  }
+): Error {
+  const message = getEnvdApiErrorMessage(result)
+  const status = result.response.status
 
-  const message = getEnvdApiErrorMessage(res)
-
-  // Check if a custom error mapping is provided for this error code
-  if (errorMap && res.response.status in errorMap) {
-    return errorMap[res.response.status]?.(message)
-  }
-
-  // Check if there is a default error mapping for this error code
-  if (res.response.status in DEFAULT_ERROR_MAP) {
-    return DEFAULT_ERROR_MAP[res.response.status]?.(message)
-  }
-
-  // Fallback to a generic SandboxError if no specific mapping is found
-  return new SandboxError(`${res.response.status}: ${message}`)
+  return (
+    errorMap?.[status]?.(message) ??
+    DEFAULT_ERROR_MAP[status]?.(message) ??
+    new SandboxError(`${status}: ${message}`)
+  )
 }
 
 export async function handleProcessStartEvent(
@@ -175,7 +168,7 @@ export async function handleWatchDirStartEvent(
 }
 
 class EnvdApiClient {
-  readonly api: HttpClient<paths>
+  readonly api: HttpClient<paths, true>
   readonly version: string
 
   constructor(
@@ -202,6 +195,7 @@ class EnvdApiClient {
           'X-Access-Token': config.envdAccessToken,
         }),
       },
+      toError: (result) => envdApiError(result),
     })
     this.version = metadata.version
 

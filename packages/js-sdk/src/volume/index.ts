@@ -1,4 +1,4 @@
-import { ApiClient, handleApiError, components as ApiComponents } from '../api'
+import { ApiClient, apiError, components as ApiComponents } from '../api'
 import {
   VolumeApiClient,
   VolumeApiComponents,
@@ -133,7 +133,7 @@ export class Volume extends ClientFactory {
   ): Promise<InstanceType<V>> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: VolumeError })
 
     const res = await client.api.POST('/volumes', {
       body: {
@@ -141,11 +141,6 @@ export class Volume extends ClientFactory {
       },
       signal: apiOpts?.signal,
     })
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
-      throw err
-    }
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -203,7 +198,7 @@ export class Volume extends ClientFactory {
   ): Promise<VolumeAndToken> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: VolumeError })
 
     const res = await client.api.GET('/volumes/{volumeID}', {
       params: {
@@ -212,16 +207,10 @@ export class Volume extends ClientFactory {
         },
       },
       signal: apiOpts?.signal,
+      errors: {
+        404: () => new VolumeNotFoundError(`Volume ${volumeId} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new VolumeNotFoundError(`Volume ${volumeId} not found`)
-    }
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
-      throw err
-    }
 
     return {
       volumeId: res.data!.volumeID,
@@ -241,16 +230,11 @@ export class Volume extends ClientFactory {
   static async list(opts?: ConnectionOpts): Promise<VolumeInfo[]> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: VolumeError })
 
     const res = await client.api.GET('/volumes', {
       signal: apiOpts?.signal,
     })
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
-      throw err
-    }
 
     return (res.data ?? []).map((vol: ApiComponents['schemas']['Volume']) => ({
       volumeId: vol.volumeID,
@@ -270,23 +254,24 @@ export class Volume extends ClientFactory {
   ): Promise<boolean> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const client = new ApiClient(config, { errorClass: VolumeError })
 
-    const res = await client.api.DELETE('/volumes/{volumeID}', {
-      params: {
-        path: {
-          volumeID: volumeId,
+    try {
+      await client.api.DELETE('/volumes/{volumeID}', {
+        params: {
+          path: {
+            volumeID: volumeId,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-    })
-
-    if (res.response.status === 404) {
-      return false
-    }
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
+        signal: apiOpts?.signal,
+        errors: {
+          404: () => new VolumeNotFoundError(`Volume ${volumeId} not found`),
+        },
+      })
+    } catch (err) {
+      if (err instanceof VolumeNotFoundError) {
+        return false
+      }
       throw err
     }
 
@@ -320,16 +305,10 @@ export class Volume extends ClientFactory {
         },
       },
       signal: config.signal,
+      errors: {
+        404: () => new VolumePathNotFoundError(`Path ${path} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new VolumePathNotFoundError(`Path ${path} not found`)
-    }
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
-      throw err
-    }
 
     // VolumeDirectoryListing is an array according to the spec
     const entries = Array.isArray(res.data) ? res.data : []
@@ -364,16 +343,10 @@ export class Volume extends ClientFactory {
         },
       },
       signal: config.signal,
+      errors: {
+        404: () => new VolumePathNotFoundError(`Path ${path} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new VolumePathNotFoundError(`Path ${path} not found`)
-    }
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
-      throw err
-    }
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -406,16 +379,10 @@ export class Volume extends ClientFactory {
         },
       },
       signal: config.signal,
+      errors: {
+        404: () => new VolumePathNotFoundError(`Path ${path} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new VolumePathNotFoundError(`Path ${path} not found`)
-    }
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
-      throw err
-    }
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -481,16 +448,10 @@ export class Volume extends ClientFactory {
         mode: metadata.mode,
       },
       signal: config.signal,
+      errors: {
+        404: () => new VolumePathNotFoundError(`Path ${path} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new VolumePathNotFoundError(`Path ${path} not found`)
-    }
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
-      throw err
-    }
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -593,18 +554,13 @@ export class Volume extends ClientFactory {
           parseAs: 'stream',
           signal: controller.signal,
           timeoutMs: 0,
+          toError: (result) => {
+            cleanup()
+            return result.response.status === 404
+              ? new VolumePathNotFoundError(`Path ${path} not found`)
+              : apiError(result, VolumeError)
+          },
         })
-
-        if (res.response.status === 404) {
-          cleanup()
-          throw new VolumePathNotFoundError(`Path ${path} not found`)
-        }
-
-        const err = handleApiError(res, VolumeError)
-        if (err) {
-          cleanup()
-          throw err
-        }
 
         return wrapStreamWithConnectionCleanup(
           res.data as ReadableStream<Uint8Array> | null,
@@ -632,16 +588,10 @@ export class Volume extends ClientFactory {
       },
       parseAs: format === 'bytes' ? 'arrayBuffer' : format,
       signal: config.signal,
+      errors: {
+        404: () => new VolumePathNotFoundError(`Path ${path} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new VolumePathNotFoundError(`Path ${path} not found`)
-    }
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
-      throw err
-    }
 
     // When the file is empty, `res.data` is `undefined`, so empty values are synthesized below.
     if (format === 'bytes') {
@@ -711,16 +661,10 @@ export class Volume extends ClientFactory {
       ...(streamed && { timeoutMs: 0 }),
       // Streaming request bodies require half-duplex mode.
       ...(streamed && { duplex: 'half' as const }),
+      errors: {
+        404: () => new VolumePathNotFoundError(`Path ${path} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new VolumePathNotFoundError(`Path ${path} not found`)
-    }
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
-      throw err
-    }
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -741,7 +685,7 @@ export class Volume extends ClientFactory {
     const config = new VolumeConnectionConfig(this, opts)
     const client = new VolumeApiClient(config)
 
-    const res = await client.api.DELETE('/volumecontent/{volumeID}/path', {
+    await client.api.DELETE('/volumecontent/{volumeID}/path', {
       params: {
         path: {
           volumeID: this.volumeId,
@@ -751,16 +695,10 @@ export class Volume extends ClientFactory {
         },
       },
       signal: config.signal,
+      errors: {
+        404: () => new VolumePathNotFoundError(`Path ${path} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new VolumePathNotFoundError(`Path ${path} not found`)
-    }
-
-    const err = handleApiError(res, VolumeError)
-    if (err) {
-      throw err
-    }
   }
 }
 

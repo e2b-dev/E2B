@@ -1,4 +1,4 @@
-import { ApiClient, apiErrorFromCode, components, handleApiError } from '../api'
+import { ApiClient, apiErrorFromCode, components } from '../api'
 import {
   ClientFactory,
   ConnectionConfig,
@@ -1631,21 +1631,22 @@ export class SandboxApi extends ClientFactory {
 
     const client = new ApiClient(config)
 
-    const res = await client.api.DELETE('/sandboxes/{sandboxID}', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
+    try {
+      await client.api.DELETE('/sandboxes/{sandboxID}', {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-    })
-
-    if (res.response.status === 404) {
-      return false
-    }
-
-    const err = handleApiError(res)
-    if (err) {
+        signal: apiOpts?.signal,
+        errors: {
+          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+        },
+      })
+    } catch (err) {
+      if (err instanceof SandboxNotFoundError) {
+        return false
+      }
       throw err
     }
 
@@ -1675,16 +1676,10 @@ export class SandboxApi extends ClientFactory {
         },
       },
       signal: apiOpts?.signal,
+      errors: {
+        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
-    }
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
 
     if (!res.data) {
       throw new Error('Sandbox not found')
@@ -1793,16 +1788,10 @@ export class SandboxApi extends ClientFactory {
         },
       },
       signal: apiOpts?.signal,
+      errors: {
+        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
-    }
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
 
     return (
       res.data?.map((metric: components['schemas']['SandboxMetric']) => ({
@@ -1839,7 +1828,7 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/timeout', {
+    await client.api.POST('/sandboxes/{sandboxID}/timeout', {
       params: {
         path: {
           sandboxID: sandboxId,
@@ -1849,16 +1838,10 @@ export class SandboxApi extends ClientFactory {
         timeout: timeoutToSeconds(timeoutMs),
       },
       signal: apiOpts?.signal,
+      errors: {
+        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
-    }
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
   }
 
   /**
@@ -1909,29 +1892,21 @@ export class SandboxApi extends ClientFactory {
 
     const client = new ApiClient(config)
 
-    const res = await client.api.PUT(
-      '/sandboxes/{sandboxID}/paused-retention',
-      {
-        params: {
-          path: {
-            sandboxID: sandboxId,
-          },
+    await client.api.PUT('/sandboxes/{sandboxID}/paused-retention', {
+      params: {
+        path: {
+          sandboxID: sandboxId,
         },
-        body: { pausedRetentionSeconds },
-        signal: apiOpts?.signal,
-      }
-    )
+      },
+      body: { pausedRetentionSeconds },
+      signal: apiOpts?.signal,
+      errors: {
+        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+      },
+    })
 
     // Checked on the status: the API client leaves `error` unset for a
     // non-2xx response with an empty body.
-    if (res.response.status === 404) {
-      throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
-    }
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
   }
 
   /**
@@ -1953,7 +1928,7 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.PUT('/sandboxes/{sandboxID}/network', {
+    await client.api.PUT('/sandboxes/{sandboxID}/network', {
       params: {
         path: {
           sandboxID: sandboxId,
@@ -1961,16 +1936,10 @@ export class SandboxApi extends ClientFactory {
       },
       body: buildNetworkUpdateBody(network),
       signal: apiOpts?.signal,
+      errors: {
+        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
-    }
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
   }
 
   /**
@@ -1990,30 +1959,27 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/pause', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
+    try {
+      await client.api.POST('/sandboxes/{sandboxID}/pause', {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
         },
-      },
-      body: {
-        memory,
-        requireHealthyGuest: apiOpts?.strict ? true : undefined,
-      },
-      signal: apiOpts?.signal,
-    })
-
-    if (res.response.status === 404) {
-      throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
-    }
-
-    if (res.response.status === 409) {
+        body: {
+          memory,
+          requireHealthyGuest: apiOpts?.strict ? true : undefined,
+        },
+        signal: apiOpts?.signal,
+        errors: {
+          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+        },
+      })
+    } catch (err) {
       // Sandbox is already paused
-      return false
-    }
-
-    const err = handleApiError(res)
-    if (err) {
+      if (err instanceof SandboxError && err.statusCode === 409) {
+        return false
+      }
       throw err
     }
 
@@ -2069,16 +2035,10 @@ export class SandboxApi extends ClientFactory {
         memory: snapshotMemory('mode', apiOpts?.mode),
       },
       signal: apiOpts?.signal,
+      errors: {
+        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
-    }
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
 
     return {
       snapshotId: res.data!.snapshotID,
@@ -2236,11 +2196,6 @@ export class SandboxApi extends ClientFactory {
       signal: apiOpts?.signal,
     })
 
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
-
     if (compareVersions(res.data!.envdVersion, '0.1.0') < 0) {
       await this.kill(res.data!.sandboxID, apiOpts)
       throw new TemplateError(
@@ -2275,20 +2230,14 @@ export class SandboxApi extends ClientFactory {
         count,
       },
       signal: apiOpts?.signal,
+      errors: {
+        404: ({ error }) =>
+          new SandboxNotFoundError(
+            (error as { message?: string } | undefined)?.message ??
+              `Sandbox ${sandboxId} not found`
+          ),
+      },
     })
-
-    // check the status, not the parsed error body — the API client leaves
-    // `error` unset for non-2xx responses with an empty body
-    if (res.response.status === 404) {
-      throw new SandboxNotFoundError(
-        res.error?.message ?? `Sandbox ${sandboxId} not found`
-      )
-    }
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
 
     return (res.data ?? []).map(
       (result: components['schemas']['SandboxForkResult']) => {
@@ -2343,16 +2292,11 @@ export class SandboxApi extends ClientFactory {
         cpuCount: onResume.cpuCount,
       },
       signal: apiOpts?.signal,
+      errors: {
+        404: () =>
+          new SandboxNotFoundError(`Paused sandbox ${sandboxId} not found`),
+      },
     })
-
-    if (res.response.status === 404) {
-      throw new SandboxNotFoundError(`Paused sandbox ${sandboxId} not found`)
-    }
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
 
     return toSandboxCreateResponse(res.data!)
   }
@@ -2416,11 +2360,6 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
       },
       signal: apiOpts?.signal,
     })
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
 
     this.updatePagination(res.response)
 
@@ -2489,11 +2428,6 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
       },
       signal: apiOpts?.signal,
     })
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
 
     this.updatePagination(res.response)
 

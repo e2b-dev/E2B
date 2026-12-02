@@ -1,9 +1,10 @@
 import { assert, test, describe } from 'vitest'
 import {
   checkSandboxHealth,
-  handleEnvdApiError,
+  envdApiError,
   handleEnvdApiFetchError,
 } from '../../src/envd/api'
+import { createHttpClient } from '../../src/http/client'
 import {
   AuthenticationError,
   InvalidArgumentError,
@@ -29,8 +30,18 @@ function connectRefused(): TypeError {
 const PORT_CLOSED = 'The sandbox is running but port is not open'
 
 function healthApi(status: number, error?: { message?: string } | string) {
+  const body =
+    error === undefined
+      ? null
+      : typeof error === 'string'
+        ? error
+        : JSON.stringify(error)
   return {
-    api: { GET: async () => createMockResponse(status, error) },
+    api: createHttpClient<any>({
+      baseUrl: 'https://envd.test',
+      fetch: async () => new Response(body, { status }),
+      toError: (result) => envdApiError(result),
+    }),
   } as unknown as Parameters<typeof checkSandboxHealth>[0]
 }
 
@@ -51,61 +62,56 @@ function createMockResponse(
   }
 }
 
-describe('handleEnvdApiError', () => {
-  test('returns undefined for a successful response', async () => {
-    const err = await handleEnvdApiError(createMockResponse(200))
-    assert.isUndefined(err)
-  })
-
+describe('envdApiError', () => {
   test('returns an error for non-2xx response without content', async () => {
     // the API client leaves `error` undefined for responses without a body
     const res = createMockResponse(500)
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, SandboxError)
     assert.include(err?.message, '500')
   })
 
   test('returns an error for non-2xx response with empty string error', async () => {
     const res = createMockResponse(500, '')
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, SandboxError)
     assert.include(err?.message, '500')
   })
 
   test('returns a mapped error for non-2xx response without content', async () => {
     const res = createMockResponse(404)
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, NotFoundError)
   })
 
   test('returns InvalidArgumentError for 400', async () => {
     const res = createMockResponse(400, { message: 'Bad request' })
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, InvalidArgumentError)
   })
 
   test('returns AuthenticationError for 401', async () => {
     const res = createMockResponse(401, { message: 'Invalid token' })
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, AuthenticationError)
   })
 
   test('returns NotFoundError for 404', async () => {
     const res = createMockResponse(404, { message: 'Not found' })
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, NotFoundError)
   })
 
   test('returns RateLimitError for 429', async () => {
     const res = createMockResponse(429, { message: 'Too many requests' })
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, RateLimitError)
     assert.include(err?.message, 'rate limited')
   })
 
   test('returns SandboxUnreachableError for 502 with the sandbox running but its port closed', async () => {
     const res = createMockResponse(502, { message: PORT_CLOSED })
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, SandboxUnreachableError)
     assert.include(err!.message, 'could not be reached')
   })
@@ -114,7 +120,7 @@ describe('handleEnvdApiError', () => {
     const res = createMockResponse(502, {
       message: 'The sandbox was not found',
     })
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, SandboxNotRunningError)
     assert.instanceOf(err, TimeoutError)
     assert.notInstanceOf(err, SandboxUnreachableError)
@@ -123,25 +129,25 @@ describe('handleEnvdApiError', () => {
 
   test('returns SandboxNotRunningError for a plain-text 502 for the sandbox not found', async () => {
     const res = createMockResponse(502, 'The sandbox was not found')
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, SandboxNotRunningError)
   })
 
   test('returns TimeoutError for 502', async () => {
     const res = createMockResponse(502, { message: 'Bad gateway' })
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, TimeoutError)
   })
 
   test('returns NotEnoughSpaceError for 507', async () => {
     const res = createMockResponse(507, { message: 'No space left' })
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, NotEnoughSpaceError)
   })
 
   test('falls back to SandboxError for unmapped status', async () => {
     const res = createMockResponse(500, { message: 'Internal error' })
-    const err = await handleEnvdApiError(res)
+    const err = envdApiError(res)
     assert.instanceOf(err, SandboxError)
     assert.include(err?.message, '500')
   })

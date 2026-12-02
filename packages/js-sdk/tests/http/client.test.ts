@@ -372,6 +372,68 @@ describe('createHttpClient', () => {
     expect(fetch).toHaveBeenCalledOnce()
   })
 
+  test('toError throws on non-2xx responses, including empty bodies', async () => {
+    class ApiError extends Error {}
+    const responses = [
+      json({ message: 'missing' }, 404),
+      new Response(null, { status: 500 }),
+    ]
+    const client = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      fetch: async () => responses.shift()!,
+      toError: ({ error, response }) =>
+        new ApiError(`${response.status}: ${JSON.stringify(error)}`),
+    })
+
+    await expect(
+      client.GET('/items/{id}', { params: { path: { id: '1' } } })
+    ).rejects.toThrow(new ApiError('404: {"message":"missing"}'))
+    await expect(
+      client.GET('/items/{id}', { params: { path: { id: '1' } } })
+    ).rejects.toThrow(new ApiError('500: undefined'))
+  })
+
+  test('toError resolves successful responses to data', async () => {
+    const client = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      fetch: async () => json({ id: '1' }),
+      toError: () => new Error('unexpected'),
+    })
+
+    const { data } = await client.GET('/items/{id}', {
+      params: { path: { id: '1' } },
+    })
+
+    expect(data.id).toBe('1')
+  })
+
+  test('per-request errors take precedence over toError', async () => {
+    class NotFound extends Error {}
+    const client = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      fetch: async () => json({ message: 'missing' }, 404),
+      toError: () => new Error('generic'),
+    })
+
+    await expect(
+      client.GET('/items/{id}', {
+        params: { path: { id: '1' } },
+        errors: { 404: () => new NotFound('item 1 not found') },
+      })
+    ).rejects.toThrow(NotFound)
+  })
+
+  test('without toError non-2xx responses resolve to error', async () => {
+    const { client } = setup(() => new Response(null, { status: 500 }))
+
+    const res = await client.GET('/items/{id}', {
+      params: { path: { id: '1' } },
+    })
+
+    expect(res.error).toBeUndefined()
+    expect(res.response.status).toBe(500)
+  })
+
   test('logs requests and responses', async () => {
     const { client, logs } = setup(
       () => new Response(null, { status: 404, statusText: 'Not Found' })
