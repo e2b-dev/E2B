@@ -1,7 +1,7 @@
 import type { paths } from './schema.gen'
 import { ConnectionConfig } from '../connectionConfig'
-import { createHTTPClient } from '../http/client'
-import type { HTTPClient } from '../http/types'
+import { createHttpClient } from '../http/client'
+import type { HttpClient } from '../http/types'
 import {
   SandboxError,
   InvalidArgumentError,
@@ -187,7 +187,7 @@ export async function handleWatchDirStartEvent(
 }
 
 class EnvdApiClient {
-  readonly api: HTTPClient<paths>
+  readonly api: HttpClient<paths>
   readonly version: string
 
   constructor(
@@ -203,7 +203,7 @@ class EnvdApiClient {
       version: string
     }
   ) {
-    this.api = createHTTPClient<paths>({
+    this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       fetch: config?.fetch,
       headers: {

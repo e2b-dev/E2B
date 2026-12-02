@@ -8,8 +8,8 @@ import {
   resolveHttpVersion,
 } from '../connectionConfig'
 import { createApiLogger, type Logger } from '../logs'
-import { createHTTPClient } from '../http/client'
-import type { HTTPClient } from '../http/types'
+import { createHttpClient } from '../http/client'
+import type { HttpClient } from '../http/types'
 import type { Volume } from './index'
 
 const FILE_TIMEOUT_MS = 3_600_000 // 1 hour
@@ -131,10 +131,10 @@ export class VolumeConnectionConfig {
  * Client for interacting with the E2B Volume API.
  */
 class VolumeApiClient {
-  readonly api: HTTPClient<paths>
+  readonly api: HttpClient<paths>
 
   constructor(config: VolumeConnectionConfig) {
-    this.api = createHTTPClient<paths>({
+    this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       fetch: createApiFetch(config),
       headers: {

@@ -9,8 +9,8 @@ import {
   SandboxError,
   GuestUnresponsiveError,
 } from '../errors'
-import { createHTTPClient } from '../http/client'
-import type { ApiResponse, HTTPClient } from '../http/types'
+import { createHttpClient } from '../http/client'
+import type { ApiResponse, HttpClient } from '../http/types'
 import { withRetry } from '../retry'
 import { createApiLogger } from '../logs'
 
@@ -95,7 +95,7 @@ export function handleApiError(
  * Client for interacting with the E2B API.
  */
 class ApiClient {
-  readonly api: HTTPClient<paths>
+  readonly api: HttpClient<paths>
 
   constructor(
     config: ConnectionConfig,
@@ -116,7 +116,7 @@ class ApiClient {
       )
     }
 
-    this.api = createHTTPClient<paths>({
+    this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       fetch: withRetry(
         createApiFetch(config),

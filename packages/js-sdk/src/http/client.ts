@@ -10,8 +10,8 @@
 import type {
   AnyRequestOpts,
   ApiResponse,
-  HTTPClient,
-  HTTPClientOpts,
+  HttpClient,
+  HttpClientOpts,
   Middleware,
   MiddlewareParams,
   ParseAs,
@@ -125,9 +125,9 @@ async function readError(response: Response) {
   }
 }
 
-export function createHTTPClient<Paths>(
-  opts: HTTPClientOpts
-): HTTPClient<Paths> {
+export function createHttpClient<Paths>(
+  opts: HttpClientOpts
+): HttpClient<Paths> {
   const baseFetch =
     opts.fetch ?? ((request: Request) => globalThis.fetch(request))
   let middlewares: Middleware[] = []
@@ -253,5 +253,5 @@ export function createHTTPClient<Paths>(
     eject(...middleware: Middleware[]) {
       middlewares = middlewares.filter((m) => !middleware.includes(m))
     },
-  } as HTTPClient<Paths>
+  } as HttpClient<Paths>
 }

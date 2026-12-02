@@ -142,7 +142,7 @@ type MethodFn<Paths, M extends Method> = <
   >
 >
 
-export interface HTTPClient<Paths> {
+export interface HttpClient<Paths> {
   GET: MethodFn<Paths, 'get'>
   PUT: MethodFn<Paths, 'put'>
   POST: MethodFn<Paths, 'post'>
@@ -182,7 +182,7 @@ export interface Middleware {
   ) => MaybePromise<Response | Error | undefined | void>
 }
 
-export interface HTTPClientOpts {
+export interface HttpClientOpts {
   baseUrl: string
   /** @default globalThis.fetch */
   fetch?: (request: Request) => Promise<Response>

@@ -1,6 +1,6 @@
 import { assert, describe, expect, test } from 'vitest'
 
-import { createHTTPClient } from '../../src/http/client'
+import { createHttpClient } from '../../src/http/client'
 import type { Middleware } from '../../src/http/types'
 import { createApiLogger } from '../../src/logs'
 import { runtime } from '../../src/utils'
@@ -39,7 +39,7 @@ type Paths = {
 function setup(respond: (request: Request) => Response = () => json({})) {
   const requests: Request[] = []
   const logs: unknown[][] = []
-  const client = createHTTPClient<Paths>({
+  const client = createHttpClient<Paths>({
     baseUrl: 'https://api.test/',
     headers: { 'X-Api-Key': 'key', 'X-Unset': undefined },
     fetch: async (request) => {
@@ -64,7 +64,7 @@ function json(body: unknown, status = 200) {
   })
 }
 
-describe('createHTTPClient', () => {
+describe('createHttpClient', () => {
   test('serializes path and query params', async () => {
     const { client, requests } = setup()
     await client.GET('/items/{id}', {
@@ -93,7 +93,7 @@ describe('createHTTPClient', () => {
     })
     assert.equal(requests[0].url, 'https://api.test/items/1?tags=a&tags=b')
 
-    const defaults = createHTTPClient<Paths>({
+    const defaults = createHttpClient<Paths>({
       baseUrl: 'https://api.test',
       fetch: async (request) => {
         requests.push(request)
@@ -316,7 +316,7 @@ describe('createHTTPClient', () => {
   })
 
   test('middleware onError can recover or replace fetch failures', async () => {
-    const client = createHTTPClient<Paths>({
+    const client = createHttpClient<Paths>({
       baseUrl: 'https://api.test',
       fetch: async () => {
         throw new TypeError('fetch failed')
@@ -341,7 +341,7 @@ describe('createHTTPClient', () => {
   })
 
   test('propagates fetch failures', async () => {
-    const client = createHTTPClient<Paths>({
+    const client = createHttpClient<Paths>({
       baseUrl: 'https://api.test',
       fetch: async () => {
         throw new TypeError('fetch failed')
