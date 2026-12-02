@@ -18,7 +18,7 @@ Repository = "https://github.com/e2b-dev/e2b/tree/main/packages/dockerfile-utils
 dev = [
     "pytest>=9.0.3,<10",
     "ruff>=0.11.12,<0.12",
-    "ty>=0.0.15,<0.0.16",
+    "ty>=1.0.0,<1.1",
 ]
 
 [build-system]

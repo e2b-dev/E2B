@@ -104,7 +104,7 @@ class Request(NamedTuple):
 class _Api(BaseHTTPRequestHandler):
     requests: List[Request] = []
 
-    def log_message(self, *args):
+    def log_message(self, format, *args):
         pass
 
     def do_GET(self):

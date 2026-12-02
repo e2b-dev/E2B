@@ -337,7 +337,7 @@ class Logs:
         return json.dumps(data)
 
 
-def serialize_results(results: List[Result]) -> List[Dict[str, str]]:
+def serialize_results(results: List[Result]) -> List[Dict[str, Any]]:
     """
     Serializes the results to JSON.
     """

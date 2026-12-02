@@ -1,6 +1,7 @@
 import asyncio
 
 from typing import (
+    BinaryIO,
     AsyncIterator,
     IO,
     List,
@@ -669,7 +670,8 @@ class AsyncVolume(ClientFactory):
 
         res = await put_file.asyncio_detailed(
             self._volume_id,
-            body=FilePayload(payload=content),  # type: ignore[arg-type]  # httpx accepts bytes and streamable content directly
+            # httpx accepts bytes and streamable content directly
+            body=FilePayload(payload=cast(BinaryIO, content)),
             path=path,
             uid=uid if uid is not None else UNSET,
             gid=gid if gid is not None else UNSET,

@@ -6,7 +6,7 @@ from protobuf.wkt import Timestamp
 from e2b.envd.filesystem import filesystem_pb
 import gzip
 
-from typing import List
+from typing import AsyncIterator, Iterator, List, cast
 
 import pytest
 
@@ -195,17 +195,18 @@ def test_map_entry_info_reports_symlink_when_envd_marks_the_entry():
 
 
 def test_to_upload_body_streams_an_iterable_of_bytes():
-    body = to_upload_body(iter([b"hel", bytearray(b"lo")]))
+    chunks = iter([b"hel", bytearray(b"lo")])
+    body = to_upload_body(chunks)  # ty: ignore[invalid-argument-type]
     assert not isinstance(body, (bytes, io.IOBase))
     assert b"".join(body) == b"hello"
 
     compressed = to_upload_body((c for c in [b"hel", b"lo"]), use_gzip=True)
-    assert gzip.decompress(b"".join(compressed)) == b"hello"  # type: ignore[arg-type]
+    assert gzip.decompress(b"".join(cast(Iterator[bytes], compressed))) == b"hello"
 
 
 def test_to_upload_body_rejects_non_bytes_chunks_and_async_iterables():
     with pytest.raises(InvalidArgumentException):
-        b"".join(to_upload_body(iter(["text"])))  # type: ignore[arg-type]
+        b"".join(to_upload_body(iter(["text"])))  # ty: ignore[invalid-argument-type]
 
     async def source():
         yield b"hello"
@@ -214,7 +215,7 @@ def test_to_upload_body_rejects_non_bytes_chunks_and_async_iterables():
         to_upload_body(source())
     # bytearray is a buffer, not an iterable of chunks
     with pytest.raises(InvalidArgumentException):
-        to_upload_body(bytearray(b"hello"))  # type: ignore[arg-type]
+        to_upload_body(bytearray(b"hello"))  # ty: ignore[invalid-argument-type]
 
 
 async def test_to_upload_body_async_streams_async_iterables_only():
@@ -222,14 +223,16 @@ async def test_to_upload_body_async_streams_async_iterables_only():
         yield b"hel"
         yield b"lo"
 
-    body = to_upload_body_async(source())
-    assert b"".join([c async for c in body]) == b"hello"  # type: ignore[union-attr]
+    body = cast(AsyncIterator[bytes], to_upload_body_async(source()))
+    assert b"".join([c async for c in body]) == b"hello"
 
     with pytest.raises(InvalidArgumentException, match="only supported by `Sandbox`"):
-        to_upload_body_async(iter([b"hel", b"lo"]))
+        to_upload_body_async(iter([b"hel", b"lo"]))  # ty: ignore[invalid-argument-type]
 
-    compressed = to_upload_body_async(source(), use_gzip=True)
-    assert gzip.decompress(b"".join([c async for c in compressed])) == b"hello"  # type: ignore[union-attr]
+    compressed = cast(
+        AsyncIterator[bytes], to_upload_body_async(source(), use_gzip=True)
+    )
+    assert gzip.decompress(b"".join([c async for c in compressed])) == b"hello"
 
 
 def test_iterable_data_refuses_multipart():
@@ -273,13 +276,15 @@ def test_file_like_wrappers_are_read_as_files():
         # A file, not an iterable: multipart stays allowed.
         check_stream_upload(files, False, True, is_async=False)
         assert multipart_body_is_streamed(files)
-        chunks = list(to_upload_body(f))
+        chunks = list(cast(Iterator[bytes], to_upload_body(f)))
         assert [len(c) for c in chunks] == [IO_CHUNK_SIZE, 1]
 
 
 def test_non_bytes_chunk_raises_invalid_argument():
     with pytest.raises(InvalidArgumentException, match="bytes chunks"):
-        b"".join(to_upload_body(iter([b"ok", "text"])))  # type: ignore[arg-type]
+        b"".join(
+            to_upload_body(iter([b"ok", "text"]))  # ty: ignore[invalid-argument-type]
+        )
 
 
 async def test_async_readers_are_not_file_like():
@@ -293,8 +298,8 @@ async def test_async_readers_are_not_file_like():
             yield b"hel"
             yield b"lo"
 
-    body = to_upload_body_async(AsyncReader())
-    assert b"".join([c async for c in body]) == b"hello"  # type: ignore[union-attr]
+    body = cast(AsyncIterator[bytes], to_upload_body_async(AsyncReader()))
+    assert b"".join([c async for c in body]) == b"hello"
 
     with pytest.raises(InvalidArgumentException, match="AsyncSandbox"):
-        to_upload_body(AsyncReader())  # type: ignore[arg-type]
+        to_upload_body(AsyncReader())  # ty: ignore[invalid-argument-type]

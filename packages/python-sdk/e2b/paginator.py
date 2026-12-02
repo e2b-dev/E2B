@@ -1,4 +1,4 @@
-from typing import Generic, Mapping, Optional, TypeVar, Unpack
+from typing import Generic, Mapping, Optional, TypeVar, Unpack, cast
 
 from e2b.connection_config import ApiParams
 
@@ -24,9 +24,9 @@ class PaginatorBase(Generic[T, OptsT]):
         self,
         limit: Optional[int] = None,
         next_token: Optional[str] = None,
-        **opts: Unpack[OptsT],
+        **opts: Unpack[ApiParams],
     ):
-        self._opts: OptsT = opts
+        self._opts = cast(OptsT, opts)
         self.limit = limit
         self._has_next = True
         self._next_token = next_token

@@ -1,5 +1,5 @@
 import asyncio
-from typing import Dict, List, Literal, Optional, Sequence, Union, overload
+from typing import Callable, Dict, List, Literal, Optional, Sequence, Union, overload
 
 
 import httpx
@@ -62,11 +62,11 @@ from e2b.sandbox.filesystem.watch_handle import FilesystemEvent
 from e2b.sandbox_async.filesystem.watch_handle import AsyncWatchHandle
 from e2b.sandbox_async.utils import OutputHandler
 
-_FILESYSTEM_RPC_ERROR_MAP = {
+_FILESYSTEM_RPC_ERROR_MAP: Dict[Code, Callable[[str], Exception]] = {
     Code.NOT_FOUND: FileNotFoundException,
 }
 
-_FILESYSTEM_HTTP_ERROR_MAP = {
+_FILESYSTEM_HTTP_ERROR_MAP: Dict[int, Callable[[str], Exception]] = {
     404: FileNotFoundException,
 }
 

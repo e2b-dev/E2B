@@ -249,7 +249,10 @@ async def test_write_async_iterable_of_bytes(async_sandbox: AsyncSandbox, debug)
         )
 
     with pytest.raises(InvalidArgumentException, match="only supported by `Sandbox`"):
-        await async_sandbox.files.write(filename, iter([b"sync ", b"iterable"]))
+        await async_sandbox.files.write(
+            filename,
+            iter([b"sync ", b"iterable"]),  # ty: ignore[invalid-argument-type]
+        )
 
     if debug:
         await async_sandbox.files.remove(filename)
