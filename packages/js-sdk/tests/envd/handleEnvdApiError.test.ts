@@ -47,9 +47,6 @@ function createMockResponse(
       status,
       ok: status >= 200 && status < 300,
       statusText: '',
-      // openapi-fetch consumes the body whenever it produces an error value
-      bodyUsed: error !== undefined,
-      text: async () => (typeof error === 'string' ? error : ''),
     } as unknown as Response,
   }
 }
@@ -61,8 +58,7 @@ describe('handleEnvdApiError', () => {
   })
 
   test('returns an error for non-2xx response without content', async () => {
-    // openapi-fetch leaves `error` undefined for responses with
-    // Content-Length: 0
+    // the API client leaves `error` undefined for responses without a body
     const res = createMockResponse(500)
     const err = await handleEnvdApiError(res)
     assert.instanceOf(err, SandboxError)
