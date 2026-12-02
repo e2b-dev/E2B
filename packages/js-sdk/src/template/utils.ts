@@ -267,6 +267,51 @@ async function isDirectoryPath(
  * @param ignore Matcher for paths excluded by `.dockerignore`
  * @returns Matching paths relative to the context root (`''` for the root)
  */
+/**
+ * Rewrite a source path segment into `compilePattern` syntax. Like glob and the
+ * Python SDK, `[!...]` negates a bracket expression and a `[` without a closing
+ * `]` is literal. Within a segment `**` is the same as `*`.
+ */
+function toSegmentPattern(segment: string): string {
+  let result = ''
+  let i = 0
+  while (i < segment.length) {
+    const char = segment[i]
+    if (char === '\\') {
+      result += segment.slice(i, i + 2)
+      i += 2
+    } else if (char === '*') {
+      result += '*'
+      while (segment[i] === '*') {
+        i++
+      }
+    } else if (char === '[') {
+      let start = i + 1
+      let negate = ''
+      if (segment[start] === '!' || segment[start] === '^') {
+        negate = '^'
+        start++
+      }
+      // A `]` right after the opening bracket is part of the class
+      let end = segment[start] === ']' ? start + 1 : start
+      while (end < segment.length && segment[end] !== ']') {
+        end += segment[end] === '\\' ? 2 : 1
+      }
+      if (end >= segment.length) {
+        result += '\\['
+        i++
+      } else {
+        result += '[' + negate + segment.slice(start, end + 1)
+        i = end + 1
+      }
+    } else {
+      result += char
+      i++
+    }
+  }
+  return result
+}
+
 async function findSourceMatches(
   src: string,
   contextPath: string,
@@ -284,24 +329,25 @@ async function findSourceMatches(
   // so `./**` does
   const globstarFirst = pattern.split('/')[0] === '**'
   const caseInsensitive = CASE_INSENSITIVE_PLATFORMS.has(process.platform)
-  // Like glob, an invalid segment such as `logs[2024` matches literally
+  // A segment that still isn't a valid pattern matches literally
   const literals = segments.map(
     (segment) => segment !== '**' && !/[*?[\\]/.test(segment)
   )
+  const fold = (name: string) =>
+    caseInsensitive ? name.normalize('NFC').toLowerCase() : name
   const matchers = segments.map((segment, index) => {
     if (segment === '**') {
       return () => true
     }
+    const literal = (name: string) => fold(name) === fold(segment)
+    if (literals[index]) {
+      return literal
+    }
     try {
-      // Within a segment `**` is the same as `*`, and like glob and the Python
-      // SDK `[!...]` negates a bracket expression
-      return compilePattern(
-        segment.replace(/(?<!\\)\*{2,}/g, '*').replace(/(?<!\\)\[!/g, '[^'),
-        { caseInsensitive }
-      )
+      return compilePattern(toSegmentPattern(segment), { caseInsensitive })
     } catch {
       literals[index] = true
-      return () => false
+      return literal
     }
   })
 
@@ -323,7 +369,15 @@ async function findSourceMatches(
     visited.add(key)
 
     const isLast = index === segments.length - 1
-    if (literals[index]) {
+    // Case-insensitive platforms list the directory so that a literal segment
+    // matches like glob, returning the name as stored on disk
+    const entries =
+      literals[index] && !caseInsensitive
+        ? undefined
+        : await fs.promises
+            .readdir(path.join(contextPath, dir), { withFileTypes: true })
+            .catch(() => undefined)
+    if (literals[index] && !entries) {
       // Like glob, look up a literal segment by name, which also works in a
       // directory that is searchable but not readable
       const child = joinRelative(dir, segments[index])
@@ -346,9 +400,6 @@ async function findSourceMatches(
       return
     }
 
-    const entries = await fs.promises
-      .readdir(path.join(contextPath, dir), { withFileTypes: true })
-      .catch(() => undefined)
     if (!entries) {
       if (segments[index] === '**') {
         await walk(dir, isDirectory, index + 1)

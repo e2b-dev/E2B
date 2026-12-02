@@ -663,6 +663,23 @@ describe('getAllFilesInPath source patterns', () => {
     }
   )
 
+  test.each(['darwin', 'win32'])(
+    'should match literal paths case-insensitively on %s',
+    async (platform) => {
+      await mkdir(join(testDir, 'src'))
+      await writeFile(join(testDir, 'src', 'a.txt'), 'x')
+      const original = process.platform
+      Object.defineProperty(process, 'platform', { value: platform })
+      try {
+        expect(await getAllFilesInPath('Src/A.TXT', testDir, [])).toEqual([
+          'src/a.txt',
+        ])
+      } finally {
+        Object.defineProperty(process, 'platform', { value: original })
+      }
+    }
+  )
+
   // On Windows a backslash separates paths instead of escaping
   test.skipIf(process.platform === 'win32')(
     'should match escaped characters in brackets literally',
@@ -713,6 +730,20 @@ describe('getAllFilesInPath source patterns', () => {
     await writeFile(join(testDir, 'b.ts'), 'x')
     expect(await getAllFilesInPath('[!a].ts', testDir, [])).toEqual(['b.ts'])
     expect(await getAllFilesInPath('[^a].ts', testDir, [])).toEqual(['b.ts'])
+  })
+
+  test('should keep ! inside a bracket expression literal', async () => {
+    await writeFile(join(testDir, '!.txt'), 'x')
+    await writeFile(join(testDir, '^.txt'), 'x')
+    expect(await getAllFilesInPath('[[!].txt', testDir, [])).toEqual(['!.txt'])
+  })
+
+  test('should keep wildcards after an unclosed bracket', async () => {
+    await writeFile(join(testDir, 'report [draft1.txt'), 'x')
+    await writeFile(join(testDir, 'other.txt'), 'x')
+    expect(await getAllFilesInPath('report [draft*.txt', testDir, [])).toEqual([
+      'report [draft1.txt',
+    ])
   })
 })
 
