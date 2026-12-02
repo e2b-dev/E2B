@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { pipeline } from 'node:stream/promises'
+import stream from 'node:stream'
 import zlib from 'node:zlib'
 
 const BLOCK_SIZE = 512
@@ -192,8 +192,8 @@ export async function writeTarArchive(options: {
   )
   const output = fs.createWriteStream(options.file)
   if (options.gzip) {
-    await pipeline(entries, zlib.createGzip(), output)
+    await stream.promises.pipeline(entries, zlib.createGzip(), output)
   } else {
-    await pipeline(entries, output)
+    await stream.promises.pipeline(entries, output)
   }
 }
