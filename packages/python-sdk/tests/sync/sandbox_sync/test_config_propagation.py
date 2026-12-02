@@ -1,7 +1,7 @@
 from unittest.mock import Mock
 
 import pytest
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 from e2b import Sandbox
 from e2b.api import SandboxCreateResponse
