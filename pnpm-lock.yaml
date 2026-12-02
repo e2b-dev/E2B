@@ -15,6 +15,9 @@ catalogs:
     '@vitest/browser-playwright':
       specifier: ^4.1.12
       version: 4.1.12
+    '@vitest/coverage-v8':
+      specifier: ^4.1.12
+      version: 4.1.12
     tsdown:
       specifier: ^0.22.14
       version: 0.22.14
