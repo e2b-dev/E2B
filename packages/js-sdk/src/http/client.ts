@@ -8,10 +8,10 @@
  */
 
 import type {
-  AnyRequestOptions,
+  AnyRequestOpts,
   ApiResponse,
-  HttpClient,
-  HttpClientOpts,
+  HTTPClient,
+  HTTPClientOpts,
   Middleware,
   MiddlewareParams,
   ParseAs,
@@ -20,7 +20,7 @@ import type {
 function buildUrl(
   baseUrl: string,
   path: string,
-  params: AnyRequestOptions['params'],
+  params: AnyRequestOpts['params'],
   explode: boolean
 ): string {
   const pathname = path.replace(/\{([^{}]+)\}/g, (match, name: string) => {
@@ -125,9 +125,9 @@ async function readError(response: Response) {
   }
 }
 
-export function createHttpClient<Paths>(
-  opts: HttpClientOpts
-): HttpClient<Paths> {
+export function createHTTPClient<Paths>(
+  opts: HTTPClientOpts
+): HTTPClient<Paths> {
   const baseFetch =
     opts.fetch ?? ((request: Request) => globalThis.fetch(request))
   let middlewares: Middleware[] = []
@@ -184,7 +184,7 @@ export function createHttpClient<Paths>(
   async function request(
     method: string,
     path: string,
-    init: AnyRequestOptions = {}
+    init: AnyRequestOpts = {}
   ): Promise<ApiResponse<unknown, unknown>> {
     const headers = new Headers()
     let body: BodyInit | undefined
@@ -238,7 +238,7 @@ export function createHttpClient<Paths>(
 
   const method =
     (name: string) =>
-    (path: string, init?: AnyRequestOptions): Promise<any> =>
+    (path: string, init?: AnyRequestOpts): Promise<any> =>
       request(name, path, init)
 
   return {
@@ -253,5 +253,5 @@ export function createHttpClient<Paths>(
     eject(...middleware: Middleware[]) {
       middlewares = middlewares.filter((m) => !middleware.includes(m))
     },
-  } as HttpClient<Paths>
+  } as HTTPClient<Paths>
 }

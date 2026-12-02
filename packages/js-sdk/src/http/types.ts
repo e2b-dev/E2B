@@ -100,10 +100,10 @@ type Parsed<T, As extends ParseAs> = As extends 'text'
         ? ReadableStream<Uint8Array> | null
         : T
 
-type RequestOptions<O, As extends ParseAs = ParseAs> = ParamsOption<O> &
+type RequestOpts<O, As extends ParseAs = ParseAs> = ParamsOption<O> &
   BodyOption<O> & {
     headers?: Record<string, string | undefined>
-    signal?: AbortSignal | null
+    signal?: AbortSignal
     /** How to read a successful response body. @default 'json' */
     parseAs?: As
     /** Overrides the client's `fetch` for this request. */
@@ -124,10 +124,10 @@ export type ApiResponse<T, E> =
   | { data?: never; error: E | undefined; response: Response }
 
 type OptionsArg<O, As extends ParseAs> = [
-  RequiredKeys<RequestOptions<O>>,
+  RequiredKeys<RequestOpts<O>>,
 ] extends [never]
-  ? [opts?: RequestOptions<O, As>]
-  : [opts: RequestOptions<O, As>]
+  ? [opts?: RequestOpts<O, As>]
+  : [opts: RequestOpts<O, As>]
 
 type MethodFn<Paths, M extends Method> = <
   P extends PathsWith<Paths, M>,
@@ -142,7 +142,7 @@ type MethodFn<Paths, M extends Method> = <
   >
 >
 
-export interface HttpClient<Paths> {
+export interface HTTPClient<Paths> {
   GET: MethodFn<Paths, 'get'>
   PUT: MethodFn<Paths, 'put'>
   POST: MethodFn<Paths, 'post'>
@@ -158,7 +158,7 @@ export interface MiddlewareParams {
   request: Request
   /** The OpenAPI path template, e.g. `/sandboxes/{sandboxID}`. */
   schemaPath: string
-  params: NonNullable<AnyRequestOptions['params']>
+  params: NonNullable<AnyRequestOpts['params']>
 }
 
 type MaybePromise<T> = T | Promise<T>
@@ -182,7 +182,7 @@ export interface Middleware {
   ) => MaybePromise<Response | Error | undefined | void>
 }
 
-export interface HttpClientOpts {
+export interface HTTPClientOpts {
   baseUrl: string
   /** @default globalThis.fetch */
   fetch?: (request: Request) => Promise<Response>
@@ -190,7 +190,7 @@ export interface HttpClientOpts {
   querySerializer?: QuerySerializerOptions
 }
 
-export type AnyRequestOptions = {
+export type AnyRequestOpts = {
   params?: {
     path?: Record<string, unknown>
     query?: Record<string, unknown>
@@ -198,7 +198,7 @@ export type AnyRequestOptions = {
   }
   body?: unknown
   headers?: Record<string, string | undefined>
-  signal?: AbortSignal | null
+  signal?: AbortSignal
   parseAs?: ParseAs
   fetch?: (request: Request) => Promise<Response>
   duplex?: 'half'
