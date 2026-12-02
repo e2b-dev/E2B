@@ -12,6 +12,9 @@ catalogs:
     '@typescript/native':
       specifier: npm:typescript@^7.0.2
       version: 7.0.2
+    '@vitest/browser-playwright':
+      specifier: ^4.1.12
+      version: 4.1.12
     '@vitest/coverage-v8':
       specifier: ^4.1.12
       version: 4.1.12
