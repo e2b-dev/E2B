@@ -3,8 +3,8 @@ import path from 'node:path'
 import stream from 'node:stream'
 import zlib from 'node:zlib'
 
-const BLOCK_SIZE = 512
-const NAME_SIZE = 100
+import { BLOCK_SIZE, NAME_SIZE, padding } from './utils'
+
 const MAX_SIZE = 0o77777777777
 const MAX_ID = 0o7777777
 
@@ -100,10 +100,6 @@ function paxHeader(entry: Entry): Buffer | undefined {
     data,
     padding(data.length),
   ])
-}
-
-function padding(size: number): Buffer {
-  return Buffer.alloc((BLOCK_SIZE - (size % BLOCK_SIZE)) % BLOCK_SIZE)
 }
 
 async function* archiveEntries(

@@ -60,7 +60,6 @@
     "npm-run-all2": "^9.1.0",
     "openapi-typescript": "^7.13.0",
     "playwright": "^1.65.1",
-    "tar": "^8.0.2",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",

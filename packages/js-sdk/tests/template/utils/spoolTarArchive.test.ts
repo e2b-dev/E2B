@@ -13,9 +13,18 @@ import {
 import { join, dirname } from 'path'
 import { tmpdir } from 'os'
 import { createServer } from 'net'
+import { execFileSync } from 'child_process'
 import { spoolTarArchive } from '../../../src/template/utils'
-import * as tar from 'tar'
-import { ReadEntry } from 'tar'
+import { readTarArchive, TarEntry } from '../../../src/tar/reader'
+
+function hasSystemTar(): boolean {
+  try {
+    execFileSync('tar', ['--version'], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+}
 
 describe('spoolTarArchive', () => {
   // A temp directory, so a test run never writes into the repository tree.
@@ -35,76 +44,46 @@ describe('spoolTarArchive', () => {
   })
 
   /**
-   * Extract a spooled archive and collect its entries, then remove the spool.
+   * Read a spooled archive's entries, then remove the spool.
    */
-  async function extractTarArchive(
+  async function readSpooledArchive(
     archive: Awaited<ReturnType<typeof spoolTarArchive>>
-  ): Promise<{ extractDir: string; members: ReadEntry[] }> {
-    const extractDir = join(
-      tmpdir(),
-      `tar-extract-${Date.now()}-${Math.random()}`
-    )
-    await mkdir(extractDir, { recursive: true })
-
-    const members: ReadEntry[] = []
+  ): Promise<TarEntry[]> {
     try {
-      await tar.extract({
-        file: archive.path,
-        cwd: extractDir,
-        onentry: (entry: ReadEntry) => {
-          members.push(entry)
-        },
-      })
+      return await readTarArchive(archive.path)
     } finally {
       await archive.cleanup()
     }
-
-    return { extractDir, members }
   }
 
   /**
-   * Extract archive contents into a map of path -> file contents.
+   * Archive contents as a map of path -> file contents, link target for
+   * symlinks, or null for directories.
    */
   async function extractTarContents(
     archive: Awaited<ReturnType<typeof spoolTarArchive>>
   ): Promise<Map<string, Buffer | null>> {
-    const { extractDir, members } = await extractTarArchive(archive)
     const contents = new Map<string, Buffer | null>()
-
-    for (const member of members) {
-      if (member.type === 'File') {
-        try {
-          contents.set(
-            member.path,
-            await readFile(join(extractDir, member.path))
-          )
-        } catch {
-          // File might not exist
-        }
-      } else if (member.type === 'Directory') {
-        contents.set(member.path, null)
-      } else if (member.type === 'SymbolicLink') {
-        contents.set(member.path, Buffer.from(member.linkpath || ''))
+    for (const entry of await readSpooledArchive(archive)) {
+      if (entry.type === 'File') {
+        contents.set(entry.path, entry.data)
+      } else if (entry.type === 'Directory') {
+        contents.set(entry.path, null)
+      } else if (entry.type === 'SymbolicLink') {
+        contents.set(entry.path, Buffer.from(entry.linkpath))
       }
     }
-
-    await rm(extractDir, { recursive: true, force: true })
     return contents
   }
 
   /**
-   * Extract archive members into a map of path -> entry.
+   * Archive entries as a map of path -> entry.
    */
   async function getTarMembers(
     archive: Awaited<ReturnType<typeof spoolTarArchive>>
-  ): Promise<Map<string, ReadEntry>> {
-    const { extractDir, members } = await extractTarArchive(archive)
-    const map = new Map<string, ReadEntry>()
-    for (const member of members) {
-      map.set(member.path, member)
-    }
-    await rm(extractDir, { recursive: true, force: true })
-    return map
+  ): Promise<Map<string, TarEntry>> {
+    const entries = await readSpooledArchive(archive)
+    return new Map(entries.map((entry) => [entry.path, entry]))
   }
 
   test('should create tar with simple files', async () => {
@@ -134,20 +113,15 @@ describe('spoolTarArchive', () => {
       expect(raw[0]).not.toBe(0x1f)
       expect(raw.subarray(0, 2).equals(Buffer.from([0x1f, 0x8b]))).toBe(false)
 
-      // And it should still extract to the original files
-      const extractDir = join(
-        tmpdir(),
-        `tar-uncompressed-extract-${Date.now()}`
+      // And it should still read back to the original files
+      const contents = new Map(
+        (await readTarArchive(archive.path)).map((entry) => [
+          entry.path,
+          entry.data.toString(),
+        ])
       )
-      await mkdir(extractDir, { recursive: true })
-      await tar.extract({ file: archive.path, cwd: extractDir })
-      expect((await readFile(join(extractDir, 'file1.txt'))).toString()).toBe(
-        'content1'
-      )
-      expect((await readFile(join(extractDir, 'file2.txt'))).toString()).toBe(
-        'content2'
-      )
-      await rm(extractDir, { recursive: true, force: true })
+      expect(contents.get('file1.txt')).toBe('content1')
+      expect(contents.get('file2.txt')).toBe('content2')
     } finally {
       await archive.cleanup()
     }
@@ -323,4 +297,25 @@ describe('spoolTarArchive', () => {
     // Cleanup is idempotent
     await archive.cleanup()
   })
+
+  test.skipIf(!hasSystemTar())(
+    'should be readable by the system tar',
+    async () => {
+      const longName = `${'c'.repeat(120)}.txt`
+      await writeFile(join(testDir, 'file1.txt'), 'content1')
+      await writeFile(join(testDir, longName), 'long')
+
+      const archive = await spoolTarArchive('*.txt', testDir, [], false, true)
+      try {
+        const listing = execFileSync('tar', ['-tzf', archive.path], {
+          encoding: 'utf8',
+        })
+        expect(listing.split(/\r?\n/).filter(Boolean).sort()).toEqual(
+          ['file1.txt', longName].sort()
+        )
+      } finally {
+        await archive.cleanup()
+      }
+    }
+  )
 })

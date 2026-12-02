@@ -15,9 +15,6 @@ catalogs:
     '@vitest/browser-playwright':
       specifier: ^4.1.12
       version: 4.1.12
-    '@vitest/coverage-v8':
-      specifier: ^4.1.12
-      version: 4.1.12
     tsdown:
       specifier: ^0.22.14
       version: 0.22.14
@@ -379,9 +376,6 @@ importers:
       playwright:
         specifier: ^1.65.1
         version: 1.65.1
-      tar:
-        specifier: ^8.0.2
-        version: 8.0.2
       tsdown:
         specifier: 'catalog:'
         version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.15)
@@ -3273,10 +3267,6 @@ packages:
     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
     engines: {node: '>=20'}
 
-  tar@8.0.2:
-    resolution: {integrity: sha512-1keL/dBVXwzliTinVjILeV/qZ2K3NNVFpg4JM1h3REOUJFamSLZmzVbCJXS6mF91//NwSaCbQ0gqmNwzE+ExCA==}
-    engines: {node: '>=22'}
-
   term-size@2.2.1:
     resolution: {integrity: sha512-wK0Ri4fOGjv/XPy8SBHZChl8CM7uMc5VML7SqiQ0zG7+J5Vr+RMQDoHa2CNT6KHUnTGIXH34UDMkPzAUyapBZg==}
     engines: {node: '>=8'}
@@ -6128,8 +6118,6 @@ snapshots:
       has-flag: 4.0.0
 
   tagged-tag@1.0.0: {}
-
-  tar@8.0.2: {}
 
   term-size@2.2.1: {}
 
