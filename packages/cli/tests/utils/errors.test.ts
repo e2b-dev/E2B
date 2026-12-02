@@ -38,6 +38,21 @@ describe('handleE2BRequestError', () => {
     )
   })
 
+  test('throws for a failed response with an empty body', () => {
+    const res = {
+      error: undefined,
+      response: new Response(null, { status: 404 }),
+    }
+    expect(() => handleE2BRequestError(res, 'Request failed')).toThrow(
+      'Request failed: [404] not found: no message'
+    )
+  })
+
+  test('does not throw for a successful response', () => {
+    const res = { data: { id: '123' }, response: new Response(null) }
+    expect(() => handleE2BRequestError(res)).not.toThrow()
+  })
+
   test('handles valid but unlisted HTTP status codes via statuses package', () => {
     const res = { error: { code: 502, message: 'upstream down' } }
     expect(() => handleE2BRequestError(res)).toThrow(E2BRequestError)
