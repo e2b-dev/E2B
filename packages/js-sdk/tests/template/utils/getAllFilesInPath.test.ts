@@ -633,6 +633,10 @@ describe('getAllFilesInPath source patterns', () => {
     expect(await getAllFilesInPath('**/a.ts', testDir, [])).toEqual([
       'target/a.ts',
     ])
+    expect(await getAllFilesInPath('./**/a.ts', testDir, [])).toEqual([
+      'src/link/a.ts',
+      'target/a.ts',
+    ])
   })
 
   test.each(['darwin', 'win32', 'linux'])(

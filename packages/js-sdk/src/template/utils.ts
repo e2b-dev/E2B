@@ -280,6 +280,9 @@ async function findSourceMatches(
     .normalize(pattern)
     .split('/')
     .filter((segment) => segment !== '' && segment !== '.')
+  // Like glob, only a `**` that starts the pattern doesn't follow symlinks,
+  // so `./**` does
+  const globstarFirst = pattern.split('/')[0] === '**'
   const caseInsensitive = CASE_INSENSITIVE_PLATFORMS.has(process.platform)
   let matchers: ((name: string) => boolean)[]
   try {
@@ -326,13 +329,12 @@ async function findSourceMatches(
               await walk(child, true, index)
             }
           } else if (
-            index > 0 &&
+            (index > 0 || !globstarFirst) &&
             entry.isSymbolicLink() &&
             !ignore.childrenIgnored(child) &&
             (await isDirectoryPath(contextPath, child))
           ) {
-            // Like glob and Bash, a `**` that isn't the first segment follows
-            // one symlink, matching the rest of the pattern inside it
+            // Follow one symlink, matching the rest of the pattern inside it
             await walk(child, false, index + 1)
           } else if (isLast) {
             matches.set(child, false)
