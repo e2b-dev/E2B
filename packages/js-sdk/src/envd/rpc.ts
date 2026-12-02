@@ -2,7 +2,7 @@ import { Client, Code, ConnectError } from '@connectrpc/connect'
 import { codeFromString } from '@connectrpc/connect/protocol-connect'
 import { runtime } from '../utils'
 
-import { compareVersions } from 'compare-versions'
+import { compareVersions } from '../version'
 import { defaultUsername } from '../connectionConfig'
 import {
   AuthenticationError,

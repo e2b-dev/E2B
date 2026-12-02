@@ -38,7 +38,7 @@ import {
 import { FilesystemEvent, WatchHandle } from './watchHandle'
 
 import type { Timestamp } from '@bufbuild/protobuf/wkt'
-import { compareVersions } from 'compare-versions'
+import { compareVersions } from '../../version'
 import {
   ENVD_DEFAULT_USER,
   ENVD_FILE_METADATA,
