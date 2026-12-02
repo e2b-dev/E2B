@@ -1,7 +1,7 @@
 import { Logger } from './logs'
 import { getEnvVar, version } from './api/metadata'
 import { runtime } from './utils'
-import { resolveRetries } from './retry'
+import { resolveRetries } from './http/retry'
 import { InvalidArgumentError } from './errors'
 
 // Remove once all deployments support sandbox subdomains

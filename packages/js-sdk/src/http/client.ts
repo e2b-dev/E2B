@@ -25,7 +25,7 @@ import {
 } from './utils'
 import { buildRequestSignal } from '../connectionConfig'
 import { isAsyncIterable, isReadableStreamLike } from '../is'
-import { fetchWithRetry, type RetryOpts } from '../retry'
+import { fetchWithRetry, type RetryOpts } from './retry'
 
 export function createHttpClient<Paths>(
   opts: HttpClientOpts
