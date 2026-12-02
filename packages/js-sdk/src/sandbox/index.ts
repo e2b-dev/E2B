@@ -215,6 +215,7 @@ export class Sandbox extends SandboxApi {
         apiUrl: this.envdApiUrl,
         logger: opts?.logger,
         envdAccessToken: this.envdAccessToken,
+        requestTimeoutMs: this.connectionConfig.requestTimeoutMs,
         headers: {
           'User-Agent': this.connectionConfig.headers?.['User-Agent'] ?? '',
           ...sandboxHeaders,
@@ -575,13 +576,9 @@ export class Sandbox extends SandboxApi {
   async isRunning(
     opts?: Pick<ConnectionOpts, 'requestTimeoutMs' | 'signal'>
   ): Promise<boolean> {
-    const signal = this.connectionConfig.getSignal(
-      opts?.requestTimeoutMs,
-      opts?.signal
-    )
-
     const res = await this.envdApi.api.GET('/health', {
-      signal,
+      timeoutMs: opts?.requestTimeoutMs,
+      signal: opts?.signal,
     })
 
     if (res.response.status == 502) {

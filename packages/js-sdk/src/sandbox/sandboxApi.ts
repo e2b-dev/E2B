@@ -1637,7 +1637,7 @@ export class SandboxApi extends ClientFactory {
           sandboxID: sandboxId,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -1674,7 +1674,7 @@ export class SandboxApi extends ClientFactory {
           sandboxID: sandboxId,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -1792,7 +1792,7 @@ export class SandboxApi extends ClientFactory {
           end,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -1848,7 +1848,7 @@ export class SandboxApi extends ClientFactory {
       body: {
         timeout: timeoutToSeconds(timeoutMs),
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -1918,7 +1918,7 @@ export class SandboxApi extends ClientFactory {
           },
         },
         body: { pausedRetentionSeconds },
-        signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+        signal: apiOpts?.signal,
       }
     )
 
@@ -1960,7 +1960,7 @@ export class SandboxApi extends ClientFactory {
         },
       },
       body: buildNetworkUpdateBody(network),
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -2000,7 +2000,7 @@ export class SandboxApi extends ClientFactory {
         memory,
         requireHealthyGuest: apiOpts?.strict ? true : undefined,
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -2068,7 +2068,7 @@ export class SandboxApi extends ClientFactory {
         ...(apiOpts?.name ? { name: apiOpts.name } : {}),
         memory: snapshotMemory('mode', apiOpts?.mode),
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -2113,11 +2113,7 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    return deleteTemplate(
-      client,
-      { templateID: snapshotId },
-      config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal)
-    )
+    return deleteTemplate(client, { templateID: snapshotId }, apiOpts?.signal)
   }
 
   protected static async createSandbox(
@@ -2237,7 +2233,7 @@ export class SandboxApi extends ClientFactory {
         idempotencyKey !== undefined
           ? { header: { 'Idempotency-Key': idempotencyKey } }
           : undefined,
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     const err = handleApiError(res)
@@ -2278,7 +2274,7 @@ export class SandboxApi extends ClientFactory {
           timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
         count,
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     // check the status, not the parsed error body — the API client leaves
@@ -2346,7 +2342,7 @@ export class SandboxApi extends ClientFactory {
         memoryMB: onResume.memoryMB,
         cpuCount: onResume.cpuCount,
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     if (res.response.status === 404) {
@@ -2418,7 +2414,7 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
           nextToken: this.nextToken,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     const err = handleApiError(res)
@@ -2491,7 +2487,7 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
           nextToken: this.nextToken,
         },
       },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      signal: apiOpts?.signal,
     })
 
     const err = handleApiError(res)

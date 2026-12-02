@@ -196,7 +196,6 @@ export class TemplateBase
         logsRefreshFrequency: baseTemplate.logsRefreshFrequency,
         stackTraces: baseTemplate.stackTraces,
         signal: buildOpts.signal,
-        requestTimeoutMs: config.requestTimeoutMs,
       })
 
       return data
@@ -290,7 +289,7 @@ export class TemplateBase
         buildID: data.buildId,
         logsOffset: options?.logsOffset,
       },
-      config.getSignal(undefined, options?.signal)
+      options?.signal
     )
   }
 
@@ -339,11 +338,7 @@ export class TemplateBase
     const config = new ConnectionConfig(this.resolveOpts(options))
     const client = new ApiClient(config)
 
-    return checkAliasExists(
-      client,
-      { alias },
-      config.getSignal(undefined, options?.signal)
-    )
+    return checkAliasExists(client, { alias }, options?.signal)
   }
 
   /**
@@ -374,7 +369,7 @@ export class TemplateBase
     return assignTags(
       client,
       { targetName, tags: normalizedTags },
-      config.getSignal(undefined, options?.signal)
+      options?.signal
     )
   }
 
@@ -402,11 +397,7 @@ export class TemplateBase
     const config = new ConnectionConfig(this.resolveOpts(options))
     const client = new ApiClient(config)
     const normalizedTags = Array.isArray(tags) ? tags : [tags]
-    return removeTags(
-      client,
-      { name, tags: normalizedTags },
-      config.getSignal(undefined, options?.signal)
-    )
+    return removeTags(client, { name, tags: normalizedTags }, options?.signal)
   }
 
   /**
@@ -430,11 +421,7 @@ export class TemplateBase
   ): Promise<TemplateTag[]> {
     const config = new ConnectionConfig(this.resolveOpts(options))
     const client = new ApiClient(config)
-    return getTemplateTags(
-      client,
-      { templateID: templateId },
-      config.getSignal(undefined, options?.signal)
-    )
+    return getTemplateTags(client, { templateID: templateId }, options?.signal)
   }
 
   /**
@@ -470,11 +457,7 @@ export class TemplateBase
 
     const config = new ConnectionConfig(this.resolveOpts(options))
     const client = new ApiClient(config)
-    return getTemplateInfo(
-      client,
-      { templateID: nameOrId },
-      config.getSignal(undefined, options?.signal)
-    )
+    return getTemplateInfo(client, { templateID: nameOrId }, options?.signal)
   }
 
   /**
@@ -546,11 +529,7 @@ export class TemplateBase
   ): Promise<boolean> {
     const config = new ConnectionConfig(this.resolveOpts(options))
     const client = new ApiClient(config)
-    return deleteTemplate(
-      client,
-      { templateID: nameOrId },
-      config.getSignal(undefined, options?.signal)
-    )
+    return deleteTemplate(client, { templateID: nameOrId }, options?.signal)
   }
 
   fromDebianImage(variant: string = 'stable'): TemplateBuilder {
@@ -1205,7 +1184,7 @@ export class TemplateBase
         maxMemoryMB: options.maxMemoryMB,
         minFreeDiskMb: options.minFreeDiskMb,
       },
-      config.getSignal(undefined, options.signal)
+      options.signal
     )
 
     options.onBuildLogs?.(
@@ -1244,7 +1223,7 @@ export class TemplateBase
             filesHash,
           },
           stackTrace,
-          config.getSignal(undefined, options.signal)
+          options.signal
         )
 
         if (
@@ -1307,7 +1286,7 @@ export class TemplateBase
         buildID,
         template: this.serialize(instructionsWithHashes),
       },
-      config.getSignal(undefined, options.signal)
+      options.signal
     )
 
     return {

@@ -23,6 +23,7 @@ import {
   readError,
   setHeaders,
 } from './utils'
+import { buildRequestSignal } from '../connectionConfig'
 
 export function createHttpClient<Paths>(
   opts: HttpClientOpts
@@ -109,7 +110,10 @@ export function createHttpClient<Paths>(
         method,
         headers,
         body,
-        signal: init.signal,
+        signal: buildRequestSignal(
+          init.timeoutMs ?? opts.timeoutMs,
+          init.signal
+        ),
         ...(init.duplex && { duplex: init.duplex }),
       } as RequestInit
     )
