@@ -39,6 +39,10 @@ async def test_stream_input_timeout(async_sandbox: AsyncSandbox):
         await stream.close()
 
 
+async def _healthy() -> None:
+    return None
+
+
 async def test_async_command_input_handle_orders_data_and_sends_keepalives():
     class FakeRpc:
         async def stream_input(self, requests, timeout_ms=None):
@@ -47,7 +51,7 @@ async def test_async_command_input_handle_orders_data_and_sends_keepalives():
 
     rpc = FakeRpc()
     stream = AsyncCommandInputHandle(
-        rpc, 42, "stdin", 0, lambda: None, _keepalive_interval=0.01
+        rpc, 42, "stdin", 0, _healthy, _keepalive_interval=0.01
     )
     await stream.send("first")
     await asyncio.sleep(0.04)
@@ -74,7 +78,7 @@ async def test_async_command_input_handle_close_survives_cancelled_wait():
             self.requests = [request async for request in requests]
 
     rpc = FakeRpc()
-    handle = AsyncCommandInputHandle(rpc, 42, "stdin", 0, lambda: None)
+    handle = AsyncCommandInputHandle(rpc, 42, "stdin", 0, _healthy)
     await handle.send(b"payload")
 
     with pytest.raises(asyncio.TimeoutError):

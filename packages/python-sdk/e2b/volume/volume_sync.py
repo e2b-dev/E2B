@@ -1,5 +1,6 @@
 import io
 from typing import (
+    BinaryIO,
     IO,
     Iterator,
     List,
@@ -641,7 +642,8 @@ class Volume(ClientFactory):
 
         res = put_file.sync_detailed(
             self._volume_id,
-            body=FilePayload(payload=content),  # type: ignore[arg-type]  # httpx accepts bytes and streamable content directly
+            # httpx accepts bytes and streamable content directly
+            body=FilePayload(payload=cast(BinaryIO, content)),
             path=path,
             uid=uid if uid is not None else UNSET,
             gid=gid if gid is not None else UNSET,

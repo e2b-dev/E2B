@@ -57,7 +57,7 @@ def test_stream_input_orders_start_and_data():
 
     rpc = FakeRpc()
     commands = Commands.__new__(Commands)
-    commands._rpc = rpc
+    commands._rpc = rpc  # ty: ignore[invalid-assignment]
     commands._check_health = lambda: None
     commands.stream_input(42, ["first", "café", b"second"], timeout=0)
     events = [request.event for request in rpc.requests]

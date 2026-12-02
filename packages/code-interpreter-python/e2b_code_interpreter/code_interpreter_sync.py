@@ -104,6 +104,7 @@ class Sandbox(BaseSandbox):
         self,
         code: str,
         language: Optional[RunCodeLanguage] = None,
+        context: None = None,
         on_stdout: Optional[OutputHandler[OutputMessage]] = None,
         on_stderr: Optional[OutputHandler[OutputMessage]] = None,
         on_result: Optional[OutputHandler[Result]] = None,
@@ -138,6 +139,7 @@ class Sandbox(BaseSandbox):
     def run_code(
         self,
         code: str,
+        language: None = None,
         context: Optional[Context] = None,
         on_stdout: Optional[OutputHandler[OutputMessage]] = None,
         on_stderr: Optional[OutputHandler[OutputMessage]] = None,

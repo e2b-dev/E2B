@@ -15,7 +15,7 @@ otherwise.
 import contextlib
 import socket
 import threading
-from typing import Iterator, List
+from typing import Generator, List
 
 import h2.config
 import h2.connection
@@ -122,7 +122,7 @@ class EmptyDataFramesServer(threading.Thread):
 
 
 @contextlib.contextmanager
-def empty_data_frames_server() -> Iterator[EmptyDataFramesServer]:
+def empty_data_frames_server() -> Generator[EmptyDataFramesServer, None, None]:
     server = EmptyDataFramesServer()
     server.start()
     try:

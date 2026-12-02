@@ -1,4 +1,4 @@
-from typing import Dict, List, Literal, Optional, Sequence, Union, overload
+from typing import Callable, Dict, List, Literal, Optional, Sequence, Union, overload
 
 import httpx
 from connectrpc.code import Code
@@ -58,11 +58,11 @@ from e2b.sandbox.filesystem.filesystem import (
 from e2b.sandbox_sync.filesystem.watch_handle import WatchHandle
 
 
-_FILESYSTEM_RPC_ERROR_MAP = {
+_FILESYSTEM_RPC_ERROR_MAP: Dict[Code, Callable[[str], Exception]] = {
     Code.NOT_FOUND: FileNotFoundException,
 }
 
-_FILESYSTEM_HTTP_ERROR_MAP = {
+_FILESYSTEM_HTTP_ERROR_MAP: Dict[int, Callable[[str], Exception]] = {
     404: FileNotFoundException,
 }
 
