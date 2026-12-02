@@ -12,7 +12,7 @@ import { createHash, randomBytes } from 'crypto'
 import fs, { statSync } from 'fs'
 import { appendFile, writeFile, mkdir, mkdtemp, rm, symlink } from 'fs/promises'
 import { tmpdir } from 'os'
-import { join, basename, relative } from 'path'
+import { join, basename, relative, resolve } from 'path'
 import {
   calculateFilesHash,
   getAllFilesInPath,
@@ -45,9 +45,9 @@ describe('getAllFilesInPath', () => {
     const files = await getAllFilesInPath('*.txt', testDir, [])
 
     expect(files).toHaveLength(2)
-    expect(files.some((f) => f.fullpath().endsWith('file1.txt'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('file2.txt'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('file3.js'))).toBe(false)
+    expect(files.some((f) => f.endsWith('file1.txt'))).toBe(true)
+    expect(files.some((f) => f.endsWith('file2.txt'))).toBe(true)
+    expect(files.some((f) => f.endsWith('file3.js'))).toBe(false)
   })
 
   test('should handle directory patterns recursively', async () => {
@@ -70,10 +70,10 @@ describe('getAllFilesInPath', () => {
     const files = await getAllFilesInPath('src', testDir, [])
 
     expect(files).toHaveLength(6) // 3 files + 3 directories (src, components, utils)
-    expect(files.some((f) => f.fullpath().endsWith('index.ts'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('Button.tsx'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('helper.ts'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('README.md'))).toBe(false)
+    expect(files.some((f) => f.endsWith('index.ts'))).toBe(true)
+    expect(files.some((f) => f.endsWith('Button.tsx'))).toBe(true)
+    expect(files.some((f) => f.endsWith('helper.ts'))).toBe(true)
+    expect(files.some((f) => f.endsWith('README.md'))).toBe(false)
   })
 
   test('should respect ignore patterns', async () => {
@@ -89,10 +89,10 @@ describe('getAllFilesInPath', () => {
     ])
 
     expect(files).toHaveLength(2)
-    expect(files.some((f) => f.fullpath().endsWith('file1.txt'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('file2.txt'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('temp.txt'))).toBe(false)
-    expect(files.some((f) => f.fullpath().endsWith('backup.txt'))).toBe(false)
+    expect(files.some((f) => f.endsWith('file1.txt'))).toBe(true)
+    expect(files.some((f) => f.endsWith('file2.txt'))).toBe(true)
+    expect(files.some((f) => f.endsWith('temp.txt'))).toBe(false)
+    expect(files.some((f) => f.endsWith('backup.txt'))).toBe(false)
   })
 
   test('should handle complex ignore patterns', async () => {
@@ -127,15 +127,11 @@ describe('getAllFilesInPath', () => {
     ])
 
     expect(files).toHaveLength(6) // 3 files + 3 directories (src, components, utils)
-    expect(files.some((f) => f.fullpath().endsWith('index.ts'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('Button.tsx'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('helper.ts'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('Button.test.tsx'))).toBe(
-      false
-    )
-    expect(files.some((f) => f.fullpath().endsWith('helper.spec.ts'))).toBe(
-      false
-    )
+    expect(files.some((f) => f.endsWith('index.ts'))).toBe(true)
+    expect(files.some((f) => f.endsWith('Button.tsx'))).toBe(true)
+    expect(files.some((f) => f.endsWith('helper.ts'))).toBe(true)
+    expect(files.some((f) => f.endsWith('Button.test.tsx'))).toBe(false)
+    expect(files.some((f) => f.endsWith('helper.spec.ts'))).toBe(false)
   })
 
   test('should handle empty directories', async () => {
@@ -157,9 +153,9 @@ describe('getAllFilesInPath', () => {
     const files = await getAllFilesInPath('*', testDir, [])
 
     expect(files).toHaveLength(4) // 3 files + 1 directory
-    expect(files.some((f) => f.fullpath().endsWith('file1.txt'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('file2.txt'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('file3.txt'))).toBe(true)
+    expect(files.some((f) => f.endsWith('file1.txt'))).toBe(true)
+    expect(files.some((f) => f.endsWith('file2.txt'))).toBe(true)
+    expect(files.some((f) => f.endsWith('file3.txt'))).toBe(true)
   })
 
   test('should handle glob patterns with subdirectories', async () => {
@@ -185,10 +181,10 @@ describe('getAllFilesInPath', () => {
     const files = await getAllFilesInPath('src/**/*', testDir, [])
 
     expect(files).toHaveLength(6) // 4 files + 2 directories (components, utils)
-    expect(files.some((f) => f.fullpath().endsWith('index.ts'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('Button.tsx'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('helper.ts'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('Button.css'))).toBe(true)
+    expect(files.some((f) => f.endsWith('index.ts'))).toBe(true)
+    expect(files.some((f) => f.endsWith('Button.tsx'))).toBe(true)
+    expect(files.some((f) => f.endsWith('helper.ts'))).toBe(true)
+    expect(files.some((f) => f.endsWith('Button.css'))).toBe(true)
   })
 
   test('should handle specific file extensions', async () => {
@@ -200,7 +196,7 @@ describe('getAllFilesInPath', () => {
     const files = await getAllFilesInPath('*.ts', testDir, [])
 
     expect(files).toHaveLength(1)
-    expect(files.some((f) => f.fullpath().endsWith('file1.ts'))).toBe(true)
+    expect(files.some((f) => f.endsWith('file1.ts'))).toBe(true)
   })
 
   test('should return sorted files', async () => {
@@ -213,7 +209,7 @@ describe('getAllFilesInPath', () => {
     expect(files).toHaveLength(3)
     // Files must be returned sorted by full path so the files hash is
     // independent of filesystem traversal order
-    const fileNames = files.map((f) => basename(f.fullpath()))
+    const fileNames = files.map((f) => basename(f))
     expect(fileNames).toEqual(['apple.txt', 'banana.txt', 'zebra.txt'])
   })
 
@@ -226,7 +222,7 @@ describe('getAllFilesInPath', () => {
 
     const files = await getAllFilesInPath('*', testDir, [])
 
-    const paths = files.map((f) => f.fullpath())
+    const paths = [...files]
     expect(paths).toEqual([...paths].sort())
   })
 
@@ -247,9 +243,9 @@ describe('getAllFilesInPath', () => {
     const files = await getAllFilesInPath('*', testDir, [])
 
     expect(files).toHaveLength(3)
-    expect(files.some((f) => f.fullpath().endsWith('file.txt'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('.env'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('.gitignore'))).toBe(true)
+    expect(files.some((f) => f.endsWith('file.txt'))).toBe(true)
+    expect(files.some((f) => f.endsWith('.env'))).toBe(true)
+    expect(files.some((f) => f.endsWith('.gitignore'))).toBe(true)
   })
 
   test('should include dotfiles in subdirectories', async () => {
@@ -259,8 +255,8 @@ describe('getAllFilesInPath', () => {
 
     const files = await getAllFilesInPath('src', testDir, [])
 
-    expect(files.some((f) => f.fullpath().endsWith('index.ts'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('.env.local'))).toBe(true)
+    expect(files.some((f) => f.endsWith('index.ts'))).toBe(true)
+    expect(files.some((f) => f.endsWith('.env.local'))).toBe(true)
   })
 
   test('should include dotdirectories and their contents', async () => {
@@ -270,9 +266,9 @@ describe('getAllFilesInPath', () => {
 
     const files = await getAllFilesInPath('*', testDir, [])
 
-    expect(files.some((f) => f.fullpath().endsWith('.hidden'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('config.json'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('visible.txt'))).toBe(true)
+    expect(files.some((f) => f.endsWith('.hidden'))).toBe(true)
+    expect(files.some((f) => f.endsWith('config.json'))).toBe(true)
+    expect(files.some((f) => f.endsWith('visible.txt'))).toBe(true)
   })
 
   test('should respect ignore patterns for dotfiles', async () => {
@@ -283,9 +279,9 @@ describe('getAllFilesInPath', () => {
     const files = await getAllFilesInPath('*', testDir, ['.env'])
 
     expect(files).toHaveLength(2)
-    expect(files.some((f) => f.fullpath().endsWith('.env'))).toBe(false)
-    expect(files.some((f) => f.fullpath().endsWith('.gitignore'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('file.txt'))).toBe(true)
+    expect(files.some((f) => f.endsWith('.env'))).toBe(false)
+    expect(files.some((f) => f.endsWith('.gitignore'))).toBe(true)
+    expect(files.some((f) => f.endsWith('file.txt'))).toBe(true)
   })
 
   test('should handle listing all files in current directory with dot pattern', async () => {
@@ -301,7 +297,7 @@ describe('getAllFilesInPath', () => {
 
     // All returned paths must stay within the testDir - we must not traverse the whole filesystem
     const allWithinTestDir = files.every((f) =>
-      f.fullpath().startsWith(testDir)
+      resolve(testDir, f).startsWith(testDir)
     )
     expect(allWithinTestDir).toBe(true)
   })
@@ -338,16 +334,16 @@ describe('getAllFilesInPath', () => {
     // 3 files + 4 directories (src, components, utils and the emptied tests,
     // since `tests/**` matches the contents of `tests`, as in Docker)
     expect(files).toHaveLength(7)
-    expect(files.some((f) => f.fullpath().endsWith('index.ts'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('Button.tsx'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('helper.ts'))).toBe(true)
-    expect(files.some((f) => f.fullpath().endsWith('test.spec.ts'))).toBe(false)
+    expect(files.some((f) => f.endsWith('index.ts'))).toBe(true)
+    expect(files.some((f) => f.endsWith('Button.tsx'))).toBe(true)
+    expect(files.some((f) => f.endsWith('helper.ts'))).toBe(true)
+    expect(files.some((f) => f.endsWith('test.spec.ts'))).toBe(false)
   })
 
   describe('.dockerignore semantics', () => {
     const relativePaths = async (src: string, ignorePatterns: string[]) =>
       (await getAllFilesInPath(src, testDir, ignorePatterns))
-        .map((f) => relative(testDir, f.fullpath()).replace(/\\/g, '/') || '.')
+        .map((f) => f || '.')
         .sort()
 
     beforeEach(async () => {
@@ -520,6 +516,22 @@ describe('getAllFilesInPath', () => {
         'src/node_modules',
         'src/node_modules/lib.js',
       ])
+    })
+
+    test('should not read ignored directories', async () => {
+      const readdir = vi.spyOn(fs, 'readdir')
+      try {
+        await relativePaths('.', patterns)
+        const readDirs = readdir.mock.calls.map(([dir]) =>
+          relative(testDir, String(dir)).replace(/\\/g, '/')
+        )
+        expect(readDirs).toContain('src')
+        expect(readDirs).not.toContain('node_modules')
+        expect(readDirs).not.toContain('.git')
+        expect(readDirs).not.toContain('src/generated')
+      } finally {
+        readdir.mockRestore()
+      }
     })
 
     test.skipIf(process.platform === 'win32')(
