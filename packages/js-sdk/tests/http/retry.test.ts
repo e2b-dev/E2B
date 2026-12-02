@@ -8,9 +8,9 @@ import {
   fetchWithRetry,
   isNetworkError,
   type RetryDependencies,
-} from '../src/retry'
-import { EnvdApiClient } from '../src/envd/api'
-import { InvalidArgumentError } from '../src/errors'
+} from '../../src/http/retry'
+import { EnvdApiClient } from '../../src/envd/api'
+import { InvalidArgumentError } from '../../src/errors'
 
 function withRetry(
   fetchImpl: typeof fetch,

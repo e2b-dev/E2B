@@ -21,7 +21,7 @@ import {
   TemplateError,
 } from '../errors'
 import { Paginator } from '../paginator'
-import { resolveIdempotencyKey } from '../retry'
+import { resolveIdempotencyKey } from '../http/retry'
 import { timeoutToSeconds } from '../utils'
 import { deleteTemplate } from '../template/buildApi'
 import type { Volume } from '../volume'

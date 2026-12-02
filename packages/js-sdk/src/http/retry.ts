@@ -1,4 +1,4 @@
-import { InvalidArgumentError } from './errors'
+import { InvalidArgumentError } from '../errors'
 
 // Retries API responses marked `Should-Retry: true`, or selected statuses
 // when the header is absent.

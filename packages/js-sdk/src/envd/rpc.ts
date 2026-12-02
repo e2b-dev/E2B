@@ -17,7 +17,7 @@ import {
   SandboxUnreachableError,
   TimeoutError,
 } from '../errors'
-import { isNetworkError } from '../retry'
+import { isNetworkError } from '../http/retry'
 import { ENVD_DEFAULT_USER } from './versions'
 import { Process as ProcessService, Signal } from './process/process_pb'
 

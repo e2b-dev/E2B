@@ -20,7 +20,7 @@ import {
   resolveTransportFailure,
   SandboxHealthCheck,
 } from './rpc'
-import { isNetworkError } from '../retry'
+import { isNetworkError } from '../http/retry'
 import { createApiLogger } from '../logs'
 
 type ApiError = { message?: string } | string
