@@ -326,7 +326,9 @@ async function findSourceMatches(
       .readdir(path.join(contextPath, dir), { withFileTypes: true })
       .catch(() => undefined)
     if (!entries) {
-      if (literals[index]) {
+      if (segments[index] === '**') {
+        await walk(dir, isDirectory, index + 1)
+      } else if (literals[index]) {
         // Like glob, a literal segment can be looked up without listing its
         // parent, such as a directory that is searchable but not readable
         const child = joinRelative(dir, segments[index])

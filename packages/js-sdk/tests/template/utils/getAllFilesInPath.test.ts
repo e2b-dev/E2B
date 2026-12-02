@@ -679,6 +679,9 @@ describe('getAllFilesInPath source patterns', () => {
         expect(await getAllFilesInPath('locked/f.txt', testDir, [])).toEqual([
           'locked/f.txt',
         ])
+        expect(await getAllFilesInPath('locked/**', testDir, [])).toEqual([
+          'locked',
+        ])
       } finally {
         await chmod(join(testDir, 'locked'), 0o755)
       }
