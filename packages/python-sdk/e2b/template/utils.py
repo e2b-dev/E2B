@@ -5,8 +5,6 @@ import tarfile
 import tempfile
 import json
 import stat
-import fnmatch
-import glob
 import re
 import inspect
 from types import TracebackType, FrameType
@@ -208,63 +206,58 @@ def _glob(pattern: str, root_dir: str) -> List[str]:
     """
     Match `pattern` against the tree under `root_dir`, returning paths relative to it.
 
-    `*`, `?` and `[...]` match within one path segment, dotfiles included, `**`
-    matches zero or more directories without following symlinked directories,
-    and a trailing `/` matches only directories.
+    Uses the `.dockerignore` matcher: `*`, `?` and `[...]` match within one
+    path segment, dotfiles included, and `**` matches zero or more directories.
+    `**` doesn't follow symlinked directories, and a trailing `/` matches only
+    directories. A matched directory is returned without walking into it.
     """
     pattern = normalize_path(pattern)
-    start = "/" if pattern.startswith("/") else ""
-    segments = [s for s in pattern.split("/") if s]
     dirs_only = pattern.endswith("/")
-    found = set()
+    if os.path.isabs(pattern):
+        pattern = normalize_path(os.path.relpath(pattern, root_dir))
+    pattern = posixpath.normpath(pattern)
+    base = ""
+    while pattern == ".." or pattern.startswith("../"):
+        base = posixpath.join(base, "..")
+        pattern = pattern[3:]
+    if pattern in ("", "."):
+        return [base or "."]
 
-    def add(relative_path: str) -> None:
-        if relative_path and (
-            not dirs_only or os.path.isdir(os.path.join(root_dir, relative_path))
-        ):
-            found.add(relative_path)
+    # `.dockerignore` negates classes only with `[^...]`, globs also with `[!...]`
+    pattern = pattern.replace("[!", "[^")
+    segments = pattern.split("/")
+    patterns = [pattern]
+    if len(segments) > 1 and segments[-1] == "**":
+        # A trailing `**` also matches zero directories
+        patterns.append("/".join(segments[:-1]))
+    try:
+        matcher = PatternMatcher(patterns)
+        reach = PatternMatcher(["!" + p for p in patterns])
+    except ValueError as e:
+        raise TemplateException(str(e)) from e
+    found = []
 
-    def visit(relative_path: str, segments: List[str]) -> None:
-        if not segments:
-            add(relative_path)
+    def visit(dir_path: str, dir_relative_path: str) -> None:
+        try:
+            with os.scandir(dir_path) as it:
+                entries = list(it)
+        except OSError:
             return
-        segment, rest = segments[0], segments[1:]
-        dir_path = os.path.join(root_dir, relative_path or ".")
-        join = lambda name: posixpath.join(relative_path, name)  # noqa: E731
+        for entry in entries:
+            relative_path = posixpath.join(dir_relative_path, entry.name)
+            if matcher.matches(relative_path):
+                if not dirs_only or entry.is_dir():
+                    found.append(posixpath.join(base, relative_path))
+                continue
+            depth = relative_path.count("/") + 1
+            follow_symlinks = "**" not in segments[:depth]
+            if entry.is_dir(follow_symlinks=follow_symlinks) and reach.may_match_under(
+                relative_path
+            ):
+                visit(entry.path, relative_path)
 
-        if segment == "**":
-            # Match the next segment in the same scan that walks deeper
-            match_rest = bool(rest) and rest[0] not in (".", "..", "**")
-            if not rest:
-                add(relative_path)
-            elif not match_rest:
-                visit(relative_path, rest)
-            try:
-                with os.scandir(dir_path) as entries:
-                    for entry in entries:
-                        child = join(entry.name)
-                        if not rest:
-                            add(child)
-                        elif match_rest and fnmatch.fnmatch(entry.name, rest[0]):
-                            visit(child, rest[1:])
-                        if entry.is_dir(follow_symlinks=False):
-                            visit(child, segments)
-            except OSError:
-                pass
-        elif not glob.has_magic(segment):
-            if os.path.lexists(os.path.join(dir_path, segment)):
-                visit(join(segment), rest)
-        else:
-            try:
-                with os.scandir(dir_path) as entries:
-                    for entry in entries:
-                        if fnmatch.fnmatch(entry.name, segment):
-                            visit(join(entry.name), rest)
-            except OSError:
-                pass
-
-    visit(start, segments)
-    return list(found)
+    visit(os.path.join(root_dir, base), "")
+    return found
 
 
 def get_all_files_in_path(
@@ -343,13 +336,17 @@ def get_all_files_in_path(
     for file_path, relative_path in matches:
         if is_under_walked_dir(relative_path):
             continue
-        if relative_path != "." and matcher.matches(relative_path):
+        is_dir = os.path.isdir(file_path) and not os.path.islink(file_path)
+        ignored = relative_path != "." and matcher.matches(relative_path)
+        # An ignored directory is still walked when a `!` pattern re-includes
+        # a path under it
+        if ignored and not (is_dir and matcher.may_match_under(relative_path)):
             continue
 
         # Symlinks are not followed, the link itself is copied
-        if os.path.isdir(file_path) and not os.path.islink(file_path):
+        if is_dir:
             # If it's a directory, add the directory and all entries recursively
-            if include_directories:
+            if include_directories and not ignored:
                 files.add(file_path)
             walk(file_path, relative_path)
             walked_dirs.add(relative_path)

@@ -554,6 +554,36 @@ class TestDockerignoreSemantics:
         os.symlink("real", os.path.join(test_dir, "linked"))
         assert self.relative_paths("**/secret.txt", test_dir, []) == ["real/secret.txt"]
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="Symlinks need privileges")
+    def test_should_follow_a_symlink_to_a_directory_named_in_the_pattern(
+        self, test_dir
+    ):
+        os.makedirs(os.path.join(test_dir, "real"))
+        with open(os.path.join(test_dir, "real", "file.txt"), "w") as f:
+            f.write("x")
+        os.symlink("real", os.path.join(test_dir, "linked"))
+        assert self.relative_paths("linked/*", test_dir, []) == ["linked/file.txt"]
+
+    def test_should_negate_a_character_class_with_a_caret(self, test_dir):
+        os.makedirs(os.path.join(test_dir, "x"))
+        for name in ["a.txt", "b.txt", "x/c.txt"]:
+            with open(os.path.join(test_dir, name), "w") as f:
+                f.write("x")
+        assert self.relative_paths("[^a]*.txt", test_dir, []) == ["b.txt"]
+        assert self.relative_paths("**/[^c]*.txt", test_dir, []) == ["a.txt", "b.txt"]
+        assert self.relative_paths("[!a]*.txt", test_dir, []) == ["b.txt"]
+
+    def test_should_match_the_directory_itself_with_a_trailing_globstar(self, test_dir):
+        os.makedirs(os.path.join(test_dir, "pkg", "deep"))
+        with open(os.path.join(test_dir, "pkg", "deep", "keep.py"), "w") as f:
+            f.write("x")
+        assert self.relative_paths(
+            "pkg/**", test_dir, ["pkg/deep", "!pkg/deep/keep.py"]
+        ) == [
+            "pkg",
+            "pkg/deep/keep.py",
+        ]
+
     def test_should_keep_the_files_hash_stable_when_ignored_files_grow_a_directory(
         self, test_dir
     ):
