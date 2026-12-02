@@ -18,6 +18,7 @@ import type {
 import {
   buildUrl,
   hasEmptyBody,
+  HttpError,
   isJsonBody,
   readData,
   readError,
@@ -88,7 +89,7 @@ export function createHttpClient<Paths>(
     method: string,
     path: string,
     init: AnyRequestOpts = {}
-  ): Promise<ApiResponse<unknown, unknown>> {
+  ): Promise<ApiResponse<unknown>> {
     const headers = new Headers()
     let body: BodyInit | undefined
     if (init.body !== undefined) {
@@ -131,20 +132,20 @@ export function createHttpClient<Paths>(
       }
     )
 
-    if (hasEmptyBody(response, method)) {
-      return response.ok
-        ? { data: undefined, response }
-        : { error: undefined, response }
-    }
-
-    if (response.ok) {
-      return {
-        data: await readData(response, init.parseAs ?? 'json'),
+    const empty = hasEmptyBody(response, method)
+    if (!response.ok) {
+      throw new HttpError(
         response,
-      }
+        empty ? undefined : await readError(response)
+      )
     }
 
-    return { error: await readError(response), response }
+    return {
+      data: empty
+        ? undefined
+        : await readData(response, init.parseAs ?? 'json'),
+      response,
+    }
   }
 
   const method =

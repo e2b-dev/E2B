@@ -20,7 +20,7 @@ import { createEnvdUploadFetch } from '../../envd/http2'
 import {
   checkSandboxHealth,
   EnvdApiClient,
-  handleEnvdApiError,
+  rethrowEnvdApiError,
   handleEnvdApiFetchError,
   handleWatchDirStartEvent,
 } from '../../envd/api'
@@ -81,12 +81,9 @@ async function handleFilesystemRpcError(
   )
 }
 
-function handleFilesystemEnvdApiError(res: {
-  error?: { message?: string } | string
-  response: Response
-}) {
-  return handleEnvdApiError(res, FILESYSTEM_HTTP_ERROR_MAP)
-}
+const rethrowFilesystemEnvdApiError = rethrowEnvdApiError(
+  FILESYSTEM_HTTP_ERROR_MAP
+)
 
 /**
  * Sandbox filesystem object information.
@@ -519,12 +516,7 @@ export class Filesystem {
             // non-stream read path below.
             throw await handleEnvdApiFetchError(err, this.checkHealth)
           })
-
-        const err = await handleFilesystemEnvdApiError(res)
-        if (err) {
-          cleanup()
-          throw err
-        }
+          .catch(rethrowFilesystemEnvdApiError)
 
         return wrapStreamWithConnectionCleanup(
           res.data as ReadableStream<Uint8Array> | null,
@@ -557,11 +549,7 @@ export class Filesystem {
       .catch(async (err) => {
         throw await handleEnvdApiFetchError(err, this.checkHealth)
       })
-
-    const err = await handleFilesystemEnvdApiError(res)
-    if (err) {
-      throw err
-    }
+      .catch(rethrowFilesystemEnvdApiError)
 
     // When the file is empty, the response body is skipped and `res.data` is
     // `undefined`. Return the proper empty value for the requested format.
@@ -740,11 +728,7 @@ export class Filesystem {
               }
               throw await handleEnvdApiFetchError(err, this.checkHealth)
             })
-
-          const err = await handleFilesystemEnvdApiError(res)
-          if (err) {
-            throw err
-          }
+            .catch(rethrowFilesystemEnvdApiError)
 
           const files = res.data as WriteInfo[]
           if (!files || files.length === 0) {
@@ -791,11 +775,7 @@ export class Filesystem {
         .catch(async (err) => {
           throw await handleEnvdApiFetchError(err, this.checkHealth)
         })
-
-      const err = await handleFilesystemEnvdApiError(res)
-      if (err) {
-        throw err
-      }
+        .catch(rethrowFilesystemEnvdApiError)
 
       const files = res.data as WriteInfo[]
       if (!files || files.length === 0) {

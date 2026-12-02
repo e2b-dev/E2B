@@ -6,7 +6,7 @@ import * as chalk from 'chalk'
 import { apiClient, connectionConfig } from 'src/api'
 import { asBold, asTimestamp, withUnderline } from 'src/utils/format'
 import { wait } from 'src/utils/wait'
-import { handleE2BRequestError } from '../../utils/errors'
+import { rethrowE2BRequestError } from '../../utils/errors'
 import { Format, parseFormat } from 'src/options'
 import { zodParser } from 'src/validation'
 import { z } from 'zod'
@@ -237,19 +237,19 @@ async function listSandboxLogs({
   // A fresh client per call: `--follow` can outlive the hour-long access token.
   const client = await apiClient()
   const signal = connectionConfig.getSignal()
-  const res = await client.api.GET('/sandboxes/{sandboxID}/logs', {
-    signal,
-    params: {
-      path: {
-        sandboxID,
+  const res = await client.api
+    .GET('/sandboxes/{sandboxID}/logs', {
+      signal,
+      params: {
+        path: {
+          sandboxID,
+        },
+        query: {
+          start,
+        },
       },
-      query: {
-        start,
-      },
-    },
-  })
-
-  handleE2BRequestError(res, 'Error while getting sandbox logs')
+    })
+    .catch(rethrowE2BRequestError('Error while getting sandbox logs'))
 
   return res.data.logs
 }

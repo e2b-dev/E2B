@@ -1,4 +1,4 @@
-import { ApiClient, components, handleApiError } from './api'
+import { ApiClient, components, onApiError, rethrowApiError } from './api'
 import {
   ClientFactory,
   ConnectionConfig,
@@ -126,20 +126,17 @@ export class SecretPaginator extends Paginator<SecretInfo> {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/secrets', {
-      params: {
-        query: {
-          limit: this.limit,
-          nextToken: this.nextToken,
+    const res = await client.api
+      .GET('/secrets', {
+        params: {
+          query: {
+            limit: this.limit,
+            nextToken: this.nextToken,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-    })
-
-    const err = handleApiError(res, SecretError)
-    if (err) {
-      throw err
-    }
+        signal: apiOpts?.signal,
+      })
+      .catch(rethrowApiError(SecretError))
 
     this.updatePagination(res.response)
 
@@ -173,19 +170,16 @@ export class Secret extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/secrets', {
-      body: {
-        name,
-        value,
-        metadata: apiOpts?.metadata,
-      },
-      signal: apiOpts?.signal,
-    })
-
-    const err = handleApiError(res, SecretError)
-    if (err) {
-      throw err
-    }
+    const res = await client.api
+      .POST('/secrets', {
+        body: {
+          name,
+          value,
+          metadata: apiOpts?.metadata,
+        },
+        signal: apiOpts?.signal,
+      })
+      .catch(rethrowApiError(SecretError))
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -213,27 +207,24 @@ export class Secret extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/secrets/{secretID}', {
-      params: {
-        path: {
-          secretID: secret,
+    const res = await client.api
+      .POST('/secrets/{secretID}', {
+        params: {
+          path: {
+            secretID: secret,
+          },
         },
-      },
-      body: {
-        value,
-        metadata: apiOpts?.metadata,
-      },
-      signal: apiOpts?.signal,
-    })
-
-    if (res.response.status === 404) {
-      throw new SecretNotFoundError(`Secret ${secret} not found`)
-    }
-
-    const err = handleApiError(res, SecretError)
-    if (err) {
-      throw err
-    }
+        body: {
+          value,
+          metadata: apiOpts?.metadata,
+        },
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(SecretError, {
+          404: () => new SecretNotFoundError(`Secret ${secret} not found`),
+        })
+      )
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -259,23 +250,20 @@ export class Secret extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/secrets/{secretID}', {
-      params: {
-        path: {
-          secretID: secret,
+    const res = await client.api
+      .GET('/secrets/{secretID}', {
+        params: {
+          path: {
+            secretID: secret,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-    })
-
-    if (res.response.status === 404) {
-      throw new SecretNotFoundError(`Secret ${secret} not found`)
-    }
-
-    const err = handleApiError(res, SecretError)
-    if (err) {
-      throw err
-    }
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(SecretError, {
+          404: () => new SecretNotFoundError(`Secret ${secret} not found`),
+        })
+      )
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -343,25 +331,16 @@ export class Secret extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.DELETE('/secrets/{secretID}', {
-      params: {
-        path: {
-          secretID: secret,
+    return await client.api
+      .DELETE('/secrets/{secretID}', {
+        params: {
+          path: {
+            secretID: secret,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-    })
-
-    if (res.response.status === 404) {
-      return false
-    }
-
-    const err = handleApiError(res, SecretError)
-    if (err) {
-      throw err
-    }
-
-    return true
+        signal: apiOpts?.signal,
+      })
+      .then(() => true, onApiError({ 404: () => false }, SecretError))
   }
 
   /**

@@ -1,4 +1,4 @@
-import { ApiClient, handleApiError } from '../api'
+import { ApiClient, apiError, rethrowApiError } from '../api'
 import { ConnectionConfig, ConnectionOpts } from '../connectionConfig'
 import {
   InvalidArgumentError,
@@ -46,20 +46,17 @@ export class TemplatePaginator extends Paginator<TemplateInfo> {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/v2/templates', {
-      params: {
-        query: {
-          limit: this.limit,
-          nextToken: this.nextToken,
+    const res = await client.api
+      .GET('/v2/templates', {
+        params: {
+          query: {
+            limit: this.limit,
+            nextToken: this.nextToken,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-    })
-
-    const err = handleApiError(res, TemplateError)
-    if (err) {
-      throw err
-    }
+        signal: apiOpts?.signal,
+      })
+      .catch(rethrowApiError(TemplateError))
 
     this.updatePagination(res.response)
 
@@ -135,29 +132,31 @@ export class TemplateBuildPaginator extends Paginator<TemplateBuildWithTags> {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/templates/{templateID}/builds', {
-      params: {
-        path: {
-          templateID: this.nameOrId,
+    const res = await client.api
+      .GET('/templates/{templateID}/builds', {
+        params: {
+          path: {
+            templateID: this.nameOrId,
+          },
+          query: {
+            limit: this.limit,
+            nextToken: this.nextToken,
+            statuses: this.statuses,
+            tags: this.tags,
+          },
         },
-        query: {
-          limit: this.limit,
-          nextToken: this.nextToken,
-          statuses: this.statuses,
-          tags: this.tags,
-        },
-      },
-      signal: apiOpts?.signal,
-    })
-
-    if (isTemplateNotFound(res.error)) {
-      throw new TemplateNotFoundError(`Template '${this.nameOrId}' not found`)
-    }
-
-    const err = handleApiError(res, TemplateError)
-    if (err) {
-      throw err
-    }
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(TemplateError, {
+          404: (err) =>
+            isTemplateNotFound(err.body)
+              ? new TemplateNotFoundError(
+                  `Template '${this.nameOrId}' not found`
+                )
+              : apiError(err, TemplateError),
+        })
+      )
 
     this.updatePagination(res.response)
 

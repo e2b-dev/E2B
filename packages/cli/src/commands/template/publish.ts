@@ -10,27 +10,28 @@ import {
 import { deprecatedConfigOption, warnIgnoredConfigOption } from 'src/options'
 import { confirm } from 'src/utils/prompts'
 import { apiClient } from 'src/api'
-import { handleE2BRequestError } from '../../utils/errors'
+import { rethrowE2BRequestError } from '../../utils/errors'
 
 async function publishTemplate(templateID: string, publish: boolean) {
   const client = await apiClient()
-  const res = await client.api.PATCH('/v2/templates/{templateID}', {
-    params: {
-      path: {
-        templateID,
+  const res = await client.api
+    .PATCH('/v2/templates/{templateID}', {
+      params: {
+        path: {
+          templateID,
+        },
       },
-    },
-    body: {
-      public: publish,
-    },
-  })
+      body: {
+        public: publish,
+      },
+    })
+    .catch(
+      rethrowE2BRequestError(
+        `Error ${publish ? 'publishing' : 'unpublishing'} sandbox template`
+      )
+    )
 
-  handleE2BRequestError(
-    res,
-    `Error ${publish ? 'publishing' : 'unpublishing'} sandbox template`
-  )
-
-  return res.data?.names ?? []
+  return res.data.names
 }
 
 async function templateAction(

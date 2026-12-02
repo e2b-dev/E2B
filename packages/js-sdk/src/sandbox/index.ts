@@ -6,7 +6,8 @@ import {
   defaultUsername,
   Username,
 } from '../connectionConfig'
-import { EnvdApiClient, handleEnvdApiError } from '../envd/api'
+import { EnvdApiClient, rethrowEnvdApiError } from '../envd/api'
+import { HttpError } from '../http/utils'
 import { rejectProxyUnavailableResponse } from '../envd/rpc'
 import { createEnvdFetch, createEnvdRpcFetch } from '../envd/http2'
 import { createRpcLogger } from '../logs'
@@ -576,21 +577,20 @@ export class Sandbox extends SandboxApi {
   async isRunning(
     opts?: Pick<ConnectionOpts, 'requestTimeoutMs' | 'signal'>
   ): Promise<boolean> {
-    const res = await this.envdApi.api.GET('/health', {
-      timeoutMs: opts?.requestTimeoutMs,
-      signal: opts?.signal,
-    })
-
-    if (res.response.status == 502) {
-      return false
-    }
-
-    const err = await handleEnvdApiError(res)
-    if (err) {
-      throw err
-    }
-
-    return true
+    return await this.envdApi.api
+      .GET('/health', {
+        timeoutMs: opts?.requestTimeoutMs,
+        signal: opts?.signal,
+      })
+      .then(
+        () => true,
+        (err) => {
+          if (err instanceof HttpError && err.status === 502) {
+            return false
+          }
+          return rethrowEnvdApiError()(err)
+        }
+      )
   }
 
   /**

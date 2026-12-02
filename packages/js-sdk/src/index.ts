@@ -1,6 +1,7 @@
 export { ApiClient } from './api'
 export type { components, paths } from './api'
 export type { ApiResponse, HttpClient } from './http/types'
+export { HttpError } from './http/utils'
 
 export { ConnectionConfig } from './connectionConfig'
 export type {

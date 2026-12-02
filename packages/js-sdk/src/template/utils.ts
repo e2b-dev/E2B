@@ -91,11 +91,9 @@ export function validateNameOrIdWithoutTag(nameOrId: string): void {
  * validator words that as `validation error: ...`, which is not about the
  * template.
  */
-export function isTemplateNotFound(error?: {
-  code?: number
-  message?: string
-}): boolean {
-  return error?.code === 404 && !error.message?.startsWith('validation error:')
+export function isTemplateNotFound(error: unknown): boolean {
+  const body = error as { code?: number; message?: string } | undefined
+  return body?.code === 404 && !body.message?.startsWith('validation error:')
 }
 
 /**

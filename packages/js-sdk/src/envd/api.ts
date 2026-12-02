@@ -2,6 +2,7 @@ import type { paths } from './schema.gen'
 import { ConnectionConfig } from '../connectionConfig'
 import { createHttpClient } from '../http/client'
 import type { HttpClient } from '../http/types'
+import { HttpError } from '../http/utils'
 import {
   SandboxError,
   InvalidArgumentError,
@@ -46,22 +47,26 @@ const HEALTH_CHECK_TIMEOUT_MS = 5_000
 export async function checkSandboxHealth(
   envdApi: EnvdApiClient
 ): Promise<boolean | undefined> {
-  const res = await envdApi.api.GET('/health', {
-    timeoutMs: HEALTH_CHECK_TIMEOUT_MS,
-  })
-
-  if (res.response.status === 502) {
-    const err = formatSandboxUnavailableError(getEnvdApiErrorMessage(res))
-    if (err instanceof SandboxNotRunningError) {
+  try {
+    await envdApi.api.GET('/health', {
+      timeoutMs: HEALTH_CHECK_TIMEOUT_MS,
+    })
+    return true
+  } catch (err) {
+    if (!(err instanceof HttpError)) {
+      throw err
+    }
+    if (err.status !== 502) {
+      return undefined
+    }
+    const unavailable = formatSandboxUnavailableError(
+      getEnvdApiErrorMessage(err)
+    )
+    if (unavailable instanceof SandboxNotRunningError) {
       return false
     }
-    throw err
+    throw unavailable
   }
-  if (res.response.ok) {
-    return true
-  }
-
-  return undefined
 }
 
 /**
@@ -104,48 +109,41 @@ export async function handleEnvdApiFetchError(
  * Extracts the error message of a non-2xx envd API response: the `message` of its
  * JSON body, else its text body, else its status text.
  */
-function getEnvdApiErrorMessage(res: {
-  error?: ApiError
-  response: Response
-}): string {
-  const message = typeof res.error === 'string' ? res.error : res.error?.message
-  return message || res.response.statusText
+function getEnvdApiErrorMessage(err: HttpError): string {
+  const body = err.body as ApiError | undefined
+  const message = typeof body === 'string' ? body : body?.message
+  return message || err.response.statusText
 }
 
 /**
- * Handles errors from envd API responses by mapping HTTP status codes to specific error types.
+ * Maps an {@link HttpError} from envd to a specific error type.
  *
- * @param res - The API response object containing an optional error and the raw `Response`.
+ * @param err - The rejection of the envd API request.
  * @param errorMap - Optional map of HTTP status codes to error factory functions that override the defaults.
- * @returns The corresponding `Error` instance if an error is present, or `undefined` if the response is successful.
  */
-export async function handleEnvdApiError(
-  res: {
-    error?: ApiError
-    response: Response
-  },
+export function envdApiError(
+  err: HttpError,
   errorMap?: Record<number, (message: string) => Error>
-) {
-  // `error` is undefined for non-2xx responses without content, so check the
-  // status instead
-  if (res.response.ok) {
-    return
+): Error {
+  const message = getEnvdApiErrorMessage(err)
+
+  return (
+    errorMap?.[err.status]?.(message) ??
+    DEFAULT_ERROR_MAP[err.status]?.(message) ??
+    new SandboxError(`${err.status}: ${message}`)
+  )
+}
+
+/**
+ * `catch` handler for envd API requests: rethrows an {@link HttpError} as
+ * {@link envdApiError}, and anything else unchanged.
+ */
+export function rethrowEnvdApiError(
+  errorMap?: Record<number, (message: string) => Error>
+): (err: unknown) => never {
+  return (err) => {
+    throw err instanceof HttpError ? envdApiError(err, errorMap) : err
   }
-
-  const message = getEnvdApiErrorMessage(res)
-
-  // Check if a custom error mapping is provided for this error code
-  if (errorMap && res.response.status in errorMap) {
-    return errorMap[res.response.status]?.(message)
-  }
-
-  // Check if there is a default error mapping for this error code
-  if (res.response.status in DEFAULT_ERROR_MAP) {
-    return DEFAULT_ERROR_MAP[res.response.status]?.(message)
-  }
-
-  // Fallback to a generic SandboxError if no specific mapping is found
-  return new SandboxError(`${res.response.status}: ${message}`)
 }
 
 export async function handleProcessStartEvent(

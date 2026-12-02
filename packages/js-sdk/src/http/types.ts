@@ -84,12 +84,6 @@ type SuccessData<O> = {
     : never
 }[keyof Responses<O>]
 
-type ErrorData<O> = {
-  [S in keyof Responses<O>]: S extends SuccessStatus
-    ? never
-    : ResponseContent<Responses<O>[S]>
-}[keyof Responses<O>]
-
 type Parsed<T, As extends ParseAs> = As extends 'text'
   ? string
   : As extends 'blob'
@@ -125,13 +119,10 @@ type RequestOpts<O, As extends ParseAs = ParseAs> = ParamsOption<O> &
   }
 
 /**
- * Result of a request. `error` is the parsed (JSON, else text) body of a
- * non-2xx response, `undefined` when that body is empty; check
- * `response.ok` to tell success from failure.
+ * Result of a successful request. Non-2xx responses reject with an
+ * `HttpError` instead.
  */
-export type ApiResponse<T, E> =
-  | { data: T; error?: never; response: Response }
-  | { data?: never; error: E | undefined; response: Response }
+export type ApiResponse<T> = { data: T; response: Response }
 
 type OptionsArg<O, As extends ParseAs> = [
   RequiredKeys<RequestOpts<O>>,
@@ -145,12 +136,7 @@ type MethodFn<Paths, M extends Method> = <
 >(
   path: P,
   ...opts: OptionsArg<OperationOf<Paths, P, M>, As>
-) => Promise<
-  ApiResponse<
-    Parsed<SuccessData<OperationOf<Paths, P, M>>, As>,
-    ErrorData<OperationOf<Paths, P, M>>
-  >
->
+) => Promise<ApiResponse<Parsed<SuccessData<OperationOf<Paths, P, M>>, As>>>
 
 export interface HttpClient<Paths> {
   GET: MethodFn<Paths, 'get'>
