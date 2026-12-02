@@ -261,10 +261,20 @@ def _nullable(t: mi.Type) -> bool:
     )
 
 
+_SUBMICROSECOND = re.compile(r"(\.\d{6})\d+")
+
+
 def _drop_invalid_nulls(data: Any, t: mi.Type) -> Any:
     """Leave out the ``null`` values the API sends for optional fields that
-    the spec does not mark nullable, so they decode as ``UNSET``."""
+    the spec does not mark nullable, so they decode as ``UNSET``, and truncate
+    nanosecond timestamps to microseconds (msgspec would round them up, past
+    the time the API compares against, e.g. for ``started_after``)."""
     t = _unwrap(t)
+    if isinstance(data, str):
+        members = t.types if isinstance(t, mi.UnionType) else (t,)
+        if any(isinstance(_unwrap(m), mi.DateTimeType) for m in members):
+            return _SUBMICROSECOND.sub(r"\1", data, count=1)
+        return data
     if isinstance(t, mi.UnionType):
         members = [_unwrap(m) for m in t.types]
         if isinstance(data, dict):

@@ -277,3 +277,31 @@ def test_logs_requests_and_responses(caplog):
         ("INFO", "Request POST https://api.test/sandboxes/sbx-test/pause"),
         ("ERROR", "Response 404"),
     ]
+
+
+def test_nanosecond_timestamps_are_truncated_not_rounded():
+    sandbox = {
+        "alias": None,
+        "clientID": "client-id",
+        "cpuCount": 2,
+        "diskSizeMB": 512,
+        "endAt": "2026-12-02T21:08:03.0453609Z",
+        "envdVersion": "0.2.4",
+        "expiresAt": "2026-12-02T21:08:03Z",
+        "memoryMB": 512,
+        "metadata": {},
+        "pausedRetentionSeconds": 0,
+        "sandboxID": "sbx-test",
+        "startedAt": "2026-12-02T21:08:03.0453605Z",
+        "state": "running",
+        "templateID": "template-id",
+    }
+    client = _client(lambda _: httpx.Response(200, json=[sandbox]), [])
+
+    res = get_v2_sandboxes.sync_detailed(client=client)
+
+    assert isinstance(res.parsed, list)
+    assert res.parsed[0].started_at == datetime.datetime(
+        2026, 12, 2, 21, 8, 3, 45360, tzinfo=datetime.timezone.utc
+    )
+    assert res.parsed[0].end_at.microsecond == 45360

@@ -20,7 +20,7 @@ ENV PATH="/go/bin:${PATH}"
 # Install Python deps. datamodel-code-generator generates the Python API models;
 # protoc-gen-py generates the Python envd protobuf-py messages and
 # protoc-gen-connectrpc the Connect stubs.
-RUN pip install black==26.10.1 datamodel-code-generator==0.87.0 protoc-gen-connectrpc==0.12.1 protoc-gen-py==0.6.0
+RUN pip install black==26.10.1 datamodel-code-generator==0.87.0 ruff==0.11.13 protoc-gen-connectrpc==0.12.1 protoc-gen-py==0.6.0
 
 # Install Node.js (pinned to match .tool-versions)
 ENV NODE_VERSION=22.23.4
