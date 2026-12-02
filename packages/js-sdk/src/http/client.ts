@@ -24,6 +24,8 @@ import {
   setHeaders,
 } from './utils'
 import { buildRequestSignal } from '../connectionConfig'
+import { isAsyncIterable, isReadableStreamLike } from '../is'
+import { fetchWithRetry, type RetryOpts } from '../retry'
 
 export function createHttpClient<Paths>(
   opts: HttpClientOpts
@@ -35,7 +37,8 @@ export function createHttpClient<Paths>(
   async function send(
     request: Request,
     fetch: (request: Request) => Promise<Response>,
-    params: Omit<MiddlewareParams, 'request'>
+    params: Omit<MiddlewareParams, 'request'>,
+    retry: RetryOpts
   ): Promise<Response> {
     const chain = middlewares
     for (const m of chain) {
@@ -50,7 +53,7 @@ export function createHttpClient<Paths>(
 
     let response: Response | undefined
     try {
-      response = await fetch(request)
+      response = await fetchWithRetry(fetch, request, retry)
     } catch (err) {
       let error: unknown = err
       for (let i = chain.length - 1; i >= 0; i--) {
@@ -104,24 +107,29 @@ export function createHttpClient<Paths>(
       init.querySerializer?.array?.explode ??
       opts.querySerializer?.array?.explode ??
       true
+    const timeoutMs = init.timeoutMs ?? opts.timeoutMs
     const req = new Request(
       buildUrl(opts.baseUrl, path, init.params, explode),
       {
         method,
         headers,
         body,
-        signal: buildRequestSignal(
-          init.timeoutMs ?? opts.timeoutMs,
-          init.signal
-        ),
+        signal: buildRequestSignal(timeoutMs, init.signal),
         ...(init.duplex && { duplex: init.duplex }),
       } as RequestInit
     )
 
-    const response = await send(req, init.fetch ?? baseFetch, {
-      schemaPath: path,
-      params: init.params ?? {},
-    })
+    // Streaming bodies are consumed by the first attempt.
+    const streamed = isReadableStreamLike(body) || isAsyncIterable(body)
+    const response = await send(
+      req,
+      init.fetch ?? baseFetch,
+      { schemaPath: path, params: init.params ?? {} },
+      {
+        retries: streamed ? 0 : (init.retries ?? opts.retries ?? 0),
+        timeoutMs,
+      }
+    )
 
     if (hasEmptyBody(response, method)) {
       return response.ok

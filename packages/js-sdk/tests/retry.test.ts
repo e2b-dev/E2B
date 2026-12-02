@@ -5,11 +5,28 @@ import {
   isRetryableFetchError,
   parseRetryAfter,
   resolveRetries,
-  withRetry,
+  fetchWithRetry,
   isNetworkError,
+  type RetryDependencies,
 } from '../src/retry'
 import { EnvdApiClient } from '../src/envd/api'
 import { InvalidArgumentError } from '../src/errors'
+
+function withRetry(
+  fetchImpl: typeof fetch,
+  retries: number,
+  timeoutMs: number,
+  dependencies?: RetryDependencies
+) {
+  return (input: RequestInfo | URL, init?: RequestInit) =>
+    fetchWithRetry(
+      fetchImpl,
+      input instanceof Request && init === undefined
+        ? input
+        : new Request(input, init),
+      { retries, timeoutMs, ...dependencies }
+    )
+}
 
 describe('resolveRetries', () => {
   test('accepts non-negative integers', () => {
@@ -505,36 +522,6 @@ test('aborting during Retry-After sleep rejects promptly', async () => {
   expect(rateLimited.bodyUsed).toBe(true)
   expect(fetchImpl).toHaveBeenCalledOnce()
 })
-
-test.each([0, 3])(
-  'retries=%s passes a streaming request through unchanged',
-  async (retries) => {
-    const fetchImpl = vi.fn(
-      async () =>
-        new Response('unavailable', {
-          status: 503,
-          headers: { 'Should-Retry': 'true' },
-        })
-    ) as typeof fetch
-    const fetchWithRetry = withRetry(fetchImpl, retries, 10_000)
-    const body = new ReadableStream()
-    const init = {
-      method: 'POST',
-      body,
-      duplex: 'half' as const,
-    }
-
-    const response = await fetchWithRetry('https://api.e2b.test/resource', init)
-
-    expect(response.status).toBe(503)
-    expect(fetchImpl).toHaveBeenCalledOnce()
-    expect(fetchImpl).toHaveBeenCalledWith(
-      'https://api.e2b.test/resource',
-      init
-    )
-    expect(body.locked).toBe(false)
-  }
-)
 
 test('envd clients do not retry rate-limited requests', async () => {
   const fetchImpl = vi.fn(

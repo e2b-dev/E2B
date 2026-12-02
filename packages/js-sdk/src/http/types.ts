@@ -109,6 +109,11 @@ type RequestOpts<O, As extends ParseAs = ParseAs> = ParamsOption<O> &
      * `timeoutMs`. `0` disables it.
      */
     timeoutMs?: number
+    /**
+     * Retries for this request, overriding the client's `retries`. Ignored
+     * for streaming bodies, which can't be replayed.
+     */
+    retries?: number
     /** How to read a successful response body. @default 'json' */
     parseAs?: As
     /** Overrides the client's `fetch` for this request. */
@@ -198,6 +203,12 @@ export interface HttpClientOpts {
    * `signal`. `0` or `undefined` disables it.
    */
   timeoutMs?: number
+  /**
+   * Retries for responses marked `Should-Retry: true` (or 429/502/503/504
+   * without the header) and connection failures. Requests with streaming
+   * bodies are sent once. @default 0
+   */
+  retries?: number
 }
 
 export type AnyRequestOpts = {
@@ -210,6 +221,7 @@ export type AnyRequestOpts = {
   headers?: Record<string, string | undefined>
   signal?: AbortSignal
   timeoutMs?: number
+  retries?: number
   parseAs?: ParseAs
   fetch?: (request: Request) => Promise<Response>
   duplex?: 'half'

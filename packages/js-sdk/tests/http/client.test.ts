@@ -1,4 +1,4 @@
-import { assert, describe, expect, test } from 'vitest'
+import { assert, describe, expect, test, vi } from 'vitest'
 
 import { createHttpClient } from '../../src/http/client'
 import type { Middleware } from '../../src/http/types'
@@ -296,6 +296,80 @@ describe('createHttpClient', () => {
       timeoutMs: 0,
     })
     assert.deepEqual(res.data, { id: '1' })
+  })
+
+  test('retries a marked response and replays the body', async () => {
+    const bodies: string[] = []
+    const onRequest = vi.fn()
+    const client = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      retries: 2,
+      fetch: async (request) => {
+        bodies.push(await request.text())
+        return bodies.length < 3
+          ? new Response(null, {
+              status: 503,
+              headers: { 'Should-Retry': 'true', 'Retry-After': '0' },
+            })
+          : json({ id: '1' }, 201)
+      },
+    })
+    client.use({ onRequest })
+
+    const res = await client.POST('/items', { body: { name: 'a' } })
+
+    assert.equal(res.response.status, 201)
+    assert.deepEqual(bodies, Array(3).fill('{"name":"a"}'))
+    expect(onRequest).toHaveBeenCalledOnce()
+  })
+
+  test('per-request retries override the client and default to 0', async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 503,
+          headers: { 'Should-Retry': 'true', 'Retry-After': '0' },
+        })
+    )
+    const params = { path: { id: '1' } }
+
+    await createHttpClient<Paths>({ baseUrl: 'https://api.test', fetch }).GET(
+      '/items/{id}',
+      { params }
+    )
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    fetch.mockClear()
+    const client = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      fetch,
+      retries: 3,
+    })
+    await client.GET('/items/{id}', { params, retries: 1 })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  test('sends a streaming body once', async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 503,
+          headers: { 'Should-Retry': 'true', 'Retry-After': '0' },
+        })
+    )
+    const client = createHttpClient<Paths>({
+      baseUrl: 'https://api.test',
+      fetch,
+      retries: 3,
+    })
+
+    const res = await client.PUT('/items', {
+      body: new ReadableStream() as unknown as string,
+      duplex: 'half',
+    })
+
+    assert.equal(res.response.status, 503)
+    expect(fetch).toHaveBeenCalledOnce()
   })
 
   test('logs requests and responses', async () => {
