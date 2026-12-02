@@ -1,6 +1,6 @@
 import { assert, test } from 'vitest'
 
-import { PatternMatcher } from '../src'
+import { PatternMatcher, compilePattern } from '../src'
 
 test('matches like .dockerignore', () => {
   const matcher = new PatternMatcher([
@@ -100,4 +100,42 @@ test.each([
 test('rejects ranges with a whitespace class escape', () => {
   assert.throws(() => new PatternMatcher(['[\\s-x]']), Error)
   assert.throws(() => new PatternMatcher(['[a-\\S]']), Error)
+})
+
+test('compilePattern matches a single pattern', () => {
+  const match = compilePattern('src/*.ts')
+  assert.isTrue(match('src/a.ts'))
+  assert.isFalse(match('src/a/b.ts'))
+  assert.isTrue(compilePattern('report (1).txt')('report (1).txt'))
+  assert.isFalse(compilePattern('report (1).txt')('report 1.txt'))
+  assert.isTrue(compilePattern('{a,b}.ts')('{a,b}.ts'))
+  assert.isFalse(compilePattern('{a,b}.ts')('a.ts'))
+  assert.isTrue(compilePattern('#a')('#a'))
+  assert.isTrue(compilePattern('!a')('!a'))
+  assert.throws(() => compilePattern('a['), 'syntax error in pattern')
+})
+
+test('compilePattern separates with backslashIsSeparator', () => {
+  const match = compilePattern('src\\*.ts', { backslashIsSeparator: true })
+  assert.isTrue(match('src/a.ts'))
+  assert.isTrue(match('src\\a.ts'))
+})
+
+test('caseInsensitive matches regardless of case', () => {
+  const cases: [string, string][] = [
+    ['readme.md', 'README.MD'],
+    ['*.md', 'README.MD'],
+    ['docs/**', 'DOCS/README.MD'],
+    ['**/readme.md', 'DOCS/README.MD'],
+  ]
+  for (const [pattern, p] of cases) {
+    assert.isFalse(compilePattern(pattern)(p), pattern)
+    assert.isTrue(
+      compilePattern(pattern, { caseInsensitive: true })(p),
+      pattern
+    )
+  }
+  const matcher = new PatternMatcher(['*.LOG'], { caseInsensitive: true })
+  assert.isTrue(matcher.matches('app.log'))
+  assert.isFalse(new PatternMatcher(['*.LOG']).matches('app.log'))
 })

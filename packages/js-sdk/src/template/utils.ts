@@ -7,8 +7,7 @@ import { parse, type StackFrame } from 'error-stack-parser-es'
 import { dynamicImport } from '../utils'
 import { InvalidArgumentError, TemplateError } from '../errors'
 import { BASE_STEP_NAME, FINALIZE_STEP_NAME } from './consts'
-import { PatternMatcher } from '@e2b/dockerfile-utils'
-import type { IgnoreLike, Path } from 'glob'
+import { PatternMatcher, compilePattern } from '@e2b/dockerfile-utils'
 import type { BuildOptions } from './types'
 
 /**
@@ -156,15 +155,6 @@ export function readDockerignore(contextPath: string): string[] {
     .filter((line) => line)
 }
 
-/**
- * Normalize path separators to forward slashes for glob patterns (glob expects / even on Windows)
- * @param path - The path to normalize
- * @returns The normalized path
- */
-function normalizePath(path: string): string {
-  return path.replace(/\\/g, '/')
-}
-
 function normalizeIgnorePattern(pattern: string, contextPath: string): string {
   let trimmed = pattern.trim()
   const negated = trimmed.startsWith('!')
@@ -187,20 +177,25 @@ function normalizeIgnorePattern(pattern: string, contextPath: string): string {
   return (negated ? '!' : '') + trimmed
 }
 
+type IgnoreMatcher = {
+  ignored: (relativePath: string) => boolean
+  childrenIgnored: (relativePath: string) => boolean
+}
+
 /**
- * Create a glob `ignore` matcher that follows `.dockerignore` semantics:
+ * Create a matcher that follows `.dockerignore` semantics:
  * patterns are relative to the context root, a pattern matching a directory
  * excludes everything under it, and `!` patterns re-include paths
  * (the last matching pattern wins). The context root is never excluded.
  *
  * @param ignorePatterns Ignore patterns in `.dockerignore` syntax
  * @param contextPath Base directory the patterns are relative to
- * @returns Matcher to pass as the glob `ignore` option
+ * @returns Matcher taking POSIX paths relative to the context root
  */
 function createIgnoreMatcher(
   ignorePatterns: string[],
   contextPath: string
-): IgnoreLike {
+): IgnoreMatcher {
   const absoluteContextPath = path.resolve(contextPath)
   let matcher: PatternMatcher
   try {
@@ -214,16 +209,172 @@ function createIgnoreMatcher(
     throw new TemplateError((err as Error).message)
   }
 
-  const ignored = (p: Path) => {
-    const relativePath = p.relativePosix()
-    return relativePath !== '' && matcher.matches(relativePath)
-  }
+  const ignored = (relativePath: string) =>
+    relativePath !== '' && matcher.matches(relativePath)
 
   return {
     ignored,
-    childrenIgnored: (p) =>
-      ignored(p) && !matcher.mayMatchUnder(p.relativePosix()),
+    childrenIgnored: (relativePath) =>
+      ignored(relativePath) && !matcher.mayMatchUnder(relativePath),
   }
+}
+
+// Like glob, letters match regardless of case where filesystems usually don't
+// tell them apart
+const CASE_INSENSITIVE_PLATFORMS = new Set(['darwin', 'win32'])
+
+type SourceMatch = { path: string; isDirectory: boolean }
+
+function joinRelative(dir: string, name: string): string {
+  return dir === '' ? name : `${dir}/${name}`
+}
+
+/**
+ * List a directory relative to the context root. Like glob, a directory that
+ * can't be read is treated as empty.
+ */
+async function readDir(
+  contextPath: string,
+  relativeDir: string
+): Promise<fs.Dirent[]> {
+  try {
+    return await fs.promises.readdir(path.join(contextPath, relativeDir), {
+      withFileTypes: true,
+    })
+  } catch {
+    return []
+  }
+}
+
+async function isDirectoryPath(
+  contextPath: string,
+  relativePath: string
+): Promise<boolean> {
+  const stats = await fs.promises
+    .stat(path.join(contextPath, relativePath))
+    .catch(() => undefined)
+  return stats?.isDirectory() ?? false
+}
+
+/**
+ * Find the paths matching a `COPY` source pattern. Each path segment is
+ * matched with the syntax of Go's `filepath.Match`, which Docker uses for
+ * `COPY` sources, and `**` matches any number of directories. Like glob,
+ * symlinks to directories are followed for wildcard segments but not for `**`.
+ *
+ * @param src Source pattern relative to the context root
+ * @param contextPath Base directory for resolving relative paths
+ * @param ignore Matcher for paths excluded by `.dockerignore`
+ * @returns Matching paths relative to the context root (`''` for the root)
+ */
+async function findSourceMatches(
+  src: string,
+  contextPath: string,
+  ignore: IgnoreMatcher
+): Promise<SourceMatch[]> {
+  const pattern = path.sep === '\\' ? src.replace(/\\/g, '/') : src
+  const segments = path.posix
+    .normalize(pattern)
+    .split('/')
+    .filter((segment) => segment !== '' && segment !== '.')
+  const caseInsensitive = CASE_INSENSITIVE_PLATFORMS.has(process.platform)
+  let matchers: ((name: string) => boolean)[]
+  try {
+    matchers = segments.map((segment) =>
+      segment === '**'
+        ? () => true
+        : // Within a segment, `**` is the same as `*`
+          compilePattern(segment.replace(/(?<!\\)\*{2,}/g, '*'), {
+            caseInsensitive,
+          })
+    )
+  } catch (err) {
+    throw new TemplateError(
+      `Invalid source path "${src}": ${(err as Error).message}`
+    )
+  }
+
+  const matches = new Map<string, boolean>()
+  const visited = new Set<string>()
+  const walk = async (
+    dir: string,
+    isDirectory: boolean,
+    index: number
+  ): Promise<void> => {
+    if (index === segments.length) {
+      matches.set(dir, isDirectory)
+      return
+    }
+    const key = `${index}:${dir}`
+    if (visited.has(key)) {
+      return
+    }
+    visited.add(key)
+
+    const entries = await readDir(contextPath, dir)
+    const isLast = index === segments.length - 1
+    if (segments[index] === '**') {
+      await walk(dir, isDirectory, index + 1)
+      await Promise.all(
+        entries.map(async (entry) => {
+          const child = joinRelative(dir, entry.name)
+          if (entry.isDirectory()) {
+            if (!ignore.childrenIgnored(child)) {
+              await walk(child, true, index)
+            }
+          } else if (
+            index > 0 &&
+            entry.isSymbolicLink() &&
+            !ignore.childrenIgnored(child) &&
+            (await isDirectoryPath(contextPath, child))
+          ) {
+            // Like glob and Bash, a `**` that isn't the first segment follows
+            // one symlink, matching the rest of the pattern inside it
+            await walk(child, false, index + 1)
+          } else if (isLast) {
+            matches.set(child, false)
+          }
+        })
+      )
+      return
+    }
+
+    await Promise.all(
+      entries.map(async (entry) => {
+        if (!matchers[index](entry.name)) {
+          return
+        }
+        const child = joinRelative(dir, entry.name)
+        if (isLast) {
+          matches.set(child, entry.isDirectory())
+        } else if (
+          !ignore.childrenIgnored(child) &&
+          (entry.isDirectory() ||
+            (entry.isSymbolicLink() &&
+              (await isDirectoryPath(contextPath, child))))
+        ) {
+          await walk(child, entry.isDirectory(), index + 1)
+        }
+      })
+    )
+  }
+  await walk('', true, 0)
+
+  // Like glob, a trailing `/` keeps directories and symlinks
+  const dirOnly = pattern.endsWith('/')
+  const result: SourceMatch[] = []
+  for (const [relativePath, isDirectory] of matches) {
+    if (
+      ignore.ignored(relativePath) ||
+      (dirOnly &&
+        !isDirectory &&
+        !fs.lstatSync(path.join(contextPath, relativePath)).isSymbolicLink())
+    ) {
+      continue
+    }
+    result.push({ path: relativePath, isDirectory })
+  }
+  return result
 }
 
 /**
@@ -232,32 +383,65 @@ function createIgnoreMatcher(
  * @param src Path to the source directory
  * @param contextPath Base directory for resolving relative paths
  * @param ignorePatterns Ignore patterns in `.dockerignore` syntax
- * @returns Array of files
+ * @returns POSIX paths relative to `contextPath` (`''` for the context root), sorted
  */
 export async function getAllFilesInPath(
   src: string,
   contextPath: string,
   ignorePatterns: string[],
   includeDirectories: boolean = true
-) {
-  const { glob } = await dynamicImport<typeof import('glob')>('glob')
-  const files = new Map<string, Path>()
+): Promise<string[]> {
+  const files = new Set<string>()
   const ignore = createIgnoreMatcher(ignorePatterns, contextPath)
 
-  const globFiles = await glob(src, {
-    ignore,
-    withFileTypes: true,
-    dot: true,
-    cwd: contextPath,
-  })
+  // Add everything under a directory like the glob `<dir>/**/*`: ignored
+  // directories are never walked, and a symlink to a directory is followed one
+  // level, except under the context root, where `**` is the first segment
+  const walkDir = async (
+    dir: string,
+    followSymlinks: boolean
+  ): Promise<void> => {
+    const entries = await readDir(contextPath, dir)
+    await Promise.all(
+      entries.map(async (entry) => {
+        const child = joinRelative(dir, entry.name)
+        if (entry.isDirectory()) {
+          if (ignore.childrenIgnored(child)) {
+            return
+          }
+          if (!ignore.ignored(child)) {
+            files.add(child)
+          }
+          await walkDir(child, followSymlinks)
+          return
+        }
+        if (!ignore.ignored(child)) {
+          files.add(child)
+        }
+        if (
+          followSymlinks &&
+          entry.isSymbolicLink() &&
+          !ignore.childrenIgnored(child) &&
+          (await isDirectoryPath(contextPath, child))
+        ) {
+          for (const linked of await readDir(contextPath, child)) {
+            const linkedPath = joinRelative(child, linked.name)
+            if (!ignore.ignored(linkedPath)) {
+              files.add(linkedPath)
+            }
+          }
+        }
+      })
+    )
+  }
+
+  const sourceMatches = await findSourceMatches(src, contextPath, ignore)
 
   // Visit parents before their children, so paths under an already walked
   // directory are not walked again
-  const depth = (p: Path) => {
-    const relativePath = p.relativePosix()
-    return relativePath === '' ? 0 : relativePath.split('/').length
-  }
-  globFiles.sort((a, b) => depth(a) - depth(b))
+  const depth = (relativePath: string) =>
+    relativePath === '' ? 0 : relativePath.split('/').length
+  sourceMatches.sort((a, b) => depth(a.path) - depth(b.path))
   const walkedDirs = new Set<string>()
   const isUnderWalkedDir = (relativePath: string) => {
     if (walkedDirs.has('')) {
@@ -275,41 +459,26 @@ export async function getAllFilesInPath(
     return false
   }
 
-  for (const file of globFiles) {
-    if (isUnderWalkedDir(file.relativePosix())) {
+  for (const match of sourceMatches) {
+    if (isUnderWalkedDir(match.path)) {
       continue
     }
-    if (file.isDirectory()) {
-      walkedDirs.add(file.relativePosix())
+    if (match.isDirectory) {
+      walkedDirs.add(match.path)
       // For directories, add the directory itself and all files inside it
       if (includeDirectories) {
-        files.set(file.fullpath(), file)
+        files.add(match.path)
       }
-      const dirPattern = normalizePath(
-        // When the matched directory is '.', `file.relative()` can be an empty string.
-        // In that case, we want to match all files under the current directory instead of
-        // creating an absolute glob like '/**/*' which would traverse the entire filesystem.
-        path.join(file.relative() || '.', '**/*')
-      )
-      const dirFiles = await glob(dirPattern, {
-        ignore,
-        withFileTypes: true,
-        dot: true,
-        cwd: contextPath,
-      })
-      dirFiles.forEach((f) => files.set(f.fullpath(), f))
+      await walkDir(match.path, match.path !== '')
     } else {
       // For files, just add the file
-      files.set(file.fullpath(), file)
+      files.add(match.path)
     }
   }
 
-  // Sort by full path for a deterministic order — the default sort() would
-  // stringify the Path objects to '[object Object]' and keep glob order,
-  // making the files hash dependent on filesystem traversal order.
-  return Array.from(files.values()).sort((a, b) =>
-    a.fullpath() < b.fullpath() ? -1 : a.fullpath() > b.fullpath() ? 1 : 0
-  )
+  // Sort for a deterministic order, so the files hash is independent of
+  // filesystem traversal order.
+  return Array.from(files).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 }
 
 const HASH_CHUNK_SIZE = 1024 * 1024
@@ -386,36 +555,35 @@ export async function calculateFilesHash(
   const chunkBuffer = Buffer.allocUnsafe(HASH_CHUNK_SIZE)
 
   // Process files recursively
-  for (const file of files) {
+  for (const relativePath of files) {
     // Add a relative path to hash calculation
-    const relativePath = file.relativePosix()
     hash.update(relativePath)
+    const filePath = path.resolve(contextPath, relativePath)
 
     // Add stat information to hash calculation
-    if (file.isSymbolicLink()) {
+    let stats = fs.lstatSync(filePath)
+    if (stats.isSymbolicLink()) {
       // If the symlink is broken, it will return undefined, otherwise it will return a stats object of the target
-      const stats = fs.statSync(file.fullpath(), { throwIfNoEntry: false })
+      const targetStats = fs.statSync(filePath, { throwIfNoEntry: false })
       const shouldFollow =
-        resolveSymlinks && (stats?.isFile() || stats?.isDirectory())
+        resolveSymlinks && (targetStats?.isFile() || targetStats?.isDirectory())
 
-      if (!shouldFollow) {
-        const stats = fs.lstatSync(file.fullpath())
-
+      if (!shouldFollow || !targetStats) {
         hashStats(stats)
 
-        const content = fs.readlinkSync(file.fullpath())
+        const content = fs.readlinkSync(filePath)
         hash.update(content)
 
         continue
       }
+      stats = targetStats
     }
 
-    const stats = fs.statSync(file.fullpath())
     hashStats(stats)
 
     // Add file content to hash calculation
     if (stats.isFile()) {
-      hashFileContent(hash, file.fullpath(), chunkBuffer)
+      hashFileContent(hash, filePath, chunkBuffer)
     }
   }
 
@@ -562,14 +730,12 @@ export async function spoolTarArchive(
 ): Promise<{ path: string; size: number; cleanup: () => Promise<void> }> {
   const { create } = await dynamicImport<typeof import('tar')>('tar')
 
-  const allFiles = await getAllFilesInPath(
+  const filePaths = await getAllFilesInPath(
     fileName,
     fileContextPath,
     ignorePatterns,
     true
   )
-
-  const filePaths = allFiles.map((file) => file.relativePosix())
 
   const tmpDir = await fs.promises.mkdtemp(
     path.join(os.tmpdir(), 'e2b-template-')

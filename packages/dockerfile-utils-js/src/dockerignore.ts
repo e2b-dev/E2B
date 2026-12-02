@@ -179,7 +179,11 @@ enum MatchType {
 
 // Like moby, use plain string checks for patterns without wildcards and only
 // fall back to a regex otherwise
-function compile(pattern: string, backslashIsEscape: boolean): Matcher {
+function compile(
+  pattern: string,
+  backslashIsEscape: boolean,
+  caseInsensitive = false
+): Matcher {
   validatePattern(pattern, backslashIsEscape)
   let regex = '^'
   let matchType = MatchType.Exact
@@ -249,24 +253,51 @@ function compile(pattern: string, backslashIsEscape: boolean): Matcher {
     }
   }
 
+  const fold = (p: string) => (caseInsensitive ? p.toLowerCase() : p)
   switch (matchType) {
-    case MatchType.Exact:
-      return (p) => p === pattern
+    case MatchType.Exact: {
+      const exact = fold(pattern)
+      return (p) => fold(p) === exact
+    }
     case MatchType.Prefix: {
-      const prefix = pattern.slice(0, -2)
-      return (p) => p.startsWith(prefix)
+      const prefix = fold(pattern.slice(0, -2))
+      return (p) => fold(p).startsWith(prefix)
     }
     case MatchType.Suffix: {
-      const suffix = pattern.slice(2)
+      const suffix = fold(pattern.slice(2))
       // "**/foo" also matches "foo"
       return (p) =>
-        p.endsWith(suffix) || (suffix[0] === '/' && p === suffix.slice(1))
+        fold(p).endsWith(suffix) ||
+        (suffix[0] === '/' && fold(p) === suffix.slice(1))
     }
     case MatchType.Regex: {
-      const re = new RegExp(regex + '$', 'u')
+      const re = new RegExp(regex + '$', caseInsensitive ? 'iu' : 'u')
       return (p) => re.test(p)
     }
   }
+}
+
+/**
+ * Compile a single pattern into a matcher for slash-separated paths, using
+ * the syntax of Go's `filepath.Match` that Docker uses for `COPY` sources,
+ * plus `**` matching any number of directories.
+ *
+ * @param pattern Pattern to compile, matched against the whole path
+ * @param options Matching options
+ * @returns Function telling whether a path matches the pattern
+ * @throws {Error} If the pattern is invalid, such as an unterminated `[`
+ */
+export function compilePattern(
+  pattern: string,
+  options: PatternMatcherOptions = {}
+): (p: string) => boolean {
+  const backslashIsSeparator = options.backslashIsSeparator ?? false
+  const match = compile(
+    backslashIsSeparator ? pattern.replace(/\\/g, '/') : pattern,
+    !backslashIsSeparator,
+    options.caseInsensitive
+  )
+  return backslashIsSeparator ? (p) => match(p.replace(/\\/g, '/')) : match
 }
 
 interface Pattern {
@@ -283,6 +314,12 @@ export interface PatternMatcherOptions {
    * @default false
    */
   backslashIsSeparator?: boolean
+  /**
+   * Whether letters match regardless of case.
+   *
+   * @default false
+   */
+  caseInsensitive?: boolean
 }
 
 /**
@@ -333,7 +370,7 @@ export class PatternMatcher {
       }
       let match: Matcher
       try {
-        match = compile(pattern, !backslashIsSeparator)
+        match = compile(pattern, !backslashIsSeparator, options.caseInsensitive)
       } catch (err) {
         throw new Error(
           `Invalid ignore pattern '${original}': ${(err as Error).message}`
