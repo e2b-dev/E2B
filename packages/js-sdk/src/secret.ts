@@ -1,4 +1,4 @@
-import { ApiClient, components } from './api'
+import { ApiClient, components, onApiError, rethrowApiError } from './api'
 import {
   ClientFactory,
   ConnectionConfig,
@@ -124,17 +124,19 @@ export class SecretPaginator extends Paginator<SecretInfo> {
 
     const apiOpts = ConnectionConfig.mergeOpts(this.opts, opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config, { errorClass: SecretError })
+    const client = new ApiClient(config)
 
-    const res = await client.api.GET('/secrets', {
-      params: {
-        query: {
-          limit: this.limit,
-          nextToken: this.nextToken,
+    const res = await client.api
+      .GET('/secrets', {
+        params: {
+          query: {
+            limit: this.limit,
+            nextToken: this.nextToken,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-    })
+        signal: apiOpts?.signal,
+      })
+      .catch(rethrowApiError(SecretError))
 
     this.updatePagination(res.response)
 
@@ -166,16 +168,18 @@ export class Secret extends ClientFactory {
   ): Promise<SecretInfo> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config, { errorClass: SecretError })
+    const client = new ApiClient(config)
 
-    const res = await client.api.POST('/secrets', {
-      body: {
-        name,
-        value,
-        metadata: apiOpts?.metadata,
-      },
-      signal: apiOpts?.signal,
-    })
+    const res = await client.api
+      .POST('/secrets', {
+        body: {
+          name,
+          value,
+          metadata: apiOpts?.metadata,
+        },
+        signal: apiOpts?.signal,
+      })
+      .catch(rethrowApiError(SecretError))
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -201,23 +205,26 @@ export class Secret extends ClientFactory {
   ): Promise<SecretInfo> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config, { errorClass: SecretError })
+    const client = new ApiClient(config)
 
-    const res = await client.api.POST('/secrets/{secretID}', {
-      params: {
-        path: {
-          secretID: secret,
+    const res = await client.api
+      .POST('/secrets/{secretID}', {
+        params: {
+          path: {
+            secretID: secret,
+          },
         },
-      },
-      body: {
-        value,
-        metadata: apiOpts?.metadata,
-      },
-      signal: apiOpts?.signal,
-      errors: {
-        404: () => new SecretNotFoundError(`Secret ${secret} not found`),
-      },
-    })
+        body: {
+          value,
+          metadata: apiOpts?.metadata,
+        },
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(SecretError, {
+          404: () => new SecretNotFoundError(`Secret ${secret} not found`),
+        })
+      )
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -241,19 +248,22 @@ export class Secret extends ClientFactory {
   ): Promise<SecretInfo> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config, { errorClass: SecretError })
+    const client = new ApiClient(config)
 
-    const res = await client.api.GET('/secrets/{secretID}', {
-      params: {
-        path: {
-          secretID: secret,
+    const res = await client.api
+      .GET('/secrets/{secretID}', {
+        params: {
+          path: {
+            secretID: secret,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-      errors: {
-        404: () => new SecretNotFoundError(`Secret ${secret} not found`),
-      },
-    })
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(SecretError, {
+          404: () => new SecretNotFoundError(`Secret ${secret} not found`),
+        })
+      )
 
     if (!res.data) {
       throw new Error('Response data is missing')
@@ -319,28 +329,18 @@ export class Secret extends ClientFactory {
   ): Promise<boolean> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config, { errorClass: SecretError })
+    const client = new ApiClient(config)
 
-    try {
-      await client.api.DELETE('/secrets/{secretID}', {
+    return await client.api
+      .DELETE('/secrets/{secretID}', {
         params: {
           path: {
             secretID: secret,
           },
         },
         signal: apiOpts?.signal,
-        errors: {
-          404: () => new SecretNotFoundError(`Secret ${secret} not found`),
-        },
       })
-    } catch (err) {
-      if (err instanceof SecretNotFoundError) {
-        return false
-      }
-      throw err
-    }
-
-    return true
+      .then(() => true, onApiError({ 404: () => false }, SecretError))
   }
 
   /**

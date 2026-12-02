@@ -1,5 +1,6 @@
 import { assert, test, describe } from 'vitest'
 import { apiError } from '../../src/api'
+import { HttpError } from '../../src/http/utils'
 import {
   AuthenticationError,
   RateLimitError,
@@ -7,20 +8,8 @@ import {
   SandboxError,
 } from '../../src/errors'
 
-function createMockResponse(
-  status: number,
-  error: unknown,
-  data?: unknown
-): {
-  response: { status: number; ok: boolean }
-  error: unknown
-  data: unknown
-} {
-  return {
-    response: { status, ok: status >= 200 && status < 300 },
-    error,
-    data,
-  }
+function createMockResponse(status: number, error: unknown): HttpError {
+  return new HttpError(new Response(null, { status }), error)
 }
 
 describe('apiError', () => {

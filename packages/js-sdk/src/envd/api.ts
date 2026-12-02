@@ -2,6 +2,7 @@ import type { paths } from './schema.gen'
 import { ConnectionConfig } from '../connectionConfig'
 import { createHttpClient } from '../http/client'
 import type { HttpClient } from '../http/types'
+import { HttpError } from '../http/utils'
 import {
   SandboxError,
   InvalidArgumentError,
@@ -49,26 +50,24 @@ export async function checkSandboxHealth(
   try {
     await envdApi.api.GET('/health', {
       timeoutMs: HEALTH_CHECK_TIMEOUT_MS,
-      errors: {
-        502: (result) =>
-          formatSandboxUnavailableError(getEnvdApiErrorMessage(result)),
-      },
-      toError: () => new UnknownHealthError(),
     })
     return true
   } catch (err) {
-    if (err instanceof SandboxNotRunningError) {
-      return false
+    if (!(err instanceof HttpError)) {
+      throw err
     }
-    if (err instanceof UnknownHealthError) {
+    if (err.status !== 502) {
       return undefined
     }
-    throw err
+    const unavailable = formatSandboxUnavailableError(
+      getEnvdApiErrorMessage(err)
+    )
+    if (unavailable instanceof SandboxNotRunningError) {
+      return false
+    }
+    throw unavailable
   }
 }
-
-/** The health endpoint answered with a status that tells nothing about the sandbox state. */
-class UnknownHealthError extends Error {}
 
 /**
  * Checks whether a `fetch` rejection is a transport-level failure of the request to
@@ -110,35 +109,41 @@ export async function handleEnvdApiFetchError(
  * Extracts the error message of a non-2xx envd API response: the `message` of its
  * JSON body, else its text body, else its status text.
  */
-function getEnvdApiErrorMessage(res: {
-  error: unknown
-  response: Response
-}): string {
-  const error = res.error as ApiError | undefined
-  const message = typeof error === 'string' ? error : error?.message
-  return message || res.response.statusText
+function getEnvdApiErrorMessage(err: HttpError): string {
+  const body = err.body as ApiError | undefined
+  const message = typeof body === 'string' ? body : body?.message
+  return message || err.response.statusText
 }
 
 /**
- * Maps a non-2xx envd API response to the matching error type. {@link EnvdApiClient}
- * throws it for every failed request.
+ * Maps an {@link HttpError} from envd to a specific error type.
  *
- * @param res - The API response object containing an optional error and the raw `Response`.
+ * @param err - The rejection of the envd API request.
  * @param errorMap - Optional map of HTTP status codes to error factory functions that override the defaults.
- * @returns The corresponding `Error` instance if an error is present, or `undefined` if the response is successful.
  */
 export function envdApiError(
-  result: { error: unknown; response: Response },
+  err: HttpError,
   errorMap?: Record<number, (message: string) => Error>
 ): Error {
-  const message = getEnvdApiErrorMessage(result)
-  const status = result.response.status
+  const message = getEnvdApiErrorMessage(err)
 
   return (
-    errorMap?.[status]?.(message) ??
-    DEFAULT_ERROR_MAP[status]?.(message) ??
-    new SandboxError(`${status}: ${message}`)
+    errorMap?.[err.status]?.(message) ??
+    DEFAULT_ERROR_MAP[err.status]?.(message) ??
+    new SandboxError(`${err.status}: ${message}`)
   )
+}
+
+/**
+ * `catch` handler for envd API requests: rethrows an {@link HttpError} as
+ * {@link envdApiError}, and anything else unchanged.
+ */
+export function rethrowEnvdApiError(
+  errorMap?: Record<number, (message: string) => Error>
+): (err: unknown) => never {
+  return (err) => {
+    throw err instanceof HttpError ? envdApiError(err, errorMap) : err
+  }
 }
 
 export async function handleProcessStartEvent(
@@ -168,7 +173,7 @@ export async function handleWatchDirStartEvent(
 }
 
 class EnvdApiClient {
-  readonly api: HttpClient<paths, true>
+  readonly api: HttpClient<paths>
   readonly version: string
 
   constructor(
@@ -195,7 +200,6 @@ class EnvdApiClient {
           'X-Access-Token': config.envdAccessToken,
         }),
       },
-      toError: (result) => envdApiError(result),
     })
     this.version = metadata.version
 

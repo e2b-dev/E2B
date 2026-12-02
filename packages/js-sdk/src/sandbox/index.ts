@@ -6,7 +6,8 @@ import {
   defaultUsername,
   Username,
 } from '../connectionConfig'
-import { EnvdApiClient } from '../envd/api'
+import { EnvdApiClient, rethrowEnvdApiError } from '../envd/api'
+import { HttpError } from '../http/utils'
 import { rejectProxyUnavailableResponse } from '../envd/rpc'
 import { createEnvdFetch, createEnvdRpcFetch } from '../envd/http2'
 import { createRpcLogger } from '../logs'
@@ -32,12 +33,7 @@ import {
 } from './sandboxApi'
 import { getSignature } from './signature'
 import { compareVersions } from 'compare-versions'
-import {
-  InvalidArgumentError,
-  SandboxError,
-  SandboxNotRunningError,
-  TemplateError,
-} from '../errors'
+import { InvalidArgumentError, SandboxError, TemplateError } from '../errors'
 import { ENVD_DEBUG_FALLBACK, ENVD_DEFAULT_USER } from '../envd/versions'
 import { shellQuote } from '../utils'
 
@@ -581,22 +577,20 @@ export class Sandbox extends SandboxApi {
   async isRunning(
     opts?: Pick<ConnectionOpts, 'requestTimeoutMs' | 'signal'>
   ): Promise<boolean> {
-    try {
-      await this.envdApi.api.GET('/health', {
+    return await this.envdApi.api
+      .GET('/health', {
         timeoutMs: opts?.requestTimeoutMs,
         signal: opts?.signal,
-        errors: {
-          502: () => new SandboxNotRunningError('Sandbox is not running'),
-        },
       })
-    } catch (err) {
-      if (err instanceof SandboxNotRunningError) {
-        return false
-      }
-      throw err
-    }
-
-    return true
+      .then(
+        () => true,
+        (err) => {
+          if (err instanceof HttpError && err.status === 502) {
+            return false
+          }
+          return rethrowEnvdApiError()(err)
+        }
+      )
   }
 
   /**

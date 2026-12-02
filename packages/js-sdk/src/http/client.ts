@@ -14,11 +14,11 @@ import type {
   HttpClientOpts,
   Middleware,
   MiddlewareParams,
-  ToError,
 } from './types'
 import {
   buildUrl,
   hasEmptyBody,
+  HttpError,
   isJsonBody,
   readData,
   readError,
@@ -29,12 +29,8 @@ import { isAsyncIterable, isReadableStreamLike } from '../is'
 import { fetchWithRetry, type RetryOpts } from '../retry'
 
 export function createHttpClient<Paths>(
-  opts: HttpClientOpts & { toError: ToError }
-): HttpClient<Paths, true>
-export function createHttpClient<Paths>(opts: HttpClientOpts): HttpClient<Paths>
-export function createHttpClient<Paths>(
   opts: HttpClientOpts
-): HttpClient<Paths, boolean> {
+): HttpClient<Paths> {
   const baseFetch =
     opts.fetch ?? ((request: Request) => globalThis.fetch(request))
   let middlewares: Middleware[] = []
@@ -93,7 +89,7 @@ export function createHttpClient<Paths>(
     method: string,
     path: string,
     init: AnyRequestOpts = {}
-  ): Promise<ApiResponse<unknown, unknown>> {
+  ): Promise<ApiResponse<unknown>> {
     const headers = new Headers()
     let body: BodyInit | undefined
     if (init.body !== undefined) {
@@ -136,28 +132,19 @@ export function createHttpClient<Paths>(
       }
     )
 
-    if (hasEmptyBody(response, method)) {
-      return response.ok
-        ? { data: undefined, response }
-        : fail({ error: undefined, response })
-    }
-
-    if (response.ok) {
-      return {
-        data: await readData(response, init.parseAs ?? 'json'),
+    const empty = hasEmptyBody(response, method)
+    if (!response.ok) {
+      throw new HttpError(
         response,
-      }
+        empty ? undefined : await readError(response)
+      )
     }
 
-    return fail({ error: await readError(response), response })
-
-    function fail(result: { error: unknown; response: Response }) {
-      const toError =
-        init.errors?.[result.response.status] ?? init.toError ?? opts.toError
-      if (toError) {
-        throw toError(result)
-      }
-      return result
+    return {
+      data: empty
+        ? undefined
+        : await readData(response, init.parseAs ?? 'json'),
+      response,
     }
   }
 
@@ -178,5 +165,5 @@ export function createHttpClient<Paths>(
     eject(...middleware: Middleware[]) {
       middlewares = middlewares.filter((m) => !middleware.includes(m))
     },
-  } as HttpClient<Paths, boolean>
+  } as HttpClient<Paths>
 }

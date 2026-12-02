@@ -1,8 +1,6 @@
 import type { components, paths } from './schema.gen'
 import { defaultHeaders, getEnvVar } from '../api/metadata'
 import { createApiFetch } from '../api/http2'
-import { apiError } from '../api'
-import { VolumeError } from '../errors'
 import {
   buildRequestSignal,
   HttpVersion,
@@ -133,7 +131,7 @@ export class VolumeConnectionConfig {
  * Client for interacting with the E2B Volume API.
  */
 class VolumeApiClient {
-  readonly api: HttpClient<paths, true>
+  readonly api: HttpClient<paths>
 
   constructor(config: VolumeConnectionConfig) {
     this.api = createHttpClient<paths>({
@@ -145,7 +143,6 @@ class VolumeApiClient {
         ...(config.token && { Authorization: `Bearer ${config.token}` }),
         ...config.headers,
       },
-      toError: (result) => apiError(result, VolumeError),
     })
 
     if (config.logger) {

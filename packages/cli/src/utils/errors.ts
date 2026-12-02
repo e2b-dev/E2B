@@ -1,4 +1,5 @@
 import status from 'statuses'
+import { HttpError } from 'e2b'
 
 /**
  * Thrown when a request to E2B API occurs.
@@ -69,4 +70,24 @@ export function handleE2BRequestError(
     return
   }
   throwE2BRequestError(res.error, errMsg)
+}
+
+/**
+ * `catch` handler for `e2b.ApiClient` requests: rethrows an `HttpError` as an
+ * {@link E2BRequestError}, and anything else unchanged.
+ */
+export function rethrowE2BRequestError(errMsg?: string) {
+  return (err: unknown): never => {
+    if (!(err instanceof HttpError)) {
+      throw err
+    }
+    const body = err.body as E2BResponseError | string | undefined
+    throwE2BRequestError(
+      {
+        code: err.status,
+        message: typeof body === 'string' ? body : body?.message,
+      },
+      errMsg
+    )
+  }
 }

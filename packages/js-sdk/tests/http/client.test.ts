@@ -2,6 +2,7 @@ import { assert, describe, expect, test, vi } from 'vitest'
 
 import { createHttpClient } from '../../src/http/client'
 import type { Middleware } from '../../src/http/types'
+import { HttpError } from '../../src/http/utils'
 import { createApiLogger } from '../../src/logs'
 import { runtime } from '../../src/utils'
 
@@ -175,23 +176,23 @@ describe('createHttpClient', () => {
       params: { path: { id: '1' } },
     })
     assert.deepEqual(okRes.data, { id: '1' })
-    assert.isUndefined(okRes.error)
 
     const notFound = setup(() => json({ message: 'missing' }, 404))
-    const errRes = await notFound.client.GET('/items/{id}', {
-      params: { path: { id: '1' } },
-    })
-    assert.isUndefined(errRes.data)
-    assert.deepEqual(errRes.error, { message: 'missing' })
-    assert.isTrue(errRes.response.bodyUsed)
+    const err = await notFound.client
+      .GET('/items/{id}', { params: { path: { id: '1' } } })
+      .catch((e: unknown) => e)
+    assert.instanceOf(err, HttpError)
+    assert.equal(err.message, '404: missing')
+    assert.equal(err.status, 404)
+    assert.deepEqual(err.body, { message: 'missing' })
+    assert.isTrue(err.response.bodyUsed)
   })
 
   test('returns text errors as strings', async () => {
     const { client } = setup(() => new Response('bad gateway', { status: 502 }))
-    const res = await client.GET('/items/{id}', {
-      params: { path: { id: '1' } },
-    })
-    assert.equal(res.error, 'bad gateway')
+    await expect(
+      client.GET('/items/{id}', { params: { path: { id: '1' } } })
+    ).rejects.toMatchObject({ status: 502, body: 'bad gateway' })
   })
 
   test('leaves data and error undefined for empty bodies', async () => {
@@ -204,11 +205,9 @@ describe('createHttpClient', () => {
 
     for (const body of [null, '']) {
       const empty = setup(() => new Response(body, { status: 500 }))
-      const errRes = await empty.client.GET('/items/{id}', {
-        params: { path: { id: '1' } },
-      })
-      assert.isUndefined(errRes.error)
-      assert.equal(errRes.response.status, 500)
+      await expect(
+        empty.client.GET('/items/{id}', { params: { path: { id: '1' } } })
+      ).rejects.toMatchObject({ status: 500, body: undefined })
     }
   })
 
@@ -333,10 +332,12 @@ describe('createHttpClient', () => {
     )
     const params = { path: { id: '1' } }
 
-    await createHttpClient<Paths>({ baseUrl: 'https://api.test', fetch }).GET(
-      '/items/{id}',
-      { params }
-    )
+    await expect(
+      createHttpClient<Paths>({ baseUrl: 'https://api.test', fetch }).GET(
+        '/items/{id}',
+        { params }
+      )
+    ).rejects.toThrow(HttpError)
     expect(fetch).toHaveBeenCalledTimes(1)
 
     fetch.mockClear()
@@ -345,7 +346,9 @@ describe('createHttpClient', () => {
       fetch,
       retries: 3,
     })
-    await client.GET('/items/{id}', { params, retries: 1 })
+    await expect(
+      client.GET('/items/{id}', { params, retries: 1 })
+    ).rejects.toThrow(HttpError)
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
@@ -363,82 +366,22 @@ describe('createHttpClient', () => {
       retries: 3,
     })
 
-    const res = await client.PUT('/items', {
-      body: new ReadableStream() as unknown as string,
-      duplex: 'half',
-    })
-
-    assert.equal(res.response.status, 503)
-    expect(fetch).toHaveBeenCalledOnce()
-  })
-
-  test('toError throws on non-2xx responses, including empty bodies', async () => {
-    class ApiError extends Error {}
-    const responses = [
-      json({ message: 'missing' }, 404),
-      new Response(null, { status: 500 }),
-    ]
-    const client = createHttpClient<Paths>({
-      baseUrl: 'https://api.test',
-      fetch: async () => responses.shift()!,
-      toError: ({ error, response }) =>
-        new ApiError(`${response.status}: ${JSON.stringify(error)}`),
-    })
-
     await expect(
-      client.GET('/items/{id}', { params: { path: { id: '1' } } })
-    ).rejects.toThrow(new ApiError('404: {"message":"missing"}'))
-    await expect(
-      client.GET('/items/{id}', { params: { path: { id: '1' } } })
-    ).rejects.toThrow(new ApiError('500: undefined'))
-  })
-
-  test('toError resolves successful responses to data', async () => {
-    const client = createHttpClient<Paths>({
-      baseUrl: 'https://api.test',
-      fetch: async () => json({ id: '1' }),
-      toError: () => new Error('unexpected'),
-    })
-
-    const { data } = await client.GET('/items/{id}', {
-      params: { path: { id: '1' } },
-    })
-
-    expect(data.id).toBe('1')
-  })
-
-  test('per-request errors take precedence over toError', async () => {
-    class NotFound extends Error {}
-    const client = createHttpClient<Paths>({
-      baseUrl: 'https://api.test',
-      fetch: async () => json({ message: 'missing' }, 404),
-      toError: () => new Error('generic'),
-    })
-
-    await expect(
-      client.GET('/items/{id}', {
-        params: { path: { id: '1' } },
-        errors: { 404: () => new NotFound('item 1 not found') },
+      client.PUT('/items', {
+        body: new ReadableStream() as unknown as string,
+        duplex: 'half',
       })
-    ).rejects.toThrow(NotFound)
-  })
-
-  test('without toError non-2xx responses resolve to error', async () => {
-    const { client } = setup(() => new Response(null, { status: 500 }))
-
-    const res = await client.GET('/items/{id}', {
-      params: { path: { id: '1' } },
-    })
-
-    expect(res.error).toBeUndefined()
-    expect(res.response.status).toBe(500)
+    ).rejects.toMatchObject({ status: 503 })
+    expect(fetch).toHaveBeenCalledOnce()
   })
 
   test('logs requests and responses', async () => {
     const { client, logs } = setup(
       () => new Response(null, { status: 404, statusText: 'Not Found' })
     )
-    await client.GET('/items/{id}', { params: { path: { id: '1' } } })
+    await expect(
+      client.GET('/items/{id}', { params: { path: { id: '1' } } })
+    ).rejects.toThrow('404: Not Found')
 
     assert.deepEqual(logs, [
       ['info', 'Request GET https://api.test/items/1'],
@@ -527,11 +470,9 @@ describe('createHttpClient', () => {
       onError: ({ error }) =>
         json({ message: String((error as Error).message) }, 503),
     })
-    const res = await client.GET('/items/{id}', {
-      params: { path: { id: '1' } },
-    })
-    assert.equal(res.response.status, 503)
-    assert.deepEqual(res.error, { message: 'fetch failed' })
+    await expect(
+      client.GET('/items/{id}', { params: { path: { id: '1' } } })
+    ).rejects.toMatchObject({ status: 503, body: { message: 'fetch failed' } })
   })
 
   test('propagates fetch failures', async () => {

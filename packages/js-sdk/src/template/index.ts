@@ -5,7 +5,7 @@ import {
   ConnectionConfig,
   ConnectionOpts,
 } from '../connectionConfig'
-import { BuildError, InvalidArgumentError, TemplateError } from '../errors'
+import { BuildError, InvalidArgumentError } from '../errors'
 import { runtime, shellQuote } from '../utils'
 import { callableTemplate } from './callable'
 import { TemplateBuildPaginator, TemplatePaginator } from './paginator'
@@ -181,7 +181,7 @@ export class TemplateBase
       const baseTemplate = template as TemplateBase
 
       const config = new ConnectionConfig(buildOpts)
-      const client = new ApiClient(config, { errorClass: TemplateError })
+      const client = new ApiClient(config)
 
       const data = await baseTemplate.build(client, config, name, buildOpts)
 
@@ -259,7 +259,7 @@ export class TemplateBase
 
     const buildOpts = this.resolveOpts(buildOptions) ?? {}
     const config = new ConnectionConfig(buildOpts)
-    const client = new ApiClient(config, { errorClass: TemplateError })
+    const client = new ApiClient(config)
 
     return (template as TemplateBase).build(client, config, name, buildOpts)
   }
@@ -280,7 +280,7 @@ export class TemplateBase
     options?: GetBuildStatusOptions
   ): Promise<TemplateBuildStatusResponse> {
     const config = new ConnectionConfig(this.resolveOpts(options))
-    const client = new ApiClient(config, { errorClass: TemplateError })
+    const client = new ApiClient(config)
 
     return await getBuildStatus(
       client,
@@ -336,7 +336,7 @@ export class TemplateBase
     options?: ConnectionOpts
   ): Promise<boolean> {
     const config = new ConnectionConfig(this.resolveOpts(options))
-    const client = new ApiClient(config, { errorClass: TemplateError })
+    const client = new ApiClient(config)
 
     return checkAliasExists(client, { alias }, options?.signal)
   }
@@ -364,7 +364,7 @@ export class TemplateBase
     options?: ConnectionOpts
   ): Promise<TemplateTagInfo> {
     const config = new ConnectionConfig(this.resolveOpts(options))
-    const client = new ApiClient(config, { errorClass: TemplateError })
+    const client = new ApiClient(config)
     const normalizedTags = Array.isArray(tags) ? tags : [tags]
     return assignTags(
       client,
@@ -395,7 +395,7 @@ export class TemplateBase
     options?: ConnectionOpts
   ): Promise<void> {
     const config = new ConnectionConfig(this.resolveOpts(options))
-    const client = new ApiClient(config, { errorClass: TemplateError })
+    const client = new ApiClient(config)
     const normalizedTags = Array.isArray(tags) ? tags : [tags]
     return removeTags(client, { name, tags: normalizedTags }, options?.signal)
   }
@@ -420,7 +420,7 @@ export class TemplateBase
     options?: ConnectionOpts
   ): Promise<TemplateTag[]> {
     const config = new ConnectionConfig(this.resolveOpts(options))
-    const client = new ApiClient(config, { errorClass: TemplateError })
+    const client = new ApiClient(config)
     return getTemplateTags(client, { templateID: templateId }, options?.signal)
   }
 
@@ -456,7 +456,7 @@ export class TemplateBase
     validateNameOrIdWithoutTag(nameOrId)
 
     const config = new ConnectionConfig(this.resolveOpts(options))
-    const client = new ApiClient(config, { errorClass: TemplateError })
+    const client = new ApiClient(config)
     return getTemplateInfo(client, { templateID: nameOrId }, options?.signal)
   }
 
@@ -528,7 +528,7 @@ export class TemplateBase
     options?: ConnectionOpts
   ): Promise<boolean> {
     const config = new ConnectionConfig(this.resolveOpts(options))
-    const client = new ApiClient(config, { errorClass: TemplateError })
+    const client = new ApiClient(config)
     return deleteTemplate(client, { templateID: nameOrId }, options?.signal)
   }
 

@@ -84,12 +84,6 @@ type SuccessData<O> = {
     : never
 }[keyof Responses<O>]
 
-type ErrorData<O> = {
-  [S in keyof Responses<O>]: S extends SuccessStatus
-    ? never
-    : ResponseContent<Responses<O>[S]>
-}[keyof Responses<O>]
-
 type Parsed<T, As extends ParseAs> = As extends 'text'
   ? string
   : As extends 'blob'
@@ -110,13 +104,6 @@ type RequestOpts<O, As extends ParseAs = ParseAs> = ParamsOption<O> &
      */
     timeoutMs?: number
     /**
-     * Errors to throw for specific response statuses, taking precedence over
-     * the client's `toError`.
-     */
-    errors?: { [status: number]: ToError }
-    /** Error to throw for non-2xx responses, overriding the client's. */
-    toError?: ToError
-    /**
      * Retries for this request, overriding the client's `retries`. Ignored
      * for streaming bodies, which can't be replayed.
      */
@@ -132,19 +119,10 @@ type RequestOpts<O, As extends ParseAs = ParseAs> = ParamsOption<O> &
   }
 
 /**
- * Result of a request. `error` is the parsed (JSON, else text) body of a
- * non-2xx response, `undefined` when that body is empty; check
- * `response.ok` to tell success from failure.
+ * Result of a successful request. Non-2xx responses reject with an
+ * `HttpError` instead.
  */
-export type ApiResponse<T, E> =
-  | { data: T; error?: never; response: Response }
-  | { data?: never; error: E | undefined; response: Response }
-
-/** Successful result of a client created with `toError`. */
-export type ApiData<T> = { data: T; response: Response }
-
-/** Maps a non-2xx response and its parsed body to the error to throw. */
-export type ToError = (result: { error: unknown; response: Response }) => Error
+export type ApiResponse<T> = { data: T; response: Response }
 
 type OptionsArg<O, As extends ParseAs> = [
   RequiredKeys<RequestOpts<O>>,
@@ -152,31 +130,20 @@ type OptionsArg<O, As extends ParseAs> = [
   ? [opts?: RequestOpts<O, As>]
   : [opts: RequestOpts<O, As>]
 
-type MethodFn<Paths, M extends Method, Throws extends boolean> = <
+type MethodFn<Paths, M extends Method> = <
   P extends PathsWith<Paths, M>,
   As extends ParseAs = 'json',
 >(
   path: P,
   ...opts: OptionsArg<OperationOf<Paths, P, M>, As>
-) => Promise<
-  Throws extends true
-    ? ApiData<Parsed<SuccessData<OperationOf<Paths, P, M>>, As>>
-    : ApiResponse<
-        Parsed<SuccessData<OperationOf<Paths, P, M>>, As>,
-        ErrorData<OperationOf<Paths, P, M>>
-      >
->
+) => Promise<ApiResponse<Parsed<SuccessData<OperationOf<Paths, P, M>>, As>>>
 
-/**
- * Typed client for an OpenAPI `paths` interface. With `Throws`, methods throw
- * on non-2xx responses and resolve to {@link ApiData}.
- */
-export interface HttpClient<Paths, Throws extends boolean = false> {
-  GET: MethodFn<Paths, 'get', Throws>
-  PUT: MethodFn<Paths, 'put', Throws>
-  POST: MethodFn<Paths, 'post', Throws>
-  DELETE: MethodFn<Paths, 'delete', Throws>
-  PATCH: MethodFn<Paths, 'patch', Throws>
+export interface HttpClient<Paths> {
+  GET: MethodFn<Paths, 'get'>
+  PUT: MethodFn<Paths, 'put'>
+  POST: MethodFn<Paths, 'post'>
+  DELETE: MethodFn<Paths, 'delete'>
+  PATCH: MethodFn<Paths, 'patch'>
   /** Register middleware. */
   use(...middleware: Middleware[]): void
   /** Unregister middleware. */
@@ -228,11 +195,6 @@ export interface HttpClientOpts {
    * bodies are sent once. @default 0
    */
   retries?: number
-  /**
-   * Error to throw for non-2xx responses. When set, requests resolve to
-   * {@link ApiData} instead of {@link ApiResponse}.
-   */
-  toError?: ToError
 }
 
 export type AnyRequestOpts = {
@@ -246,8 +208,6 @@ export type AnyRequestOpts = {
   signal?: AbortSignal
   timeoutMs?: number
   retries?: number
-  errors?: { [status: number]: ToError }
-  toError?: ToError
   parseAs?: ParseAs
   fetch?: (request: Request) => Promise<Response>
   duplex?: 'half'

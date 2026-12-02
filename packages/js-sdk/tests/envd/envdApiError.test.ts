@@ -5,6 +5,7 @@ import {
   handleEnvdApiFetchError,
 } from '../../src/envd/api'
 import { createHttpClient } from '../../src/http/client'
+import { HttpError } from '../../src/http/utils'
 import {
   AuthenticationError,
   InvalidArgumentError,
@@ -40,7 +41,6 @@ function healthApi(status: number, error?: { message?: string } | string) {
     api: createHttpClient<any>({
       baseUrl: 'https://envd.test',
       fetch: async () => new Response(body, { status }),
-      toError: (result) => envdApiError(result),
     }),
   } as unknown as Parameters<typeof checkSandboxHealth>[0]
 }
@@ -48,18 +48,8 @@ function healthApi(status: number, error?: { message?: string } | string) {
 function createMockResponse(
   status: number,
   error?: { message?: string } | string
-): {
-  error?: { message?: string } | string
-  response: Response
-} {
-  return {
-    error,
-    response: {
-      status,
-      ok: status >= 200 && status < 300,
-      statusText: '',
-    } as unknown as Response,
-  }
+): HttpError {
+  return new HttpError(new Response(null, { status }), error)
 }
 
 describe('envdApiError', () => {

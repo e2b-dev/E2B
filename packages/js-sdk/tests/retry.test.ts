@@ -10,7 +10,7 @@ import {
   type RetryDependencies,
 } from '../src/retry'
 import { EnvdApiClient } from '../src/envd/api'
-import { InvalidArgumentError, RateLimitError } from '../src/errors'
+import { InvalidArgumentError } from '../src/errors'
 
 function withRetry(
   fetchImpl: typeof fetch,
@@ -540,7 +540,9 @@ test('envd clients do not retry rate-limited requests', async () => {
     { version: '0.0.0' }
   )
 
-  await expect(client.api.GET('/health')).rejects.toThrow(RateLimitError)
+  await expect(client.api.GET('/health')).rejects.toMatchObject({
+    status: 429,
+  })
   expect(fetchImpl).toHaveBeenCalledOnce()
 })
 

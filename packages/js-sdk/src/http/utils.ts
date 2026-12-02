@@ -96,6 +96,29 @@ export async function readData(response: Response, parseAs: ParseAs) {
   }
 }
 
+/**
+ * Rejection of a request with a non-2xx response. `body` is the parsed (JSON,
+ * else text) response body, `undefined` when it is empty.
+ */
+export class HttpError extends Error {
+  readonly status: number
+
+  constructor(
+    readonly response: Response,
+    readonly body: unknown
+  ) {
+    const message =
+      typeof body === 'string'
+        ? body
+        : (body as { message?: unknown } | undefined)?.message
+    super(
+      `${response.status}: ${typeof message === 'string' && message ? message : response.statusText}`
+    )
+    this.name = 'HttpError'
+    this.status = response.status
+  }
+}
+
 export async function readError(response: Response) {
   const text = await response.text()
   if (!text) {

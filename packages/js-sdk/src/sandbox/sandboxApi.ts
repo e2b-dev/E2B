@@ -1,4 +1,10 @@
-import { ApiClient, apiErrorFromCode, components } from '../api'
+import {
+  ApiClient,
+  apiErrorFromCode,
+  components,
+  onApiError,
+  rethrowApiError,
+} from '../api'
 import {
   ClientFactory,
   ConnectionConfig,
@@ -1631,26 +1637,16 @@ export class SandboxApi extends ClientFactory {
 
     const client = new ApiClient(config)
 
-    try {
-      await client.api.DELETE('/sandboxes/{sandboxID}', {
+    return await client.api
+      .DELETE('/sandboxes/{sandboxID}', {
         params: {
           path: {
             sandboxID: sandboxId,
           },
         },
         signal: apiOpts?.signal,
-        errors: {
-          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
-        },
       })
-    } catch (err) {
-      if (err instanceof SandboxNotFoundError) {
-        return false
-      }
-      throw err
-    }
-
-    return true
+      .then(() => true, onApiError({ 404: () => false }))
   }
 
   /**
@@ -1669,17 +1665,20 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/sandboxes/{sandboxID}', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
+    const res = await client.api
+      .GET('/sandboxes/{sandboxID}', {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-      errors: {
-        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
-      },
-    })
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(undefined, {
+          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+        })
+      )
 
     if (!res.data) {
       throw new Error('Sandbox not found')
@@ -1777,21 +1776,24 @@ export class SandboxApi extends ClientFactory {
     const end = apiOpts?.end
       ? Math.round(apiOpts.end.getTime() / 1000)
       : undefined
-    const res = await client.api.GET('/sandboxes/{sandboxID}/metrics', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
+    const res = await client.api
+      .GET('/sandboxes/{sandboxID}/metrics', {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
+          query: {
+            start,
+            end,
+          },
         },
-        query: {
-          start,
-          end,
-        },
-      },
-      signal: apiOpts?.signal,
-      errors: {
-        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
-      },
-    })
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(undefined, {
+          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+        })
+      )
 
     return (
       res.data?.map((metric: components['schemas']['SandboxMetric']) => ({
@@ -1828,20 +1830,23 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    await client.api.POST('/sandboxes/{sandboxID}/timeout', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
+    await client.api
+      .POST('/sandboxes/{sandboxID}/timeout', {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
         },
-      },
-      body: {
-        timeout: timeoutToSeconds(timeoutMs),
-      },
-      signal: apiOpts?.signal,
-      errors: {
-        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
-      },
-    })
+        body: {
+          timeout: timeoutToSeconds(timeoutMs),
+        },
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(undefined, {
+          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+        })
+      )
   }
 
   /**
@@ -1892,18 +1897,21 @@ export class SandboxApi extends ClientFactory {
 
     const client = new ApiClient(config)
 
-    await client.api.PUT('/sandboxes/{sandboxID}/paused-retention', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
+    await client.api
+      .PUT('/sandboxes/{sandboxID}/paused-retention', {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
         },
-      },
-      body: { pausedRetentionSeconds },
-      signal: apiOpts?.signal,
-      errors: {
-        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
-      },
-    })
+        body: { pausedRetentionSeconds },
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(undefined, {
+          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+        })
+      )
 
     // Checked on the status: the API client leaves `error` unset for a
     // non-2xx response with an empty body.
@@ -1928,18 +1936,21 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    await client.api.PUT('/sandboxes/{sandboxID}/network', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
+    await client.api
+      .PUT('/sandboxes/{sandboxID}/network', {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
         },
-      },
-      body: buildNetworkUpdateBody(network),
-      signal: apiOpts?.signal,
-      errors: {
-        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
-      },
-    })
+        body: buildNetworkUpdateBody(network),
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(undefined, {
+          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+        })
+      )
   }
 
   /**
@@ -1959,8 +1970,8 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    try {
-      await client.api.POST('/sandboxes/{sandboxID}/pause', {
+    return await client.api
+      .POST('/sandboxes/{sandboxID}/pause', {
         params: {
           path: {
             sandboxID: sandboxId,
@@ -1971,19 +1982,14 @@ export class SandboxApi extends ClientFactory {
           requireHealthyGuest: apiOpts?.strict ? true : undefined,
         },
         signal: apiOpts?.signal,
-        errors: {
-          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
-        },
       })
-    } catch (err) {
-      // Sandbox is already paused
-      if (err instanceof SandboxError && err.statusCode === 409) {
-        return false
-      }
-      throw err
-    }
-
-    return true
+      .then(
+        () => true,
+        // 409: the sandbox is already paused
+        onApiError({ 409: () => false }, undefined, {
+          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+        })
+      )
   }
 
   /**
@@ -2024,21 +2030,24 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/snapshots', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
+    const res = await client.api
+      .POST('/sandboxes/{sandboxID}/snapshots', {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
         },
-      },
-      body: {
-        ...(apiOpts?.name ? { name: apiOpts.name } : {}),
-        memory: snapshotMemory('mode', apiOpts?.mode),
-      },
-      signal: apiOpts?.signal,
-      errors: {
-        404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
-      },
-    })
+        body: {
+          ...(apiOpts?.name ? { name: apiOpts.name } : {}),
+          memory: snapshotMemory('mode', apiOpts?.mode),
+        },
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(undefined, {
+          404: () => new SandboxNotFoundError(`Sandbox ${sandboxId} not found`),
+        })
+      )
 
     return {
       snapshotId: res.data!.snapshotID,
@@ -2187,14 +2196,16 @@ export class SandboxApi extends ClientFactory {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
-    const res = await client.api.POST('/v2/sandboxes', {
-      body,
-      params:
-        idempotencyKey !== undefined
-          ? { header: { 'Idempotency-Key': idempotencyKey } }
-          : undefined,
-      signal: apiOpts?.signal,
-    })
+    const res = await client.api
+      .POST('/v2/sandboxes', {
+        body,
+        params:
+          idempotencyKey !== undefined
+            ? { header: { 'Idempotency-Key': idempotencyKey } }
+            : undefined,
+        signal: apiOpts?.signal,
+      })
+      .catch(rethrowApiError())
 
     if (compareVersions(res.data!.envdVersion, '0.1.0') < 0) {
       await this.kill(res.data!.sandboxID, apiOpts)
@@ -2218,26 +2229,29 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/fork', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
+    const res = await client.api
+      .POST('/sandboxes/{sandboxID}/fork', {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
         },
-      },
-      body: {
-        timeout:
-          timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
-        count,
-      },
-      signal: apiOpts?.signal,
-      errors: {
-        404: ({ error }) =>
-          new SandboxNotFoundError(
-            (error as { message?: string } | undefined)?.message ??
-              `Sandbox ${sandboxId} not found`
-          ),
-      },
-    })
+        body: {
+          timeout:
+            timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
+          count,
+        },
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(undefined, {
+          404: (err) =>
+            new SandboxNotFoundError(
+              (err.body as { message?: string } | undefined)?.message ??
+                `Sandbox ${sandboxId} not found`
+            ),
+        })
+      )
 
     return (res.data ?? []).map(
       (result: components['schemas']['SandboxForkResult']) => {
@@ -2278,25 +2292,28 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/v2/sandboxes/{sandboxID}/connect', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
+    const res = await client.api
+      .POST('/v2/sandboxes/{sandboxID}/connect', {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
         },
-      },
-      body: {
-        timeout:
-          timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
-        memory: onResume.action === 'reboot' ? false : undefined,
-        memoryMB: onResume.memoryMB,
-        cpuCount: onResume.cpuCount,
-      },
-      signal: apiOpts?.signal,
-      errors: {
-        404: () =>
-          new SandboxNotFoundError(`Paused sandbox ${sandboxId} not found`),
-      },
-    })
+        body: {
+          timeout:
+            timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
+          memory: onResume.action === 'reboot' ? false : undefined,
+          memoryMB: onResume.memoryMB,
+          cpuCount: onResume.cpuCount,
+        },
+        signal: apiOpts?.signal,
+      })
+      .catch(
+        rethrowApiError(undefined, {
+          404: () =>
+            new SandboxNotFoundError(`Paused sandbox ${sandboxId} not found`),
+        })
+      )
 
     return toSandboxCreateResponse(res.data!)
   }
@@ -2346,20 +2363,22 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/v2/sandboxes', {
-      params: {
-        query: {
-          metadata,
-          state: this.query?.state,
-          startedAfter: this.query?.startedAfter?.toISOString(),
-          template: this.query?.template || undefined,
-          order: this.order,
-          limit: this.limit,
-          nextToken: this.nextToken,
+    const res = await client.api
+      .GET('/v2/sandboxes', {
+        params: {
+          query: {
+            metadata,
+            state: this.query?.state,
+            startedAfter: this.query?.startedAfter?.toISOString(),
+            template: this.query?.template || undefined,
+            order: this.order,
+            limit: this.limit,
+            nextToken: this.nextToken,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-    })
+        signal: apiOpts?.signal,
+      })
+      .catch(rethrowApiError())
 
     this.updatePagination(res.response)
 
@@ -2417,17 +2436,19 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.GET('/snapshots', {
-      params: {
-        query: {
-          sandboxID: this.sandboxId,
-          name: this.name,
-          limit: this.limit,
-          nextToken: this.nextToken,
+    const res = await client.api
+      .GET('/snapshots', {
+        params: {
+          query: {
+            sandboxID: this.sandboxId,
+            name: this.name,
+            limit: this.limit,
+            nextToken: this.nextToken,
+          },
         },
-      },
-      signal: apiOpts?.signal,
-    })
+        signal: apiOpts?.signal,
+      })
+      .catch(rethrowApiError())
 
     this.updatePagination(res.response)
 

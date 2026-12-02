@@ -11,11 +11,12 @@ import {
 } from '../errors'
 import { createHttpClient } from '../http/client'
 import type { HttpClient } from '../http/types'
+import { HttpError } from '../http/utils'
 import { createApiLogger } from '../logs'
 
 /**
  * Map an API error code and message to the matching error class — the same
- * mapping {@link apiError} applies to HTTP responses, usable for error
+ * mapping {@link apiError} applies to HTTP errors, usable for error
  * objects embedded in response bodies (e.g. per-fork results).
  */
 export function apiErrorFromCode(
@@ -54,56 +55,90 @@ export function apiErrorFromCode(
 
 export type ErrorClass = new (message: string, stackTrace?: string) => Error
 
+type StatusHandlers<T> = { [status: number]: (err: HttpError) => T }
+
 /**
- * Map a non-2xx API response and its parsed body to the matching error.
- * {@link ApiClient} throws it for every failed request.
+ * Map an {@link HttpError} from the API to the matching SDK error.
  */
 export function apiError(
-  result: { error: unknown; response: Response },
+  err: HttpError,
   errorClass: ErrorClass = SandboxError,
   stackTrace?: string
 ): Error {
-  const { response } = result
-  const error = result.error as
-    components['schemas']['Error'] | string | undefined
-  const body = typeof error === 'object' ? error : undefined
+  const body = err.body as components['schemas']['Error'] | string | undefined
+  const content = typeof body === 'object' ? body?.message : body
 
-  if (body?.error_code === GuestUnresponsiveError.code) {
+  if (
+    typeof body === 'object' &&
+    body?.error_code === GuestUnresponsiveError.code
+  ) {
     return new GuestUnresponsiveError(
       `${body.message}. Resume the sandbox with \`onResume: 'reboot'\`.`
     )
   }
 
-  const status = response.status
-  if (status === 401 || status === 429 || status === 503) {
-    return apiErrorFromCode(
-      status,
-      body?.message ?? error,
-      errorClass,
-      stackTrace
-    )
+  if (err.status === 401 || err.status === 429 || err.status === 503) {
+    return apiErrorFromCode(err.status, content, errorClass, stackTrace)
   }
 
   return apiErrorFromCode(
-    status,
-    body?.message || error || response.statusText,
+    err.status,
+    content || err.response.statusText,
     errorClass,
     stackTrace
   )
 }
 
 /**
+ * `catch` handler for API requests: rethrows an {@link HttpError} as the
+ * SDK error for its status (`errors`), else as {@link apiError}.
+ *
+ * @example
+ * await client.api.GET(path, opts).catch(rethrowApiError(VolumeError, {
+ *   404: () => new VolumeNotFoundError(`Volume ${volumeId} not found`),
+ * }))
+ */
+export function rethrowApiError(
+  errorClass?: ErrorClass,
+  errors?: StatusHandlers<Error>,
+  stackTrace?: string
+): (err: unknown) => never {
+  return (err) => {
+    if (!(err instanceof HttpError)) {
+      throw err
+    }
+    throw errors?.[err.status]?.(err) ?? apiError(err, errorClass, stackTrace)
+  }
+}
+
+/**
+ * `catch` handler for API requests where some statuses are a result rather
+ * than an error, e.g. `{ 404: () => false }`. Other errors are rethrown as
+ * with {@link rethrowApiError}.
+ */
+export function onApiError<T>(
+  handlers: StatusHandlers<T>,
+  errorClass?: ErrorClass,
+  errors?: StatusHandlers<Error>
+): (err: unknown) => T {
+  return (err) => {
+    const handler = err instanceof HttpError ? handlers[err.status] : undefined
+    return handler
+      ? handler(err as HttpError)
+      : rethrowApiError(errorClass, errors)(err)
+  }
+}
+
+/**
  * Client for interacting with the E2B API.
  */
 class ApiClient {
-  readonly api: HttpClient<paths, true>
+  readonly api: HttpClient<paths>
 
   constructor(
     config: ConnectionConfig,
     opts: {
       requireApiKey?: boolean
-      /** Error class for failed requests without a more specific error. */
-      errorClass?: ErrorClass
     } = {}
   ) {
     // An `Authorization` header (e.g. an OAuth access token passed through
@@ -134,7 +169,6 @@ class ApiClient {
       // The control-plane spec uses comma-separated arrays (`explode: false`)
       // except where a request overrides it.
       querySerializer: { array: { explode: false } },
-      toError: (result) => apiError(result, opts.errorClass),
     })
 
     if (config.logger) {
