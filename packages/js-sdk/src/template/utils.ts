@@ -272,6 +272,9 @@ async function findSourceMatches(
   contextPath: string,
   ignore: IgnoreMatcher
 ): Promise<SourceMatch[]> {
+  if (src === '') {
+    return []
+  }
   const pattern = path.sep === '\\' ? src.replace(/\\/g, '/') : src
   const segments = path.posix
     .normalize(pattern)

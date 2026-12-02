@@ -651,6 +651,11 @@ describe('getAllFilesInPath source patterns', () => {
     }
   )
 
+  test('should match nothing for an empty source', async () => {
+    await writeFile(join(testDir, 'a.txt'), 'x')
+    expect(await getAllFilesInPath('', testDir, [])).toEqual([])
+  })
+
   test('should throw on an invalid source pattern', async () => {
     await expect(getAllFilesInPath('src/[', testDir, [])).rejects.toThrow(
       'Invalid source path "src/["'
