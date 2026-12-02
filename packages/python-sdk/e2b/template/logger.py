@@ -58,6 +58,11 @@ Default minimum log level to display.
 DEFAULT_LEVEL: LogEntryLevel = "info"
 
 
+# Bell, backspace, vertical tab, form feed and carriage return would let a
+# message overwrite the timer, timestamp and level printed before it
+_CONTROL_CODES = dict.fromkeys((7, 8, 11, 12, 13))
+
+
 def _color_enabled() -> bool:
     if os.environ.get("NO_COLOR"):
         return False
@@ -179,7 +184,9 @@ class DefaultBuildLogger:
         level_text, level_color = levels.get(line.level, levels[DEFAULT_LEVEL])
         level = _style(level_text, level_color())
 
-        return f"{timer} | {timestamp} {level} {line.message}"
+        message = line.message.translate(_CONTROL_CODES)
+
+        return f"{timer} | {timestamp} {level} {message}"
 
     def __start_timer(self):
         if not sys.stdout.isatty():

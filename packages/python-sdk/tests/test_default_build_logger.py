@@ -51,3 +51,10 @@ def test_skips_entries_below_min_level(capsys):
     default_build_logger(min_level="error")(ENTRY)
 
     assert capsys.readouterr().out == ""
+
+
+def test_strips_carriage_returns_from_messages(monkeypatch, capsys):
+    monkeypatch.setenv("NO_COLOR", "1")
+    logger = default_build_logger()
+    logger(LogEntry(timestamp=ENTRY.timestamp, level="info", message="50%\r100%"))
+    assert "| 03:04:05 INFO  50%100%" in capsys.readouterr().out
