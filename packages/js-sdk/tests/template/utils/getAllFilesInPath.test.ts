@@ -663,11 +663,17 @@ describe('getAllFilesInPath source patterns', () => {
     }
   )
 
-  test('should match escaped characters in brackets literally', async () => {
-    await writeFile(join(testDir, 'd.txt'), 'x')
-    await writeFile(join(testDir, '5.txt'), 'x')
-    expect(await getAllFilesInPath('[\\d].txt', testDir, [])).toEqual(['d.txt'])
-  })
+  // On Windows a backslash separates paths instead of escaping
+  test.skipIf(process.platform === 'win32')(
+    'should match escaped characters in brackets literally',
+    async () => {
+      await writeFile(join(testDir, 'd.txt'), 'x')
+      await writeFile(join(testDir, '5.txt'), 'x')
+      expect(await getAllFilesInPath('[\\d].txt', testDir, [])).toEqual([
+        'd.txt',
+      ])
+    }
+  )
 
   test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'should find a literal path under an unreadable directory',
