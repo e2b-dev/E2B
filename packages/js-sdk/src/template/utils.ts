@@ -578,6 +578,8 @@ export async function spoolTarArchive(
   const cleanup = () =>
     fs.promises.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
 
+  let entryError: Error | undefined
+
   try {
     await create(
       {
@@ -586,9 +588,18 @@ export async function spoolTarArchive(
         follow: resolveSymlinks,
         noDirRecurse: true,
         file: tarPath,
+        onwarn: (code, message, data) => {
+          if (code === 'TAR_ENTRY_ERROR' && !entryError) {
+            entryError = data instanceof Error ? data : new Error(message)
+          }
+        },
       },
       filePaths
     )
+
+    if (entryError) {
+      throw entryError
+    }
 
     const { size } = await fs.promises.stat(tarPath)
     return { path: tarPath, size, cleanup }
