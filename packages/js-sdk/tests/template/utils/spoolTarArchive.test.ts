@@ -7,6 +7,8 @@ import {
   symlink,
   readFile,
   access,
+  chmod,
+  utimes,
 } from 'fs/promises'
 import { join, dirname } from 'path'
 import { tmpdir } from 'os'
@@ -271,6 +273,40 @@ describe('spoolTarArchive', () => {
       } finally {
         await new Promise<void>((resolve) => server.close(() => resolve()))
       }
+    }
+  )
+
+  test('should keep paths longer than 100 bytes', async () => {
+    const longDir = join('a'.repeat(60), 'b'.repeat(60))
+    const longName = `${'c'.repeat(120)}.txt`
+    await mkdir(join(testDir, longDir), { recursive: true })
+    await writeFile(join(testDir, longDir, longName), 'long')
+    await symlink(longName, join(testDir, longDir, `${'d'.repeat(110)}.txt`))
+
+    const archive = await spoolTarArchive('**/*.txt', testDir, [], false, true)
+    const contents = await extractTarContents(archive)
+
+    const longPath = `${longDir}/${longName}`.split('\\').join('/')
+    expect(contents.get(longPath)?.toString()).toBe('long')
+    expect(
+      contents
+        .get(`${longDir}/${'d'.repeat(110)}.txt`.split('\\').join('/'))
+        ?.toString()
+    ).toBe(longName)
+  })
+
+  test.skipIf(process.platform === 'win32')(
+    'should preserve file modes and mtimes',
+    async () => {
+      await writeFile(join(testDir, 'run.sh'), '#!/bin/sh')
+      await chmod(join(testDir, 'run.sh'), 0o750)
+      await utimes(join(testDir, 'run.sh'), 1700000000, 1700000000)
+
+      const archive = await spoolTarArchive('run.sh', testDir, [], false, true)
+      const members = await getTarMembers(archive)
+
+      expect(members.get('run.sh')?.mode).toBe(0o750)
+      expect(members.get('run.sh')?.mtime?.getTime()).toBe(1700000000 * 1000)
     }
   )
 

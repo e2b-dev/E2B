@@ -7,6 +7,7 @@ import { parse, type StackFrame } from 'error-stack-parser-es'
 import { dynamicImport } from '../utils'
 import { InvalidArgumentError, TemplateError } from '../errors'
 import { BASE_STEP_NAME, FINALIZE_STEP_NAME } from './consts'
+import { writeTarArchive } from './tar'
 import { PatternMatcher } from '@e2b/dockerfile-utils'
 import type { IgnoreLike, Path } from 'glob'
 import type { BuildOptions } from './types'
@@ -560,8 +561,6 @@ export async function spoolTarArchive(
   resolveSymlinks: boolean,
   gzip: boolean
 ): Promise<{ path: string; size: number; cleanup: () => Promise<void> }> {
-  const { create } = await dynamicImport<typeof import('tar')>('tar')
-
   const allFiles = await getAllFilesInPath(
     fileName,
     fileContextPath,
@@ -578,28 +577,14 @@ export async function spoolTarArchive(
   const cleanup = () =>
     fs.promises.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
 
-  let entryError: Error | undefined
-
   try {
-    await create(
-      {
-        gzip,
-        cwd: fileContextPath,
-        follow: resolveSymlinks,
-        noDirRecurse: true,
-        file: tarPath,
-        onwarn: (code, message, data) => {
-          if (code === 'TAR_ENTRY_ERROR' && !entryError) {
-            entryError = data instanceof Error ? data : new Error(message)
-          }
-        },
-      },
-      filePaths
-    )
-
-    if (entryError) {
-      throw entryError
-    }
+    await writeTarArchive({
+      cwd: fileContextPath,
+      paths: filePaths,
+      file: tarPath,
+      gzip,
+      followSymlinks: resolveSymlinks,
+    })
 
     const { size } = await fs.promises.stat(tarPath)
     return { path: tarPath, size, cleanup }
