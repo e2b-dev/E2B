@@ -1,5 +1,4 @@
-import { InvalidArgumentError } from './errors'
-import { isReadableStreamLike } from './is'
+import { InvalidArgumentError } from '../errors'
 
 // Retries API responses marked `Should-Retry: true`, or selected statuses
 // when the header is absent.
@@ -114,7 +113,7 @@ export function isRetryableFetchError(error: unknown): boolean {
   return isConnectionError(error)
 }
 
-type RetryDependencies = {
+export type RetryDependencies = {
   monotonic?: () => number
   sleep?: (delayMs: number, signal: AbortSignal) => Promise<void>
   random?: () => number
@@ -166,71 +165,64 @@ function retryDelayMs(
   return backoffMs(attempt, random)
 }
 
+export type RetryOpts = RetryDependencies & {
+  retries: number
+  /** Request timeout bounding the total retry wait; `0` or `undefined` caps it at 60 s. */
+  timeoutMs?: number
+}
+
 /**
- * Retries API responses marked `Should-Retry: true`, or 429/502/503/504
- * responses without the header, after `Retry-After` or exponential backoff.
- * Also retries connection-establishment failures.
+ * Sends `request`, retrying API responses marked `Should-Retry: true`, or
+ * 429/502/503/504 responses without the header, after `Retry-After` or
+ * exponential backoff. Also retries connection-establishment failures.
+ * `request` must have a replayable (non-streaming) body: each attempt sends a
+ * `clone()`.
  */
-export function withRetry(
-  fetchImpl: typeof fetch,
-  retries: number,
-  requestTimeoutMs: number,
-  dependencies: RetryDependencies = {}
-): typeof fetch {
+export async function fetchWithRetry(
+  fetchImpl: (request: Request) => Promise<Response>,
+  request: Request,
+  { retries, timeoutMs, ...dependencies }: RetryOpts
+): Promise<Response> {
   const monotonic = dependencies.monotonic ?? (() => performance.now())
   const sleep = dependencies.sleep ?? wait
   const random = dependencies.random ?? Math.random
 
-  return (async (input, init) => {
-    // Streaming bodies would be consumed by the first attempt and cannot be
-    // replayed without buffering them, so they get a single attempt.
-    if (retries === 0 || isReadableStreamLike(init?.body)) {
-      return fetchImpl(input, init)
-    }
+  if (retries === 0) return fetchImpl(request)
 
-    // Replaying a Request-form input via `clone()` is safe because the only
-    // producer of those is the API client, which serializes every body to a
-    // string before constructing the Request — cloning never tees a live
-    // stream.
-    const request =
-      input instanceof Request && init === undefined
-        ? input
-        : new Request(input, init)
-    const deadline =
-      monotonic() + (requestTimeoutMs || MAX_RETRY_WAIT_WITHOUT_TIMEOUT_MS)
+  const deadline =
+    monotonic() + (timeoutMs || MAX_RETRY_WAIT_WITHOUT_TIMEOUT_MS)
 
-    for (let attempt = 0; ; attempt++) {
-      let response: Response
-      try {
-        response = await fetchImpl(
-          attempt === retries ? request : request.clone()
-        )
-      } catch (error) {
-        if (
-          attempt === retries ||
-          request.signal.aborted ||
-          !isRetryableFetchError(error)
-        ) {
-          throw error
-        }
-
-        const delayMs = backoffMs(attempt, random)
-        if (monotonic() + delayMs >= deadline) throw error
-
-        await sleep(delayMs, request.signal)
-        continue
-      }
-      if (attempt === retries) return response
-
-      const delayMs = retryDelayMs(response, attempt, random)
-      if (delayMs === undefined || monotonic() + delayMs >= deadline) {
-        return response
+  for (let attempt = 0; ; attempt++) {
+    let response: Response
+    try {
+      response = await fetchImpl(
+        attempt === retries ? request : request.clone()
+      )
+    } catch (error) {
+      if (
+        attempt === retries ||
+        request.signal.aborted ||
+        !isRetryableFetchError(error)
+      ) {
+        throw error
       }
 
-      // Not awaited: some fetch interceptors never settle `cancel()`, and the
-      // retry does not depend on the discarded body having been released.
-      void response.body?.cancel().catch(() => {})
+      const delayMs = backoffMs(attempt, random)
+      if (monotonic() + delayMs >= deadline) throw error
+
       await sleep(delayMs, request.signal)
+      continue
     }
-  }) as typeof fetch
+    if (attempt === retries) return response
+
+    const delayMs = retryDelayMs(response, attempt, random)
+    if (delayMs === undefined || monotonic() + delayMs >= deadline) {
+      return response
+    }
+
+    // Not awaited: some fetch interceptors never settle `cancel()`, and the
+    // retry does not depend on the discarded body having been released.
+    void response.body?.cancel().catch(() => {})
+    await sleep(delayMs, request.signal)
+  }
 }

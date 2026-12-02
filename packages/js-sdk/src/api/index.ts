@@ -11,7 +11,6 @@ import {
 } from '../errors'
 import { createHttpClient } from '../http/client'
 import type { ApiResponse, HttpClient } from '../http/types'
-import { withRetry } from '../retry'
 import { createApiLogger } from '../logs'
 
 /**
@@ -119,11 +118,8 @@ class ApiClient {
     this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       timeoutMs: config.requestTimeoutMs,
-      fetch: withRetry(
-        createApiFetch(config),
-        config.retries,
-        config.requestTimeoutMs
-      ),
+      fetch: createApiFetch(config),
+      retries: config.retries,
       // In HTTP 1.1, all connections are considered persistent unless declared otherwise
       // keepalive: true,
       headers: {
