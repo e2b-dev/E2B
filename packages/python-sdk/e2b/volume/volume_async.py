@@ -16,7 +16,7 @@ from http import HTTPStatus
 
 import httpx
 
-from e2b.api import handle_api_exception
+from e2b.api import encode_path_param, handle_api_exception
 from e2b.api.client.api.volumes import (
     post_volumes,
     get_volumes,
@@ -178,6 +178,7 @@ class AsyncVolume(ClientFactory):
         Connect to an existing volume by ID.
 
         :param volume_id: Volume ID
+        :raises InvalidArgumentException: If `volume_id` is empty, `.` or `..`
 
         :return: An AsyncVolume instance for the existing volume
         """
@@ -201,6 +202,7 @@ class AsyncVolume(ClientFactory):
         Get information about a volume.
 
         :param volume_id: Volume ID
+        :raises InvalidArgumentException: If `volume_id` is empty, `.` or `..`
 
         :return: Volume info
         """
@@ -208,7 +210,7 @@ class AsyncVolume(ClientFactory):
 
         api_client = get_core_api_client(config)
         res = await get_volumes_volume_id.asyncio_detailed(
-            volume_id,
+            encode_path_param(volume_id, "volume_id"),
             client=api_client,
         )
 
@@ -267,12 +269,13 @@ class AsyncVolume(ClientFactory):
         Destroy a volume.
 
         :param volume_id: Volume ID
+        :raises InvalidArgumentException: If `volume_id` is empty, `.` or `..`
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_core_api_client(config)
         res = await delete_volumes_volume_id.asyncio_detailed(
-            volume_id,
+            encode_path_param(volume_id, "volume_id"),
             client=api_client,
         )
 
@@ -300,7 +303,7 @@ class AsyncVolume(ClientFactory):
         api_client = get_volume_api_client(config)
 
         res = await get_dir.asyncio_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             path=path,
             depth=depth if depth is not None else UNSET,
             client=api_client,
@@ -349,7 +352,7 @@ class AsyncVolume(ClientFactory):
         api_client = get_volume_api_client(config)
 
         res = await post_dir.asyncio_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             path=path,
             uid=uid if uid is not None else UNSET,
             gid=gid if gid is not None else UNSET,
@@ -405,7 +408,7 @@ class AsyncVolume(ClientFactory):
         api_client = get_volume_api_client(config)
 
         res = await get_path.asyncio_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             path=path,
             client=api_client,
         )
@@ -456,7 +459,7 @@ class AsyncVolume(ClientFactory):
         )
 
         res = await patch_path.asyncio_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             path=path,
             body=body,
             client=api_client,
@@ -526,6 +529,9 @@ class AsyncVolume(ClientFactory):
         config = self._get_volume_config(**opts)
         api_client = get_volume_api_client(config)
 
+        # Built here and not inside the stream below, so an unusable ID is
+        # refused when the method is called and not when the stream is read.
+        url = f"/volumecontent/{encode_path_param(self._volume_id, 'volume_id')}/file"
         params = {"path": path}
         timeout = VolumeConnectionConfig._get_request_timeout(
             FILE_TIMEOUT, opts.get("request_timeout")
@@ -565,7 +571,7 @@ class AsyncVolume(ClientFactory):
                 try:
                     stream_cm = stream_client.get_async_httpx_client().stream(
                         method="GET",
-                        url=f"/volumecontent/{self._volume_id}/file",
+                        url=url,
                         params=params,
                         timeout=stream_timeout,
                     )
@@ -599,7 +605,7 @@ class AsyncVolume(ClientFactory):
 
         response = await api_client.get_async_httpx_client().request(
             method="GET",
-            url=f"/volumecontent/{self._volume_id}/file",
+            url=url,
             params=params,
             timeout=timeout,
         )
@@ -668,7 +674,7 @@ class AsyncVolume(ClientFactory):
             raise ValueError(f"Unsupported data type: {type(data)}")
 
         res = await put_file.asyncio_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             body=FilePayload(payload=content),  # type: ignore[arg-type]  # httpx accepts bytes and streamable content directly
             path=path,
             uid=uid if uid is not None else UNSET,
@@ -707,7 +713,7 @@ class AsyncVolume(ClientFactory):
         api_client = get_volume_api_client(config)
 
         res = await delete_path.asyncio_detailed(
-            self._volume_id,
+            encode_path_param(self._volume_id, "volume_id"),
             path=path,
             client=api_client,
         )

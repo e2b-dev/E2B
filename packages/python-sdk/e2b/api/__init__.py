@@ -30,16 +30,32 @@ from e2b.exceptions import (
 )
 
 
-def encode_path_param(value: str) -> str:
+def encode_path_param(value: str, name: str = "ID") -> str:
     """
-    Percent-encode a template ID, name, or alias for use as one URL path segment.
+    Percent-encode an ID, name or alias for use as one URL path segment.
 
-    Endpoints that take a template ID also accept a name, which may be
-    namespaced (``namespace/name``) and carry a ``:tag``. Escaping those
-    separators keeps the value inside a single segment instead of splitting the
-    route, matching the JS SDK's ``encodeURIComponent``.
+    The generated client writes a path parameter into the URL as it is, so a
+    value with a separator would name a different route: ``../templates/x`` as
+    a sandbox ID would address a template. Endpoints that take a template ID
+    also accept a name, which may be namespaced (``namespace/name``) and carry
+    a ``:tag``. Escaping the separators keeps the value inside a single
+    segment, matching the JS SDK's ``encodeURIComponent``.
+
+    An empty value or a dot segment cannot be kept in place by escaping: the
+    URL would still collapse onto another route. It is refused, and so is
+    ``None``; ``name`` names the argument in that error. Any other value that
+    is not a string, such as a ``uuid.UUID``, is sent as its text, which is
+    what writing it into the URL did.
     """
-    return quote(value, safe="")
+    segment = "" if value is None else str(value)
+    if segment in ("", ".", ".."):
+        shown = type(value).__name__ if value is None else repr(segment)
+        raise InvalidArgumentException(
+            f"Invalid {name} {shown}: expected a non-empty string other than "
+            "'.' and '..'."
+        )
+
+    return quote(segment, safe="")
 
 
 def make_logging_event_hooks(log: Optional[logging.Logger]) -> dict:

@@ -361,6 +361,7 @@ class AsyncSandbox(SandboxApi):
             positive integer, raises `InvalidArgumentException`.
         :raises GuestUnresponsiveException: when the paused sandbox's snapshot was taken while its guest agent was not responding (``envd_unresponsive_at_pause``); connect with ``on_resume="reboot"``.
         :return: A running sandbox instance
+        :raises InvalidArgumentException: If `sandbox_id` is empty, `.` or `..`
 
         @example
         ```python
@@ -495,6 +496,7 @@ class AsyncSandbox(SandboxApi):
         :param timeout: Timeout for the forked sandboxes in **seconds**.
         :param count: Number of forked sandboxes to create. An integer between 1 and 20. Omitted, the API default applies.
         :param logger: Logger used for request and response logging for the forked sandboxes. Accepts any standard library `logging.Logger`. When omitted, no request/response logging is emitted.
+        :raises InvalidArgumentException: If `sandbox_id` is empty, `.` or `..`
 
         :return: List with one entry per requested fork — a sandbox instance or an exception
 
@@ -576,6 +578,7 @@ class AsyncSandbox(SandboxApi):
         Kill the sandbox specified by sandbox ID.
 
         :param sandbox_id: Sandbox ID
+        :raises InvalidArgumentException: If `sandbox_id` is empty, `.` or `..`
 
         :return: `True` if the sandbox was killed, `False` if the sandbox was not found
         """
@@ -631,6 +634,7 @@ class AsyncSandbox(SandboxApi):
 
         :param sandbox_id: Sandbox ID
         :param timeout: Timeout for the sandbox in **seconds**
+        :raises InvalidArgumentException: If `sandbox_id` is empty, `.` or `..`
         """
         ...
 
@@ -705,7 +709,8 @@ class AsyncSandbox(SandboxApi):
         :param sandbox_url: URL to connect to the sandbox (deprecated)
         :param validate_api_key: Deprecated, has no effect
 
-        :raises InvalidArgumentException: If ``paused_retention`` is not an ``int``.
+        :raises InvalidArgumentException: If ``paused_retention`` is not an ``int``,
+            or ``sandbox_id`` is empty, ``.`` or ``..``.
         :raises SandboxNotFoundException: If the sandbox does not exist.
         :raises SandboxException: With status 400 if ``paused_retention`` is outside
             the range, and with status 409 while the sandbox is changing state
@@ -778,6 +783,7 @@ class AsyncSandbox(SandboxApi):
 
         :param sandbox_id: Sandbox ID.
         :param network: New network configuration.
+        :raises InvalidArgumentException: If `sandbox_id` is empty, `.` or `..`
         """
         ...
 
@@ -822,6 +828,7 @@ class AsyncSandbox(SandboxApi):
         """
         Get sandbox information like sandbox ID, template, metadata, started at/end at date.
         :param sandbox_id: Sandbox ID
+        :raises InvalidArgumentException: If `sandbox_id` is empty, `.` or `..`
 
         :return: Sandbox info
         """
@@ -874,6 +881,7 @@ class AsyncSandbox(SandboxApi):
         :param sandbox_id: Sandbox ID
         :param start: Start time for the metrics, defaults to the start of the sandbox
         :param end: End time for the metrics, defaults to the current time
+        :raises InvalidArgumentException: If `sandbox_id` is empty, `.` or `..`
 
         :return: List of sandbox metrics containing CPU, memory and disk usage information
         """
@@ -952,6 +960,7 @@ class AsyncSandbox(SandboxApi):
         :param keep_memory: :deprecated: Use `mode` instead: `keep_memory=False` is `mode="filesystem"`, `keep_memory=True` is `mode="full"`.
         :param mode: What the pause persists. With `"filesystem"`, the in-memory state is dropped and only the filesystem is persisted; resuming such a sandbox cold-boots (reboots) it from disk, losing running processes and open connections. Defaults to `"full"` (memory and filesystem).
         :param strict: Refuse the pause when the sandbox's guest agent (envd) does not respond: it raises :class:`ServiceBusyException` and the sandbox keeps running. Otherwise the memory snapshot is taken anyway and marked (`envd_unresponsive_at_pause` in sandbox info); such a sandbox then resumes only with `on_resume="reboot"`, which cold-boots it from disk. A `mode="filesystem"` pause always requires a responding guest agent.
+        :raises InvalidArgumentException: If `sandbox_id` is empty, `.` or `..`
 
         :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
         """
@@ -1061,6 +1070,7 @@ class AsyncSandbox(SandboxApi):
         :param name: Optional name for the snapshot template. If a snapshot template with this name already exists, a new build will be assigned to the existing template instead of creating a new one.
         :param mode: What the snapshot persists. With `"filesystem"`, only the filesystem is persisted: the snapshot is smaller and faster to take, and sandboxes created from it cold-boot (start fresh from disk) instead of restoring memory, so they begin without the running processes, in-memory state and open connections of the source sandbox. The source sandbox keeps running either way. Defaults to `"full"` (memory and filesystem).
         :raises SandboxException: when the API refuses a filesystem-only snapshot (``mode="filesystem"``). ``status_code`` 400 means the feature is not enabled for the team (``snapshot_filesystem_only_disabled``); 409 means the sandbox's node runs an orchestrator that predates the option (``snapshot_filesystem_only_unsupported_node``). A full memory snapshot still works in both cases; for 409, pause and resume the sandbox and retry.
+        :raises InvalidArgumentException: If `sandbox_id` is empty, `.` or `..`
 
         :return: Snapshot information including the snapshot ID and names
         """
@@ -1189,6 +1199,7 @@ class AsyncSandbox(SandboxApi):
 
         :param snapshot_id: Snapshot ID
         :return: `True` if the snapshot was deleted, `False` if it was not found
+        :raises InvalidArgumentException: If `snapshot_id` is empty, `.` or `..`
         """
         return await cls._cls_delete_snapshot(
             snapshot_id=snapshot_id,

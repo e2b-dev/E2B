@@ -212,7 +212,7 @@ def trigger_build(
 
     res = post_v_2_templates_template_id_builds_build_id.sync_detailed(
         template_id=encode_path_param(template_id),
-        build_id=build_id,
+        build_id=encode_path_param(build_id, "build_id"),
         client=client,
         body=template_data,
     )
@@ -256,7 +256,7 @@ def get_build_status(
 ) -> TemplateBuildStatusResponse:
     res = get_templates_template_id_builds_build_id_status.sync_detailed(
         template_id=encode_path_param(template_id),
-        build_id=build_id,
+        build_id=encode_path_param(build_id, "build_id"),
         client=client,
         logs_offset=logs_offset if logs_offset is not None else UNSET,
     )
