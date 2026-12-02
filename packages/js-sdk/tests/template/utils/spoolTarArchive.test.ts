@@ -10,7 +10,7 @@ import {
   chmod,
   utimes,
 } from 'fs/promises'
-import { join, dirname } from 'path'
+import { basename, join, dirname } from 'path'
 import { tmpdir } from 'os'
 import { createServer } from 'net'
 import { execFileSync } from 'child_process'
@@ -307,7 +307,9 @@ describe('spoolTarArchive', () => {
 
       const archive = await spoolTarArchive('*.txt', testDir, [], false, true)
       try {
-        const listing = execFileSync('tar', ['-tzf', archive.path], {
+        // A relative path, because GNU tar reads `C:\...` as `host:path`.
+        const listing = execFileSync('tar', ['-tzf', basename(archive.path)], {
+          cwd: dirname(archive.path),
           encoding: 'utf8',
         })
         expect(listing.split(/\r?\n/).filter(Boolean).sort()).toEqual(
