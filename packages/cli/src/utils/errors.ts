@@ -1,4 +1,4 @@
-import status from 'statuses'
+import { STATUS_CODES } from 'node:http'
 
 /**
  * Thrown when a request to E2B API occurs.
@@ -42,7 +42,7 @@ function throwE2BRequestError(error: E2BResponseError, errMsg?: string): never {
       message = 'internal server error'
       break
     default:
-      message = status.message[code] || 'unknown error'
+      message = STATUS_CODES[code] || 'unknown error'
       break
   }
 
