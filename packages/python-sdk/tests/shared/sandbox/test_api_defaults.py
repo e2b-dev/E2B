@@ -1,3 +1,4 @@
+from e2b.api.http import to_builtins, convert
 from types import SimpleNamespace
 from typing import Any, Dict
 from unittest.mock import AsyncMock, Mock
@@ -10,15 +11,15 @@ from e2b import (
     InvalidArgumentException,
     Sandbox,
 )
-from e2b.api.client.api.sandboxes import (
+from e2b.api.endpoints import (
     post_v2_sandboxes,
     post_v_2_sandboxes_sandbox_id_connect,
     post_sandboxes_sandbox_id_fork,
     post_sandboxes_sandbox_id_pause,
     post_sandboxes_sandbox_id_snapshots,
 )
-from e2b.api.client.models import ListedSandbox, SandboxDetail
-from e2b.api.client.models import Sandbox as SandboxModel
+from e2b.api.models import ListedSandbox, SandboxDetail
+from e2b.api.models import Sandbox as SandboxModel
 from e2b.sandbox.sandbox_api import SandboxInfo
 
 
@@ -40,7 +41,7 @@ def _sync_create_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
 
     Sandbox.create(api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 async def _async_create_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
@@ -49,7 +50,7 @@ async def _async_create_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, A
 
     await AsyncSandbox.create(api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 def test_create_omits_api_owned_fields_when_unset(monkeypatch, test_api_key):
@@ -138,7 +139,7 @@ def _sync_fork_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
 
     Sandbox.fork("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 async def _async_fork_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
@@ -147,7 +148,7 @@ async def _async_fork_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any
 
     await AsyncSandbox.fork("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 def test_fork_omits_timeout_and_count_when_unset(monkeypatch, test_api_key):
@@ -226,7 +227,7 @@ def _sync_pause_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
 
     Sandbox.pause("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 async def _async_pause_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
@@ -235,7 +236,7 @@ async def _async_pause_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, An
 
     await AsyncSandbox.pause("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 MODE_MEMORY = [("filesystem", False), ("full", True)]
@@ -339,7 +340,7 @@ def test_create_snapshot_omits_memory_when_mode_unset(monkeypatch, test_api_key)
 
     Sandbox.create_snapshot("sbx-test", api_key=test_api_key)
 
-    assert "memory" not in request.call_args.kwargs["body"].to_dict()
+    assert "memory" not in to_builtins(request.call_args.kwargs["body"])
 
 
 @pytest.mark.parametrize("mode, memory", MODE_MEMORY)
@@ -349,7 +350,7 @@ def test_create_snapshot_maps_mode_to_memory(monkeypatch, test_api_key, mode, me
 
     Sandbox.create_snapshot("sbx-test", mode=mode, api_key=test_api_key)
 
-    assert request.call_args.kwargs["body"].to_dict()["memory"] is memory
+    assert to_builtins(request.call_args.kwargs["body"])["memory"] is memory
 
 
 @pytest.mark.parametrize("mode, memory", MODE_MEMORY)
@@ -363,7 +364,7 @@ async def test_async_create_snapshot_maps_mode_to_memory(
 
     await AsyncSandbox.create_snapshot("sbx-test", mode=mode, api_key=test_api_key)
 
-    assert request.call_args.kwargs["body"].to_dict()["memory"] is memory
+    assert to_builtins(request.call_args.kwargs["body"])["memory"] is memory
 
 
 def _sync_connect_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
@@ -372,7 +373,7 @@ def _sync_connect_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
 
     Sandbox.connect("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 async def _async_connect_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
@@ -383,7 +384,7 @@ async def _async_connect_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, 
 
     await AsyncSandbox.connect("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 def test_connect_omits_timeout_when_unset(monkeypatch, test_api_key):
@@ -511,8 +512,8 @@ def test_sandbox_info_maps_envd_unresponsive_at_pause(state, value, expected):
     if value is not None:
         data["envdUnresponsiveAtPause"] = value
 
-    detail = SandboxInfo._from_sandbox_detail(SandboxDetail.from_dict(data))
-    listed = SandboxInfo._from_listed_sandbox(ListedSandbox.from_dict(data))
+    detail = SandboxInfo._from_sandbox_detail(convert(data, SandboxDetail))
+    listed = SandboxInfo._from_listed_sandbox(convert(data, ListedSandbox))
 
     assert detail.envd_unresponsive_at_pause is expected
     assert listed.envd_unresponsive_at_pause is expected

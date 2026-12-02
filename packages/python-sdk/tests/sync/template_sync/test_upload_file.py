@@ -6,7 +6,7 @@ from unittest import mock
 import httpx
 import pytest
 
-from e2b.api.client.client import AuthenticatedClient
+from e2b.api.http import HttpClient as AuthenticatedClient
 from e2b.template import utils as template_utils
 from e2b.exceptions import FileUploadException
 from e2b.template.consts import FILE_UPLOAD_TIMEOUT_SECONDS

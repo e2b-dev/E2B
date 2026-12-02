@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Self, Union, Unpack, overload
 
 import httpx
 from packaging.version import Version
-from e2b.api.client.types import Unset
+from e2b.api.http import Unset
 from e2b.api.client_sync import get_envd_api
 from e2b.connection_config import ApiParams, ConnectionConfig
 from e2b.envd.api import ENVD_API_HEALTH_ROUTE, handle_envd_api_exception
@@ -38,7 +38,7 @@ from e2b.sandbox_sync.filesystem.filesystem import Filesystem
 from e2b.sandbox_sync.git import Git
 from e2b.sandbox_sync.sandbox_api import SandboxApi, SandboxInfo
 from e2b.sandbox_sync.paginator import SnapshotPaginator
-from e2b.api.client.models import SandboxVolumeMount as SandboxVolumeMountAPI
+from e2b.api.models import SandboxVolumeMount as SandboxVolumeMountAPI
 from e2b.volume.volume_sync import Volume
 
 logger = logging.getLogger(__name__)

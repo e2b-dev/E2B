@@ -1,9 +1,9 @@
 import urllib.parse
 from typing import Optional, List, Unpack
 
-from e2b.api.client.api.sandboxes import get_v2_sandboxes
-from e2b.api.client.api.snapshots import get_snapshots
-from e2b.api.client.types import UNSET
+from e2b.api.endpoints import get_v2_sandboxes
+from e2b.api.endpoints import get_snapshots
+from e2b.api.http import UNSET
 from e2b.connection_config import ApiParams, ConnectionConfig, merge_api_params
 from e2b.exceptions import InvalidArgumentException, SandboxException
 from e2b.sandbox.sandbox_api import (
@@ -13,8 +13,8 @@ from e2b.sandbox.sandbox_api import (
     SnapshotInfo,
 )
 from e2b.api import handle_api_exception
-from e2b.api.client.models.error import Error
-from e2b.api.client.models.order_direction import OrderDirection
+from e2b.api.models import Error
+from e2b.api.models import OrderDirection
 from e2b.api.client_async import get_api_client
 
 

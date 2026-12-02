@@ -1,3 +1,4 @@
+from e2b.api.http import to_builtins
 import inspect
 from types import SimpleNamespace
 from typing import Any, Dict, Optional, cast
@@ -7,8 +8,8 @@ import pytest
 
 from e2b import AsyncSandbox, Sandbox
 from e2b.exceptions import InvalidArgumentException
-from e2b.api.client.api.sandboxes import post_v_2_sandboxes_sandbox_id_connect
-from e2b.api.client.models import Sandbox as SandboxModel
+from e2b.api.endpoints import post_v_2_sandboxes_sandbox_id_connect
+from e2b.api.models import Sandbox as SandboxModel
 from e2b.sandbox_async.sandbox_api import SandboxApi as AsyncSandboxApi
 from e2b.sandbox_sync.sandbox_api import SandboxApi as SyncSandboxApi
 
@@ -33,7 +34,7 @@ def _sync_request_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
 
     Sandbox.connect(SANDBOX_ID, api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 async def _async_request_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
@@ -44,7 +45,7 @@ async def _async_request_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, 
 
     await AsyncSandbox.connect(SANDBOX_ID, api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 # `None` expects memory to be absent from the payload: "restore" is the API's
@@ -94,10 +95,10 @@ def test_instance_connect_carries_on_resume(monkeypatch, test_api_key):
     sandbox = Sandbox.connect(SANDBOX_ID, api_key=test_api_key)
 
     sandbox.connect(on_resume="reboot")
-    assert request.call_args.kwargs["body"].to_dict()["memory"] is False
+    assert to_builtins(request.call_args.kwargs["body"])["memory"] is False
 
     sandbox.connect()
-    assert "memory" not in request.call_args.kwargs["body"].to_dict()
+    assert "memory" not in to_builtins(request.call_args.kwargs["body"])
 
 
 async def test_async_instance_connect_carries_on_resume(monkeypatch, test_api_key):
@@ -109,10 +110,10 @@ async def test_async_instance_connect_carries_on_resume(monkeypatch, test_api_ke
     sandbox = await AsyncSandbox.connect(SANDBOX_ID, api_key=test_api_key)
 
     await sandbox.connect(on_resume="reboot")
-    assert request.call_args.kwargs["body"].to_dict()["memory"] is False
+    assert to_builtins(request.call_args.kwargs["body"])["memory"] is False
 
     await sandbox.connect()
-    assert "memory" not in request.call_args.kwargs["body"].to_dict()
+    assert "memory" not in to_builtins(request.call_args.kwargs["body"])
 
 
 # `class_method_variant` wraps the instance method with `functools.wraps`, so

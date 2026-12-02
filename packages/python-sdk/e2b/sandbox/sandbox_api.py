@@ -18,56 +18,47 @@ from typing import (
     cast,
 )
 
-from e2b.api.client.models import (
+from e2b.api.models import (
     ListedSandbox,
     SandboxDetail,
     SandboxState,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     SandboxAutoResumeConfig as ClientSandboxAutoResumeConfig,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     SandboxLifecycle as ClientSandboxLifecycle,
 )
-from e2b.api.client.models import (
-    SandboxEgressProxyConfigType0 as ClientSandboxEgressProxyConfig,
+from e2b.api.models import (
+    SandboxEgressProxyConfig as ClientSandboxEgressProxyConfig,
 )
-from e2b.api.client.models import (
-    SandboxEgressProxyTLSConfigType0 as ClientSandboxEgressProxyTLSConfig,
+from e2b.api.models import (
+    SandboxEgressProxyTLSConfig as ClientSandboxEgressProxyTLSConfig,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     SandboxNetworkConfig as ClientSandboxNetworkConfig,
 )
-from e2b.api.client.models import (
-    SandboxNetworkConfigRules,
-)
-from e2b.api.client.models import (
+from e2b.api.models import (
     SandboxNetworkRule as ClientSandboxNetworkRule,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     SandboxNetworkTransform as ClientSandboxNetworkTransform,
 )
-from e2b.api.client.models import (
-    SandboxNetworkTransformHeaders as ClientSandboxNetworkTransformHeaders,
-)
-from e2b.api.client.models import (
+from e2b.api.models import (
     SandboxIam as ClientSandboxIam,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     SandboxIamToken as ClientSandboxIamToken,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     SandboxIamTokens as ClientSandboxIamTokens,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     SandboxNetworkUpdateConfig,
 )
-from e2b.api.client.models import (
-    SandboxNetworkUpdateConfigRules,
-)
 from e2b.api import SandboxCreateResponse
-from e2b.api.client.models.sandbox import Sandbox as CreatedSandbox
-from e2b.api.client.types import UNSET, Unset
+from e2b.api.models import Sandbox as CreatedSandbox
+from e2b.api.http import UNSET, Unset, to_builtins
 from e2b.connection_config import ApiParams
 from e2b.exceptions import InvalidArgumentException
 from e2b.sandbox.mcp import McpServer as BaseMcpServer
@@ -942,8 +933,8 @@ def _build_transform_context(
 def _build_client_rules(
     rules: SandboxNetworkRules,
     ctx: SandboxNetworkTransformContext,
-) -> SandboxNetworkConfigRules:
-    client_rules = SandboxNetworkConfigRules()
+) -> Dict[str, List[ClientSandboxNetworkRule]]:
+    client_rules: Dict[str, List[ClientSandboxNetworkRule]] = {}
     for host, host_rules in rules.items():
         converted: List[ClientSandboxNetworkRule] = []
         for rule in host_rules:
@@ -976,12 +967,10 @@ def _build_client_rules(
             client_transform = ClientSandboxNetworkTransform()
             headers = transform.get("headers")
             if headers:
-                client_headers = ClientSandboxNetworkTransformHeaders()
-                client_headers.additional_properties = dict(headers)
-                client_transform.headers = client_headers
+                client_transform.headers = dict(headers)
 
             converted.append(ClientSandboxNetworkRule(transform=client_transform))
-        client_rules.additional_properties[host] = converted
+        client_rules[host] = converted
 
     return client_rules
 
@@ -1073,7 +1062,7 @@ def _build_network_egress(
     if network.get("dns_servers") is not None:
         body["dns_servers"] = list(network["dns_servers"])
     if "rules" in network and network["rules"] is not None:
-        body["rules"] = _build_client_rules(network["rules"], ctx).additional_properties
+        body["rules"] = _build_client_rules(network["rules"], ctx)
 
     return body
 
@@ -1092,16 +1081,12 @@ def build_network_config(
 
     token_names: List[str] = []
     if iam is not None and not isinstance(iam.tokens, Unset):
-        token_names = iam.tokens.additional_keys
+        token_names = list(iam.tokens)
 
     body = _build_network_egress(
         network,
         _build_transform_context(token_names, validate=True),
     )
-    if "rules" in body:
-        client_rules = SandboxNetworkConfigRules()
-        client_rules.additional_properties = body["rules"]
-        body["rules"] = client_rules
     if "allow_public_traffic" in network:
         body["allow_public_traffic"] = network["allow_public_traffic"]
     if "expose_localhost_ports" in network:
@@ -1130,7 +1115,7 @@ def build_iam_config(
     if not tokens:
         return None
 
-    client_tokens = ClientSandboxIamTokens()
+    client_tokens: ClientSandboxIamTokens = {}
     for name, token in tokens.items():
         # Re-check at runtime for callers that bypass the TypedDict — a bare
         # KeyError from deep inside create would not name the option or the
@@ -1272,9 +1257,7 @@ def build_network_update_body(
     if "dns_servers" in egress:
         body.dns_servers = egress["dns_servers"]
     if "rules" in egress:
-        rules = SandboxNetworkUpdateConfigRules()
-        rules.additional_properties = egress["rules"]
-        body.rules = rules
+        body.rules = egress["rules"]
     if "allow_internet_access" in network:
         body.allow_internet_access = network["allow_internet_access"]
 
@@ -1321,7 +1304,7 @@ def from_client_network_config(
         result["deny_out"] = list(network.deny_out)
     if not isinstance(network.rules, Unset):
         result["rules"] = cast(
-            Dict[str, List[SandboxNetworkRuleInfo]], network.rules.to_dict()
+            Dict[str, List[SandboxNetworkRuleInfo]], to_builtins(network.rules)
         )
     egress_proxy = _from_client_egress_proxy(network.egress_proxy)
     if egress_proxy is not None:

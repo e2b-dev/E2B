@@ -1,9 +1,10 @@
+from e2b.api.http import to_builtins
 from types import SimpleNamespace
 from typing import Any, Dict
 from unittest.mock import AsyncMock, Mock
 
-from e2b.api.client.api.templates import post_v3_templates
-from e2b.api.client.models import TemplateRequestResponseV3
+from e2b.api.endpoints import post_v3_templates
+from e2b.api.models import TemplateRequestResponseV3
 from e2b.template_async.build_api import request_build as async_request_build
 from e2b.template_sync.build_api import request_build as sync_request_build
 
@@ -30,7 +31,7 @@ def _sync_build_body(monkeypatch, **kwargs) -> Dict[str, Any]:
         Mock(), name="test-template", tags=None, min_free_disk_mb=None, **kwargs
     )
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 async def _async_build_body(monkeypatch, **kwargs) -> Dict[str, Any]:
@@ -41,7 +42,7 @@ async def _async_build_body(monkeypatch, **kwargs) -> Dict[str, Any]:
         Mock(), name="test-template", tags=None, min_free_disk_mb=None, **kwargs
     )
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 def test_build_omits_cpu_and_memory_when_unset(monkeypatch):

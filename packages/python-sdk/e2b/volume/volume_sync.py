@@ -17,17 +17,17 @@ from http import HTTPStatus
 import httpx
 
 from e2b.api import handle_api_exception
-from e2b.api.client.api.volumes import (
+from e2b.api.endpoints import (
     post_volumes,
     get_volumes,
     get_volumes_volume_id,
     delete_volumes_volume_id,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     NewVolume as NewVolumeModel,
     Error,
 )
-from e2b.api.client.types import Response
+from e2b.api.http import Response
 from e2b.api.client_sync import get_api_client as get_core_api_client
 from e2b.connection_config import (
     ApiParams,
@@ -42,20 +42,20 @@ from e2b.exceptions import (
     VolumeNotFoundException,
     VolumePathNotFoundException,
 )
-from e2b.volume.client.api.volumes import (
-    get_volumecontent_volume_id_path as get_path,
-    get_volumecontent_volume_id_dir as get_dir,
-    post_volumecontent_volume_id_dir as post_dir,
-    delete_volumecontent_volume_id_path as delete_path,
-    patch_volumecontent_volume_id_path as patch_path,
-    put_volumecontent_volume_id_file as put_file,
+from e2b.volume.endpoints import (
+    get_path,
+    get_dir,
+    post_dir,
+    delete_path,
+    patch_path,
+    put_file,
 )
-from e2b.volume.client.models import (
+from e2b.volume.models import (
     Error as VolumeError,
-    PatchVolumecontentVolumeIDPathBody as PatchPathBody,
+    VolumecontentVolumeIDPathPatchRequest as PatchPathBody,
     VolumeEntryStat as VolumeEntryStatApi,
 )
-from e2b.volume.client.types import File as FilePayload, UNSET
+from e2b.api.http import RawBody as FilePayload, UNSET
 from e2b.volume.client_sync import get_api_client as get_volume_api_client
 from e2b.volume.client_sync import (
     get_streaming_api_client as get_streaming_volume_api_client,

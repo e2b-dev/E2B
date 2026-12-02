@@ -1,3 +1,4 @@
+from e2b.api.http import to_builtins
 from unittest.mock import AsyncMock
 from types import SimpleNamespace
 
@@ -6,7 +7,7 @@ import pytest
 import e2b.template_async.main as template_async_main
 import e2b.template_async.build_api as template_async_build_api
 from e2b import AsyncTemplate, Template, TemplateTagInfo
-from e2b.api.client.types import UNSET
+from e2b.api.http import UNSET
 from e2b.connection_config import ApiParams
 from e2b.template.types import BuildInfo
 
@@ -214,7 +215,7 @@ async def test_minimum_free_disk_option(
     expected_body = {"name": "minimum"}
     if expected is not None:
         expected_body["minFreeDiskMb"] = expected
-    assert [body.to_dict() for body in bodies] == [expected_body]
+    assert [to_builtins(body) for body in bodies] == [expected_body]
     if expected is None:
         assert bodies[0].min_free_disk_mb is UNSET
     else:
@@ -253,7 +254,7 @@ async def test_cpu_options(configs, monkeypatch, method, options, expected_body)
     await getattr(AsyncTemplate, method)(
         Template().from_template("parent"), "resizable", **options
     )
-    assert [body.to_dict() for body in bodies] == [
+    assert [to_builtins(body) for body in bodies] == [
         {"name": "resizable", **expected_body}
     ]
 
@@ -290,6 +291,6 @@ async def test_memory_options(configs, monkeypatch, method, options, expected_bo
     await getattr(AsyncTemplate, method)(
         Template().from_template("parent"), "resizable", **options
     )
-    assert [body.to_dict() for body in bodies] == [
+    assert [to_builtins(body) for body in bodies] == [
         {"name": "resizable", **expected_body}
     ]

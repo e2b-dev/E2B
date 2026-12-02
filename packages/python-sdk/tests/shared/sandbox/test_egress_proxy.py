@@ -1,16 +1,17 @@
+from e2b.api.http import to_builtins
 from typing import Any, cast
 
 import pytest
 
 from e2b import SandboxEgressProxyTLSOpts, SandboxNetworkOpts, SandboxNetworkUpdate
-from e2b.api.client.models import SandboxNetworkConfig
-from e2b.api.client.models import (
-    SandboxEgressProxyConfigType0 as ClientSandboxEgressProxyConfig,
+from e2b.api.models import SandboxNetworkConfig
+from e2b.api.models import (
+    SandboxEgressProxyConfig as ClientSandboxEgressProxyConfig,
 )
-from e2b.api.client.models import (
-    SandboxEgressProxyTLSConfigType0 as ClientSandboxEgressProxyTLSConfig,
+from e2b.api.models import (
+    SandboxEgressProxyTLSConfig as ClientSandboxEgressProxyTLSConfig,
 )
-from e2b.api.client.types import UNSET
+from e2b.api.http import UNSET
 from e2b.exceptions import InvalidArgumentException
 from e2b.sandbox.sandbox_api import (
     build_network_config,
@@ -30,7 +31,7 @@ def test_create_sends_the_egress_proxy():
 
     body = build_network_config(network)
     assert body is not None
-    assert body["egress_proxy"].to_dict() == {
+    assert to_builtins(body["egress_proxy"]) == {
         "address": "proxy.example.com:1080",
         "username": "proxy-user",
         "password": "proxy-password",
@@ -40,7 +41,7 @@ def test_create_sends_the_egress_proxy():
 def test_create_sends_an_address_only_egress_proxy():
     body = build_network_config({"egress_proxy": {"address": "proxy.example.com:1080"}})
     assert body is not None
-    assert body["egress_proxy"].to_dict() == {"address": "proxy.example.com:1080"}
+    assert to_builtins(body["egress_proxy"]) == {"address": "proxy.example.com:1080"}
 
 
 def test_create_sends_egress_proxy_tls_options():
@@ -53,7 +54,7 @@ def test_create_sends_egress_proxy_tls_options():
     )
 
     assert body is not None
-    assert body["egress_proxy"].to_dict() == {
+    assert to_builtins(body["egress_proxy"]) == {
         "address": "proxy.example.com:1080",
         "tls": {
             "enabled": True,
@@ -76,7 +77,7 @@ def test_create_sends_tls_settings(tls, wire_tls):
     )
 
     assert body is not None
-    assert body["egress_proxy"].to_dict() == {
+    assert to_builtins(body["egress_proxy"]) == {
         "address": "proxy.example.com:1080",
         "tls": wire_tls,
     }
@@ -100,7 +101,7 @@ def test_create_omits_none_tls_options_and_strips_unknown_keys():
     body = build_network_config(network)
 
     assert body is not None
-    assert body["egress_proxy"].to_dict() == {
+    assert to_builtins(body["egress_proxy"]) == {
         "address": "proxy.example.com:1080",
         "tls": {"enabled": True},
     }
@@ -122,7 +123,7 @@ def test_create_omits_false_or_none_tls_options(tls):
     )
 
     assert body is not None
-    assert "tls" not in body["egress_proxy"].to_dict()
+    assert "tls" not in to_builtins(body["egress_proxy"])
 
 
 def test_create_combines_the_egress_proxy_with_allow_and_deny_lists():
@@ -136,7 +137,7 @@ def test_create_combines_the_egress_proxy_with_allow_and_deny_lists():
     assert body is not None
     assert body["allow_out"] == ["api.example.com"]
     assert body["deny_out"] == ["0.0.0.0/0"]
-    assert body["egress_proxy"].to_dict() == {"address": "proxy.example.com:1080"}
+    assert to_builtins(body["egress_proxy"]) == {"address": "proxy.example.com:1080"}
 
 
 @pytest.mark.parametrize(
@@ -237,7 +238,7 @@ def test_create_omits_none_credentials():
 
     body = build_network_config(network)
     assert body is not None
-    assert body["egress_proxy"].to_dict() == {"address": "proxy.example.com:1080"}
+    assert to_builtins(body["egress_proxy"]) == {"address": "proxy.example.com:1080"}
 
 
 def test_create_strips_unknown_egress_proxy_keys():
@@ -255,7 +256,7 @@ def test_create_strips_unknown_egress_proxy_keys():
 
     body = build_network_config(network)
     assert body is not None
-    assert body["egress_proxy"].to_dict() == {"address": "proxy.example.com:1080"}
+    assert to_builtins(body["egress_proxy"]) == {"address": "proxy.example.com:1080"}
 
 
 def test_update_sets_the_egress_proxy():
@@ -265,7 +266,7 @@ def test_update_sets_the_egress_proxy():
         "egress_proxy": {"address": "proxy.example.com:1080"},
     }
 
-    assert build_network_update_body(network).to_dict() == {
+    assert to_builtins(build_network_update_body(network)) == {
         "allowOut": ["api.example.com"],
         "denyOut": ["0.0.0.0/0"],
         "egressProxy": {"address": "proxy.example.com:1080"},
@@ -283,7 +284,7 @@ def test_update_sends_egress_proxy_tls_options():
         },
     }
 
-    assert build_network_update_body(network).to_dict() == {
+    assert to_builtins(build_network_update_body(network)) == {
         "egressProxy": {
             "address": "proxy.example.com:1080",
             "tls": {
@@ -303,7 +304,7 @@ def test_update_sends_true_tls_as_enabled():
         },
     }
 
-    assert build_network_update_body(network).to_dict() == {
+    assert to_builtins(build_network_update_body(network)) == {
         "egressProxy": {
             "address": "proxy.example.com:1080",
             "tls": {"enabled": True},
@@ -354,7 +355,7 @@ def test_update_omits_false_or_none_tls_options(tls):
         },
     )
 
-    assert build_network_update_body(network).to_dict() == {
+    assert to_builtins(build_network_update_body(network)) == {
         "egressProxy": {"address": "proxy.example.com:1080"},
     }
 
@@ -362,7 +363,7 @@ def test_update_omits_false_or_none_tls_options(tls):
 def test_update_without_the_egress_proxy_clears_it():
     # The update replaces the whole configuration instead of merging into it, so
     # omitting the proxy stops tunneling rather than leaving it in place.
-    assert build_network_update_body({}).to_dict() == {}
+    assert to_builtins(build_network_update_body({})) == {}
 
 
 def test_get_info_reports_the_active_egress_proxy_without_the_password():

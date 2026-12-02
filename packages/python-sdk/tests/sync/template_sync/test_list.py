@@ -1,13 +1,14 @@
+from e2b.api.http import convert
 from datetime import datetime, timezone
 from http import HTTPStatus
 
 import pytest
 
 from e2b import Template, TemplateBuildStatus, TemplateInfo
-from e2b.api.client.models import Error, Template as TemplateModel
-from e2b.api.client.types import UNSET, Response
+from e2b.api.models import Error, Template as TemplateModel
+from e2b.api.http import UNSET, Response
 from e2b.exceptions import TemplateException
-import e2b.api.client.api.templates.get_v2_templates as get_v2_templates_mod
+from e2b.api.endpoints import get_v2_templates as get_v2_templates_mod
 
 
 def _template(index: int) -> TemplateModel:
@@ -34,7 +35,7 @@ def _template(index: int) -> TemplateModel:
         data["description"] = "Second template"
         data["maxCpuCount"] = 4
         data["maxMemoryMB"] = 3072
-    return TemplateModel.from_dict(data)
+    return convert(data, TemplateModel)
 
 
 _templates = [_template(i) for i in range(3)]

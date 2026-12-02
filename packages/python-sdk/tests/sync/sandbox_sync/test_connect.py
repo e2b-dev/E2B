@@ -5,8 +5,8 @@ from unittest.mock import Mock
 import pytest
 
 from e2b import Sandbox
-from e2b.api.client.api.sandboxes import post_v_2_sandboxes_sandbox_id_connect
-from e2b.api.client.models import Sandbox as SandboxModel
+from e2b.api.endpoints import post_v_2_sandboxes_sandbox_id_connect
+from e2b.api.models import Sandbox as SandboxModel
 import e2b.sandbox_sync.main as sandbox_sync_main
 
 

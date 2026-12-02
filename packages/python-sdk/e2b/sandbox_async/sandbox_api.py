@@ -8,7 +8,7 @@ from e2b.api import (
     api_exception_from_code,
     handle_api_exception,
 )
-from e2b.api.client.api.sandboxes import (
+from e2b.api.endpoints import (
     delete_sandboxes_sandbox_id,
     get_sandboxes_sandbox_id,
     get_sandboxes_sandbox_id_metrics,
@@ -21,7 +21,7 @@ from e2b.api.client.api.sandboxes import (
     put_sandboxes_sandbox_id_network,
     put_sandboxes_sandbox_id_paused_retention,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     ConnectSandboxV2,
     Error,
     NewSandboxV2,
@@ -33,7 +33,7 @@ from e2b.api.client.models import (
     SandboxPausedRetentionRequest,
     SandboxVolumeMount as SandboxVolumeMountAPI,
 )
-from e2b.api.client.types import UNSET, Unset
+from e2b.api.http import UNSET, Unset
 from e2b.api.client_async import get_api_client
 from e2b.connection_config import ApiParams, ConnectionConfig
 from e2b.exceptions import (

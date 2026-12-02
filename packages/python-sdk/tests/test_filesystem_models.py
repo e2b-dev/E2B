@@ -24,8 +24,8 @@ from e2b.sandbox.filesystem.filesystem import (
     map_entry_info,
     map_file_type_str,
 )
-from e2b.volume.client.models import VolumeEntryStat as VolumeEntryStatApi
-from e2b.volume.client.models import VolumeEntryStatType
+from e2b.volume.models import VolumeEntryStat as VolumeEntryStatApi
+from e2b.volume.models import VolumeEntryStatType
 from e2b.volume.utils import convert_volume_entry_stat
 
 
@@ -124,7 +124,7 @@ def test_convert_volume_entry_stat_normalizes_naive_times_to_utc():
 
     api_stat = VolumeEntryStatApi(
         name="a.txt",
-        type_=VolumeEntryStatType.FILE,
+        type=VolumeEntryStatType.FILE,
         path="/a.txt",
         size=4,
         mode=0o644,
