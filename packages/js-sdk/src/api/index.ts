@@ -133,6 +133,11 @@ export function onApiError<T>(
  * Client for interacting with the E2B API.
  */
 class ApiClient {
+  /**
+   * Typed E2B API client. Rejects with an `HttpError` for every non-2xx
+   * response, including responses with an empty body; use
+   * {@link rethrowApiError} to map it to an SDK error.
+   */
   readonly api: HttpClient<paths>
 
   constructor(
