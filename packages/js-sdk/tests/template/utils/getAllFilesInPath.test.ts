@@ -699,10 +699,20 @@ describe('getAllFilesInPath source patterns', () => {
     expect(await getAllFilesInPath('', testDir, [])).toEqual([])
   })
 
-  test('should throw on an invalid source pattern', async () => {
-    await expect(getAllFilesInPath('src/[', testDir, [])).rejects.toThrow(
-      'Invalid source path "src/["'
-    )
+  test('should match an invalid source pattern literally', async () => {
+    await mkdir(join(testDir, 'logs[2024'))
+    await writeFile(join(testDir, 'logs[2024', 'a.txt'), 'x')
+    expect(await getAllFilesInPath('logs[2024/a.txt', testDir, [])).toEqual([
+      'logs[2024/a.txt',
+    ])
+    expect(await getAllFilesInPath('src/[', testDir, [])).toEqual([])
+  })
+
+  test('should negate a bracket expression with !', async () => {
+    await writeFile(join(testDir, 'a.ts'), 'x')
+    await writeFile(join(testDir, 'b.ts'), 'x')
+    expect(await getAllFilesInPath('[!a].ts', testDir, [])).toEqual(['b.ts'])
+    expect(await getAllFilesInPath('[^a].ts', testDir, [])).toEqual(['b.ts'])
   })
 })
 

@@ -284,25 +284,26 @@ async function findSourceMatches(
   // so `./**` does
   const globstarFirst = pattern.split('/')[0] === '**'
   const caseInsensitive = CASE_INSENSITIVE_PLATFORMS.has(process.platform)
-  let matchers: ((name: string) => boolean)[]
-  try {
-    matchers = segments.map((segment) =>
-      segment === '**'
-        ? () => true
-        : // Within a segment, `**` is the same as `*`
-          compilePattern(segment.replace(/(?<!\\)\*{2,}/g, '*'), {
-            caseInsensitive,
-          })
-    )
-  } catch (err) {
-    throw new TemplateError(
-      `Invalid source path "${src}": ${(err as Error).message}`
-    )
-  }
-
+  // Like glob, an invalid segment such as `logs[2024` matches literally
   const literals = segments.map(
-    (segment) => segment !== '..' && !/[*?[\\]/.test(segment)
+    (segment) => segment !== '**' && !/[*?[\\]/.test(segment)
   )
+  const matchers = segments.map((segment, index) => {
+    if (segment === '**') {
+      return () => true
+    }
+    try {
+      // Within a segment `**` is the same as `*`, and like glob and the Python
+      // SDK `[!...]` negates a bracket expression
+      return compilePattern(
+        segment.replace(/(?<!\\)\*{2,}/g, '*').replace(/(?<!\\)\[!/g, '[^'),
+        { caseInsensitive }
+      )
+    } catch {
+      literals[index] = true
+      return () => false
+    }
+  })
 
   const matches = new Map<string, boolean>()
   const visited = new Set<string>()
@@ -322,32 +323,35 @@ async function findSourceMatches(
     visited.add(key)
 
     const isLast = index === segments.length - 1
+    if (literals[index]) {
+      // Like glob, look up a literal segment by name, which also works in a
+      // directory that is searchable but not readable
+      const child = joinRelative(dir, segments[index])
+      const stats = await fs.promises
+        .lstat(path.join(contextPath, child))
+        .catch(() => undefined)
+      if (!stats) {
+        return
+      }
+      if (isLast) {
+        matches.set(child, stats.isDirectory())
+      } else if (
+        !ignore.childrenIgnored(child) &&
+        (stats.isDirectory() ||
+          (stats.isSymbolicLink() &&
+            (await isDirectoryPath(contextPath, child))))
+      ) {
+        await walk(child, stats.isDirectory(), index + 1)
+      }
+      return
+    }
+
     const entries = await fs.promises
       .readdir(path.join(contextPath, dir), { withFileTypes: true })
       .catch(() => undefined)
     if (!entries) {
       if (segments[index] === '**') {
         await walk(dir, isDirectory, index + 1)
-      } else if (literals[index]) {
-        // Like glob, a literal segment can be looked up without listing its
-        // parent, such as a directory that is searchable but not readable
-        const child = joinRelative(dir, segments[index])
-        const stats = await fs.promises
-          .lstat(path.join(contextPath, child))
-          .catch(() => undefined)
-        if (!stats) {
-          return
-        }
-        if (isLast) {
-          matches.set(child, stats.isDirectory())
-        } else if (
-          !ignore.childrenIgnored(child) &&
-          (stats.isDirectory() ||
-            (stats.isSymbolicLink() &&
-              (await isDirectoryPath(contextPath, child))))
-        ) {
-          await walk(child, stats.isDirectory(), index + 1)
-        }
       }
       return
     }
@@ -515,7 +519,14 @@ export async function getAllFilesInPath(
 
   // Sort for a deterministic order, so the files hash is independent of
   // filesystem traversal order.
-  return Array.from(files).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  // Sort with the platform separator, in the order glob gave full paths, so
+  // file hashes stay the same on Windows
+  const sortKey = (p: string) =>
+    path.sep === '/' ? p : p.replaceAll('/', path.sep)
+  return Array.from(files).sort((a, b) => {
+    const [keyA, keyB] = [sortKey(a), sortKey(b)]
+    return keyA < keyB ? -1 : keyA > keyB ? 1 : 0
+  })
 }
 
 const HASH_CHUNK_SIZE = 1024 * 1024
