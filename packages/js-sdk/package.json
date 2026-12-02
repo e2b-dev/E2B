@@ -89,7 +89,6 @@
     "@connectrpc/connect": "^2.3.0",
     "@connectrpc/connect-web": "^2.3.0",
     "@e2b/dockerfile-utils": "workspace:^",
-    "chalk": "^5.6.2",
     "compare-versions": "^6.1.1",
     "glob": "^14.0.6",
     "openapi-fetch": "^0.17.0",
