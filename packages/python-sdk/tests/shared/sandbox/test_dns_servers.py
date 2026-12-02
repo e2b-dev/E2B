@@ -1,3 +1,5 @@
+from typing import cast
+
 import pytest
 
 from e2b import SandboxNetworkOpts, SandboxNetworkUpdate
@@ -42,9 +44,10 @@ def test_create_omits_dns_servers_when_not_provided():
 
 
 def test_create_treats_none_as_not_set():
-    wire = _create_wire_body(
-        {"allow_out": ["api.example.com"], "dns_servers": None}  # type: ignore[typeddict-item]
+    network = cast(
+        SandboxNetworkOpts, {"allow_out": ["api.example.com"], "dns_servers": None}
     )
+    wire = _create_wire_body(network)
 
     assert wire["allowOut"] == ["api.example.com"]
     assert "dnsServers" not in wire
@@ -75,9 +78,11 @@ def test_update_omits_dns_servers_when_not_provided():
 
 
 def test_update_treats_none_as_not_set():
-    network = {"allow_out": ["api.example.com"], "dns_servers": None}
+    network = cast(
+        SandboxNetworkUpdate, {"allow_out": ["api.example.com"], "dns_servers": None}
+    )
 
-    assert build_network_update_body(network).to_dict() == {  # type: ignore[arg-type]
+    assert build_network_update_body(network).to_dict() == {
         "allowOut": ["api.example.com"],
     }
 

@@ -14,7 +14,7 @@ API_KEY = "e2b_" + "0" * 40
 class _Handler(BaseHTTPRequestHandler):
     paths: List[str] = []
 
-    def log_message(self, *args):
+    def log_message(self, format, *args):
         pass
 
     def do_DELETE(self):

@@ -531,7 +531,7 @@ class Commands:
         on_stderr: Optional[OutputHandler[Stderr]] = None,
         *,
         retain_output: bool = True,
-    ) -> AsyncCommandHandle[Optional[str]]:
+    ):
         """
         Connects to a running command.
         You can use `AsyncCommandHandle.wait()` to wait for the command to finish and get execution results.

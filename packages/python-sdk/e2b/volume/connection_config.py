@@ -1,7 +1,9 @@
 import logging
 import os
 
-from typing import Dict, Optional, TypedDict, Unpack
+from typing import Dict, Optional, Unpack
+
+from typing_extensions import TypedDict
 
 from e2b.api.metadata import package_version
 from e2b.connection_config import HttpVersion, ProxyTypes, resolve_http_version
@@ -25,7 +27,7 @@ FILE_TIMEOUT: float = 3600.0  # 1 hour
 READ_TIMEOUT: float = 60.0  # 60 seconds
 
 
-class VolumeApiParams(TypedDict, total=False):
+class VolumeApiParams(TypedDict, total=False, closed=True):
     """
     Parameters for requests made to the volume content API.
     """

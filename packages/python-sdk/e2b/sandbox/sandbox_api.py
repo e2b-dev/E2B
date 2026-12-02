@@ -915,7 +915,8 @@ def _resolve_network_selector(
 
     if callable(selector):
         ctx = SandboxNetworkSelectorContext(all_traffic=ALL_TRAFFIC, rules=rules)
-        return list(selector(ctx))
+        select = cast(Callable[[SandboxNetworkSelectorContext], List[str]], selector)
+        return list(select(ctx))
 
     return list(selector)
 

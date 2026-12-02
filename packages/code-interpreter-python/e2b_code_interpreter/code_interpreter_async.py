@@ -108,6 +108,7 @@ class AsyncSandbox(BaseAsyncSandbox):
         self,
         code: str,
         language: Optional[RunCodeLanguage] = None,
+        context: None = None,
         on_stdout: Optional[OutputHandlerWithAsync[OutputMessage]] = None,
         on_stderr: Optional[OutputHandlerWithAsync[OutputMessage]] = None,
         on_result: Optional[OutputHandlerWithAsync[Result]] = None,
@@ -142,6 +143,7 @@ class AsyncSandbox(BaseAsyncSandbox):
     async def run_code(
         self,
         code: str,
+        language: None = None,
         context: Optional[Context] = None,
         on_stdout: Optional[OutputHandlerWithAsync[OutputMessage]] = None,
         on_stderr: Optional[OutputHandlerWithAsync[OutputMessage]] = None,

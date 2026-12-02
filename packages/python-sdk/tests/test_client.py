@@ -6,6 +6,8 @@ from typing import Dict, List, Tuple
 
 import pytest
 
+from e2b.client import E2BClientParams
+
 from e2b import (
     E2B,
     AsyncSandbox,
@@ -46,7 +48,7 @@ SECRET_RESPONSE = {
 class _Handler(BaseHTTPRequestHandler):
     requests: List[Tuple[str, str, Dict[str, str]]] = []
 
-    def log_message(self, *args):  # noqa: A003 - silence the default stderr log
+    def log_message(self, format, *args):  # noqa: A003 - silence the default stderr log
         pass
 
     def _record_and_respond(self, status: int, body):
@@ -328,7 +330,11 @@ def test_top_level_classes_keep_using_the_env_config(api_server):
 
 
 def test_client_params_are_copied(api_server):
-    opts = {"api_key": API_KEY_A, "domain": DOMAIN_A, "api_url": api_server}
+    opts: E2BClientParams = {
+        "api_key": API_KEY_A,
+        "domain": DOMAIN_A,
+        "api_url": api_server,
+    }
     client = E2B(**opts)
     opts["api_key"] = API_KEY_B
 
