@@ -655,6 +655,12 @@ describe('getAllFilesInPath source patterns', () => {
     }
   )
 
+  test('should match escaped characters in brackets literally', async () => {
+    await writeFile(join(testDir, 'd.txt'), 'x')
+    await writeFile(join(testDir, '5.txt'), 'x')
+    expect(await getAllFilesInPath('[\\d].txt', testDir, [])).toEqual(['d.txt'])
+  })
+
   test('should match nothing for an empty source', async () => {
     await writeFile(join(testDir, 'a.txt'), 'x')
     expect(await getAllFilesInPath('', testDir, [])).toEqual([])

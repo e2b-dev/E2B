@@ -40,7 +40,8 @@ const CLASS_SYNTAX_CHARS = new Set('^$\\.*+?()[]{}|/-')
 function translateClass(
   body: string,
   backslashIsEscape: boolean,
-  unicodeWhitespace = false
+  unicodeWhitespace = false,
+  literalEscapes = false
 ): string {
   let cls = ''
   let i = 0
@@ -52,7 +53,10 @@ function translateClass(
       cls += '\\\\'
     } else {
       const next = body[i++]
-      if (CLASS_ESCAPES.has(next)) {
+      if (literalEscapes) {
+        // Like Go's filepath.Match, an escaped character is always literal
+        cls += CLASS_SYNTAX_CHARS.has(next) ? '\\' + next : next
+      } else if (CLASS_ESCAPES.has(next)) {
         cls += '\\' + next
       } else if (next in CLASS_WHITESPACE_ESCAPES) {
         cls += unicodeWhitespace ? '\\' + next : CLASS_WHITESPACE_ESCAPES[next]
@@ -91,7 +95,10 @@ function translateClass(
   }
   if (!unicodeWhitespace) {
     // Reject ranges such as `[\s-x]` that the expanded set would allow
-    new RegExp('[' + translateClass(body, backslashIsEscape, true) + ']', 'u')
+    new RegExp(
+      '[' + translateClass(body, backslashIsEscape, true, literalEscapes) + ']',
+      'u'
+    )
   }
   return cls
 }
@@ -182,7 +189,8 @@ enum MatchType {
 function compile(
   pattern: string,
   backslashIsEscape: boolean,
-  caseInsensitive = false
+  caseInsensitive = false,
+  literalClassEscapes = false
 ): Matcher {
   validatePattern(pattern, backslashIsEscape)
   let regex = '^'
@@ -231,7 +239,12 @@ function compile(
       }
       regex +=
         '[' +
-        translateClass(pattern.slice(i, Math.min(j, n)), backslashIsEscape) +
+        translateClass(
+          pattern.slice(i, Math.min(j, n)),
+          backslashIsEscape,
+          false,
+          literalClassEscapes
+        ) +
         (j < n ? ']' : '')
       i = j + 1
       matchType = MatchType.Regex
@@ -295,7 +308,8 @@ export function compilePattern(
   const match = compile(
     backslashIsSeparator ? pattern.replace(/\\/g, '/') : pattern,
     !backslashIsSeparator,
-    options.caseInsensitive
+    options.caseInsensitive,
+    true
   )
   return backslashIsSeparator ? (p) => match(p.replace(/\\/g, '/')) : match
 }

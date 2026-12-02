@@ -112,6 +112,11 @@ test('compilePattern matches a single pattern', () => {
   assert.isFalse(compilePattern('{a,b}.ts')('a.ts'))
   assert.isTrue(compilePattern('#a')('#a'))
   assert.isTrue(compilePattern('!a')('!a'))
+  assert.isTrue(compilePattern('[\\d].txt')('d.txt'))
+  assert.isFalse(compilePattern('[\\d].txt')('5.txt'))
+  assert.isTrue(compilePattern('[a\\-z]')('-'))
+  assert.isFalse(compilePattern('[a\\-z]')('b'))
+  assert.isTrue(new PatternMatcher(['[\\d].txt']).matches('5.txt'))
   assert.throws(() => compilePattern('a['), 'syntax error in pattern')
 })
 
