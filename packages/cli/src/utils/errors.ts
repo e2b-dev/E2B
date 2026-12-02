@@ -16,10 +16,13 @@ type E2BResponse<TData> =
   | {
       data: TData
       error?: undefined
+      response?: Response
     }
   | {
       data?: undefined
-      error: E2BResponseError
+      // Undefined when the error response has an empty body.
+      error: E2BResponseError | undefined
+      response?: Response
     }
 
 function throwE2BRequestError(error: E2BResponseError, errMsg?: string): never {
@@ -65,8 +68,9 @@ export function handleE2BRequestError(
   res: E2BResponse<unknown>,
   errMsg?: string
 ) {
-  if (!res.error) {
+  const failed = res.response ? !res.response.ok : res.error !== undefined
+  if (!failed) {
     return
   }
-  throwE2BRequestError(res.error, errMsg)
+  throwE2BRequestError(res.error ?? { code: res.response?.status }, errMsg)
 }

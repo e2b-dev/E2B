@@ -189,7 +189,7 @@ export function withRetry(
     }
 
     // Replaying a Request-form input via `clone()` is safe because the only
-    // producer of those is openapi-fetch, which serializes every body to a
+    // producer of those is the API client, which serializes every body to a
     // string before constructing the Request — cloning never tees a live
     // stream.
     const request =

@@ -1,5 +1,3 @@
-import createClient from 'openapi-fetch'
-
 import type { components, paths } from './schema.gen'
 import { defaultHeaders, getEnvVar } from '../api/metadata'
 import { createApiFetch } from '../api/http2'
@@ -9,7 +7,9 @@ import {
   REQUEST_TIMEOUT_MS,
   resolveHttpVersion,
 } from '../connectionConfig'
-import { createApiLogger, Logger } from '../logs'
+import { createApiLogger, type Logger } from '../logs'
+import { createHttpClient } from '../http/client'
+import type { HttpClient } from '../http/types'
 import type { Volume } from './index'
 
 const FILE_TIMEOUT_MS = 3_600_000 // 1 hour
@@ -131,10 +131,10 @@ export class VolumeConnectionConfig {
  * Client for interacting with the E2B Volume API.
  */
 class VolumeApiClient {
-  readonly api: ReturnType<typeof createClient<paths>>
+  readonly api: HttpClient<paths>
 
   constructor(config: VolumeConnectionConfig) {
-    this.api = createClient<paths>({
+    this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       fetch: createApiFetch(config),
       headers: {

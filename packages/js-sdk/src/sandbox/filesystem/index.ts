@@ -521,13 +521,6 @@ export class Filesystem {
 
         const err = await handleFilesystemEnvdApiError(res)
         if (err) {
-          // Cancel the unconsumed error body so the pooled connection is
-          // released before we propagate, matching the Python stream path's
-          // `r.close()`. `cleanup()`'s abort would also release it, but
-          // cancelling is explicit and independent of runtime abort semantics.
-          if (res.response.body && !res.response.bodyUsed) {
-            await res.response.body.cancel().catch(() => {})
-          }
           cleanup()
           throw err
         }
@@ -736,10 +729,9 @@ export class Filesystem {
                   username: user,
                 },
               },
-              bodySerializer: () => body,
+              body,
               headers,
               signal,
-              body: {},
               fetch: this.uploadFetch,
               // Streaming request bodies require half-duplex mode.
               ...(streamed && {
@@ -797,13 +789,12 @@ export class Filesystem {
               username: user,
             },
           },
-          bodySerializer: () => formData,
+          body: formData,
           headers: extraHeaders,
           signal: this.connectionConfig.getSignal(
             writeOpts?.requestTimeoutMs,
             writeOpts?.signal
           ),
-          body: {},
           fetch: this.uploadFetch,
         })
         .catch(async (err) => {
