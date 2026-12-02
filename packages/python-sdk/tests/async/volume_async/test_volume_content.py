@@ -1,4 +1,5 @@
 import httpx
+from pyqwest_mock import AsyncHandlerTransport, SyncHandlerTransport
 import pytest
 
 from e2b import AsyncVolume
@@ -24,6 +25,8 @@ def volume(monkeypatch) -> AsyncVolume:
     def mock(real_get_api_client):
         def mock_get_api_client(config, **kwargs):
             client = real_get_api_client(config, **kwargs)
+            client._pyqwest_transport = SyncHandlerTransport(_handler)
+            client._async_pyqwest_transport = AsyncHandlerTransport(_handler)
             client.set_async_httpx_client(
                 httpx.AsyncClient(
                     base_url=config.api_url,

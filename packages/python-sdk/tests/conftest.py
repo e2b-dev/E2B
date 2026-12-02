@@ -17,6 +17,7 @@ import e2b.volume.volume_sync as volume_sync_mod
 from e2b.api.models import VolumeAndToken
 from e2b.api.http import Response
 from mock_volume_content import MockVolumeContentAPI
+from pyqwest_mock import AsyncHandlerTransport, SyncHandlerTransport
 
 from e2b import (
     AsyncCommandHandle,
@@ -266,11 +267,14 @@ def _generate_random_string(length: int = 8) -> str:
 
 
 def _mock_volume_transport(monkeypatch, module, transport: httpx.MockTransport):
-    # The mock transport rides in `httpx_args`, which `with_timeout` copies.
+    # The mock transports ride on the client, which `with_timeout` copies:
+    # httpx for the streamed reads, pyqwest for the endpoint calls.
     def wrap(real_factory):
         def factory(config, **kwargs):
             client = real_factory(config, **kwargs)
             client._httpx_args = {"transport": transport}
+            client._pyqwest_transport = SyncHandlerTransport(transport.handler)
+            client._async_pyqwest_transport = AsyncHandlerTransport(transport.handler)
             return client
 
         return factory

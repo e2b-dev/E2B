@@ -6,6 +6,7 @@ from typing import Any, Dict, List
 from unittest.mock import AsyncMock, Mock
 
 import httpx
+from pyqwest_mock import AsyncHandlerTransport, SyncHandlerTransport
 import pytest
 
 import e2b.sandbox_async.sandbox_api as async_sandbox_api
@@ -71,12 +72,22 @@ def _mock_api(monkeypatch, status: int = 204, body=None) -> List[httpx.Request]:
     monkeypatch.setattr(
         sync_sandbox_api,
         "get_api_client",
-        lambda config, **kwargs: ApiClient(config, transport=transport, **kwargs),
+        lambda config, **kwargs: ApiClient(
+            config,
+            transport=transport,
+            pyqwest_transport=SyncHandlerTransport(handler),
+            **kwargs,
+        ),
     )
     monkeypatch.setattr(
         async_sandbox_api,
         "get_api_client",
-        lambda config, **kwargs: AsyncApiClient(config, transport=transport, **kwargs),
+        lambda config, **kwargs: AsyncApiClient(
+            config,
+            transport=transport,
+            async_pyqwest_transport=AsyncHandlerTransport(handler),
+            **kwargs,
+        ),
     )
     return requests
 

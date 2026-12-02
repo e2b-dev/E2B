@@ -307,6 +307,8 @@ class ApiClient(HttpClient):
             token=token or "",
             auth_header_name=auth_header_name,
             prefix=prefix,
+            retries=config.retries,
+            logger=config.logger,
             **kwargs,
         )
 

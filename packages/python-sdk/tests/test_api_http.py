@@ -3,6 +3,7 @@ import json
 from http import HTTPStatus
 
 import httpx
+import pytest
 
 from e2b.api.endpoints import (
     get_v2_sandboxes,
@@ -19,6 +20,7 @@ from e2b.api.models import (
 )
 from e2b.volume.endpoints import get_path, put_file
 from e2b.volume.models import VolumeEntryStat
+from pyqwest_mock import AsyncHandlerTransport, SyncHandlerTransport, recording
 
 CREATED = {
     "clientID": "client-id",
@@ -28,17 +30,15 @@ CREATED = {
 }
 
 
-def _client(handler, requests):
-    def record(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return handler(request)
-
+def _client(handler, requests, **kwargs):
     return HttpClient(
         base_url="https://api.test",
         token="key",
         auth_header_name="X-API-Key",
         prefix="",
-        httpx_args={"transport": httpx.MockTransport(record)},
+        pyqwest_transport=SyncHandlerTransport(recording(handler, requests)),
+        async_pyqwest_transport=AsyncHandlerTransport(recording(handler, requests)),
+        **kwargs,
     )
 
 
@@ -194,3 +194,86 @@ def test_null_for_a_non_nullable_optional_field_reads_as_unset():
 
     assert isinstance(res.parsed, VolumeEntryStat)
     assert res.parsed.target is UNSET
+
+
+def _rate_limited_then(status, body):
+    responses = iter(
+        [
+            httpx.Response(429, headers={"Retry-After": "0"}),
+            httpx.Response(status, json=body),
+        ]
+    )
+    return lambda _: next(responses)
+
+
+def test_sync_retries_rate_limited_request_with_same_body():
+    requests = []
+    client = _client(_rate_limited_then(201, CREATED), requests, retries=1)
+
+    res = post_v2_sandboxes.sync_detailed(
+        client=client, body=_create_body(), idempotency_key="idem"
+    )
+
+    assert len(requests) == 2
+    assert requests[0].content == requests[1].content
+    _assert_create(requests[1:], res)
+
+
+@pytest.mark.asyncio
+async def test_async_retries_rate_limited_request_with_same_body():
+    requests = []
+    client = _client(_rate_limited_then(201, CREATED), requests, retries=1)
+
+    res = await post_v2_sandboxes.asyncio_detailed(
+        client=client, body=_create_body(), idempotency_key="idem"
+    )
+
+    assert len(requests) == 2
+    assert requests[0].content == requests[1].content
+    _assert_create(requests[1:], res)
+
+
+def test_no_retries_returns_rate_limited_response():
+    requests = []
+    client = _client(_rate_limited_then(201, CREATED), requests)
+
+    res = post_v2_sandboxes.sync_detailed(client=client, body=_create_body())
+
+    assert len(requests) == 1
+    assert res.status_code == HTTPStatus.TOO_MANY_REQUESTS
+
+
+def test_sync_timeout_raises_httpx_read_timeout():
+    def slow(_):
+        raise TimeoutError("timed out")
+
+    client = _client(slow, [])
+
+    with pytest.raises(httpx.ReadTimeout):
+        post_v2_sandboxes.sync_detailed(client=client, body=_create_body())
+
+
+@pytest.mark.asyncio
+async def test_async_timeout_raises_httpx_read_timeout():
+    def slow(_):
+        raise TimeoutError("timed out")
+
+    client = _client(slow, [])
+
+    with pytest.raises(httpx.ReadTimeout):
+        await post_v2_sandboxes.asyncio_detailed(client=client, body=_create_body())
+
+
+def test_logs_requests_and_responses(caplog):
+    import logging
+
+    logger = logging.getLogger("e2b-test-http")
+    client = _client(lambda _: httpx.Response(404), [], logger=logger)
+
+    with caplog.at_level(logging.INFO, logger="e2b-test-http"):
+        post_sandboxes_sandbox_id_pause.sync_detailed("sbx-test", client=client)
+
+    assert [(r.levelname, r.message) for r in caplog.records] == [
+        ("INFO", "Request POST https://api.test/sandboxes/sbx-test/pause"),
+        ("ERROR", "Response 404"),
+    ]

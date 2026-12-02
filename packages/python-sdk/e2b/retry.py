@@ -4,7 +4,7 @@ import asyncio
 import random
 import re
 import time
-from typing import Awaitable, Callable, Optional
+from typing import Awaitable, Callable, Optional, Protocol
 
 import httpx
 
@@ -69,14 +69,29 @@ def _retry_delay(
 
     A present header is authoritative, including explicit ``false``.
     """
-    should_retry = response.headers.get("Should-Retry")
+    return retry_delay(response.status_code, response.headers, attempt, random_)
+
+
+class _HeaderLookup(Protocol):
+    def get(self, key: str, /) -> Optional[str]: ...
+
+
+def retry_delay(
+    status: int,
+    headers: "_HeaderLookup",
+    attempt: int,
+    random_: Callable[[], float],
+) -> Optional[float]:
+    """The delay before retrying a response with the given status and headers,
+    ``None`` when it is not to be retried (see :func:`_retry_delay`)."""
+    should_retry = headers.get("Should-Retry")
     if should_retry is None:
-        if response.status_code not in RETRYABLE_STATUSES:
+        if status not in RETRYABLE_STATUSES:
             return None
     elif should_retry.strip().lower() != "true":
         return None
 
-    retry_after = parse_retry_after(response.headers.get("Retry-After"))
+    retry_after = parse_retry_after(headers.get("Retry-After"))
     if retry_after is not None:
         return float(retry_after)
 

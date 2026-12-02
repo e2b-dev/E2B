@@ -5,7 +5,7 @@ from e2b.api import (
     make_async_logging_event_hooks,
     proxy_to_config,
 )
-from e2b.api.client_async import get_httpx_transport
+from e2b.api.client_async import get_httpx_transport, get_pyqwest_transport
 from e2b.api.metadata import default_headers
 from e2b.exceptions import AuthenticationException
 from e2b.api.http import HttpClient as AsyncVolumeApiClient
@@ -14,7 +14,14 @@ from e2b.volume.connection_config import READ_TIMEOUT, VolumeConnectionConfig
 
 def get_api_client(config: VolumeConnectionConfig, **kwargs) -> AsyncVolumeApiClient:
     """The client for volume content API calls."""
-    return _api_client(config, get_transport(config), **kwargs)
+    return _api_client(
+        config,
+        get_transport(config),
+        get_pyqwest_transport(
+            proxy_to_config(config.proxy), http_version=config.http_version
+        ),
+        **kwargs,
+    )
 
 
 def get_streaming_api_client(
@@ -22,11 +29,23 @@ def get_streaming_api_client(
 ) -> AsyncVolumeApiClient:
     """The client for streamed downloads: the same client on the streaming
     transport, which bounds a stalled read (see :func:`get_streaming_transport`)."""
-    return _api_client(config, get_streaming_transport(config), **kwargs)
+    return _api_client(
+        config,
+        get_streaming_transport(config),
+        get_pyqwest_transport(
+            proxy_to_config(config.proxy),
+            READ_TIMEOUT,
+            http_version=config.http_version,
+        ),
+        **kwargs,
+    )
 
 
 def _api_client(
-    config: VolumeConnectionConfig, transport: AsyncPyqwestTransport, **kwargs
+    config: VolumeConnectionConfig,
+    transport: AsyncPyqwestTransport,
+    pyqwest_transport,
+    **kwargs,
 ) -> AsyncVolumeApiClient:
     if config.access_token is None:
         raise AuthenticationException(
@@ -57,6 +76,8 @@ def _api_client(
             "transport": transport,
             "event_hooks": make_async_logging_event_hooks(config.logger),
         },
+        async_pyqwest_transport=pyqwest_transport,
+        logger=config.logger,
         **kwargs,
     )
 
