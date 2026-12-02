@@ -585,6 +585,7 @@ export async function spoolTarArchive(
         cwd: fileContextPath,
         follow: resolveSymlinks,
         noDirRecurse: true,
+        strict: true,
         file: tarPath,
       },
       filePaths

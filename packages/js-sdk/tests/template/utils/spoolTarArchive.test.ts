@@ -234,6 +234,23 @@ describe('spoolTarArchive', () => {
     expect(link.linkpath).toBe('original.txt')
   })
 
+  test('should reject dangling symlinks when resolveSymlinks is enabled', async () => {
+    await writeFile(join(testDir, 'good.txt'), 'good content')
+
+    try {
+      await symlink('nonexistent.txt', join(testDir, 'dangling.txt'))
+    } catch (error: any) {
+      if (error.code === 'ENOSYS' || error.code === 'EPERM') {
+        return
+      }
+      throw error
+    }
+
+    await expect(
+      spoolTarArchive('*.txt', testDir, [], true, true)
+    ).rejects.toThrow()
+  })
+
   test('cleanup removes the spooled archive and its temp dir', async () => {
     await writeFile(join(testDir, 'file1.txt'), 'content1')
 
