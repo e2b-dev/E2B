@@ -330,9 +330,6 @@ importers:
       compare-versions:
         specifier: ^6.1.1
         version: 6.1.1
-      openapi-fetch:
-        specifier: ^0.17.0
-        version: 0.17.0
       platform:
         specifier: ^1.3.6
         version: 1.3.6
