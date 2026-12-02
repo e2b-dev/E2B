@@ -47,9 +47,6 @@ function createMockResponse(
       status,
       ok: status >= 200 && status < 300,
       statusText: '',
-      // the API client consumes the body whenever it produces an error value
-      bodyUsed: error !== undefined,
-      text: async () => (typeof error === 'string' ? error : ''),
     } as unknown as Response,
   }
 }

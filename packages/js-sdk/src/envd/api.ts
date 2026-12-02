@@ -51,7 +51,7 @@ export async function checkSandboxHealth(
   })
 
   if (res.response.status === 502) {
-    const err = formatSandboxUnavailableError(await getEnvdApiErrorMessage(res))
+    const err = formatSandboxUnavailableError(getEnvdApiErrorMessage(res))
     if (err instanceof SandboxNotRunningError) {
       return false
     }
@@ -104,23 +104,11 @@ export async function handleEnvdApiFetchError(
  * Extracts the error message of a non-2xx envd API response: the `message` of its
  * JSON body, else its text body, else its status text.
  */
-async function getEnvdApiErrorMessage(res: {
+function getEnvdApiErrorMessage(res: {
   error?: ApiError
   response: Response
-}): Promise<string> {
-  let message =
-    (typeof res.error === 'string' ? res.error : res.error?.message) ?? ''
-
-  // The client consumes the body when parsing the error, except for
-  // responses without content
-  if (!message && !res.response.bodyUsed) {
-    try {
-      message = await res.response.text()
-    } catch {
-      // ignore unreadable bodies
-    }
-  }
-
+}): string {
+  const message = typeof res.error === 'string' ? res.error : res.error?.message
   return message || res.response.statusText
 }
 
@@ -144,7 +132,7 @@ export async function handleEnvdApiError(
     return
   }
 
-  const message = await getEnvdApiErrorMessage(res)
+  const message = getEnvdApiErrorMessage(res)
 
   // Check if a custom error mapping is provided for this error code
   if (errorMap && res.response.status in errorMap) {
