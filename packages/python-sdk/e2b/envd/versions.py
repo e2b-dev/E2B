@@ -1,7 +1,7 @@
 import functools
 import re
 
-_RELEASE = re.compile(r"v?(\d+(?:\.\d+)*)(.*)", re.ASCII)
+_RELEASE = re.compile(r"v?(\d+(?:\.\d+)*)([^+]*)(?:\+.*)?", re.ASCII)
 
 
 @functools.total_ordering
@@ -10,7 +10,8 @@ class Version:
     Dotted numeric version (`0.5.2`) of envd.
 
     Missing parts count as zero (`0.5` == `0.5.0`), and a suffix after the
-    numbers (`0.5.2-rc.1`) sorts it before the release it precedes.
+    numbers (`0.5.2-rc.1`) sorts it before the release it precedes. Build
+    metadata (`0.5.2+build.1`) is ignored.
     """
 
     def __init__(self, version: str):
