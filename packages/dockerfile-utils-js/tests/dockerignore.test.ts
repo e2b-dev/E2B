@@ -143,4 +143,9 @@ test('caseInsensitive matches regardless of case', () => {
   const matcher = new PatternMatcher(['*.LOG'], { caseInsensitive: true })
   assert.isTrue(matcher.matches('app.log'))
   assert.isFalse(new PatternMatcher(['*.LOG']).matches('app.log'))
+  const reinclude = new PatternMatcher(['*', '!SRC/keep'], {
+    caseInsensitive: true,
+  })
+  assert.isTrue(reinclude.mayMatchUnder('src'))
+  assert.isFalse(new PatternMatcher(['*', '!SRC/keep']).mayMatchUnder('src'))
 })

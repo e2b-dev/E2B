@@ -355,9 +355,12 @@ export class PatternMatcher {
    */
   readonly patterns: string[] = []
 
+  private readonly caseInsensitive: boolean
+
   constructor(patterns: string[], options: PatternMatcherOptions = {}) {
     const backslashIsSeparator = options.backslashIsSeparator ?? false
     this.backslashIsSeparator = backslashIsSeparator
+    this.caseInsensitive = options.caseInsensitive ?? false
     for (const original of patterns) {
       if (original.startsWith('#')) {
         continue
@@ -444,12 +447,18 @@ export class PatternMatcher {
     const dirSegments = this.toSlash(dirPath).split('/')
     return this.compiled.some(
       (pattern) =>
-        pattern.exclusion && patternMayMatchUnder(pattern, dirSegments)
+        pattern.exclusion &&
+        patternMayMatchUnder(pattern, dirSegments, this.caseInsensitive)
     )
   }
 }
 
-function patternMayMatchUnder(pattern: Pattern, dirSegments: string[]) {
+function patternMayMatchUnder(
+  pattern: Pattern,
+  dirSegments: string[],
+  caseInsensitive: boolean
+) {
+  const fold = (p: string) => (caseInsensitive ? p.toLowerCase() : p)
   for (let i = 0; i < dirSegments.length; i++) {
     if (i >= pattern.dirs.length) {
       return false
@@ -458,7 +467,10 @@ function patternMayMatchUnder(pattern: Pattern, dirSegments: string[]) {
     if (segment.includes('**')) {
       return true
     }
-    if (!WILDCARD_CHARS.test(segment) && segment !== dirSegments[i]) {
+    if (
+      !WILDCARD_CHARS.test(segment) &&
+      fold(segment) !== fold(dirSegments[i])
+    ) {
       return false
     }
   }
