@@ -79,6 +79,7 @@ export type MIMEType = string
 type E2BData = {
   data: Record<string, unknown>
   chart: ChartTypes
+  extra?: Record<string, unknown>
 }
 
 /**
@@ -178,6 +179,15 @@ export class Result {
     this.chart = data['chart']
 
     this.extra = {}
+
+    const nestedExtra = data['extra']
+    if (
+      nestedExtra &&
+      typeof nestedExtra === 'object' &&
+      !Array.isArray(nestedExtra)
+    ) {
+      Object.assign(this.extra, nestedExtra)
+    }
 
     for (const key of Object.keys(data)) {
       if (

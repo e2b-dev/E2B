@@ -111,6 +111,17 @@ class Result:
     """
 
     def __getitem__(self, item):
+        """
+        Returns a format of the result by name, e.g. ``result["html"]`` or
+        ``result["application/vnd.custom+json"]``.
+
+        Standard fields that are set take precedence; otherwise the key is
+        looked up in :attr:`extra`.
+
+        :param item: Name of a standard field or a key in :attr:`extra`.
+        :return: The value of the format.
+        :raises AttributeError: If ``item`` is neither a standard field nor a key in :attr:`extra`.
+        """
         if hasattr(self, item):
             value = getattr(self, item)
             if value is not None or not self.extra or item not in self.extra:
@@ -343,20 +354,35 @@ class Logs:
         return json.dumps(data)
 
 
+_STANDARD_RESULT_FORMATS = (
+    "html",
+    "markdown",
+    "svg",
+    "png",
+    "jpeg",
+    "pdf",
+    "latex",
+    "json",
+    "javascript",
+    "data",
+)
+
+
 def serialize_results(results: List[Result]) -> List[Dict[str, Any]]:
     """
     Serializes the results to JSON.
     """
     serialized = []
     for result in results:
-        serialized_dict = {}
-        for key in result.formats():
-            if key == "chart":
-                chart = result.chart
-                if chart is not None:
-                    serialized_dict[key] = chart.to_dict()
-            else:
-                serialized_dict[key] = result[key]
+        serialized_dict: Dict[str, Any] = {}
+        for key in _STANDARD_RESULT_FORMATS:
+            value = getattr(result, key)
+            if value:
+                serialized_dict[key] = value
+        if result.chart is not None:
+            serialized_dict["chart"] = result.chart.to_dict()
+        if result.extra:
+            serialized_dict["extra"] = result.extra
 
         serialized_dict["text"] = result.text
         serialized.append(serialized_dict)

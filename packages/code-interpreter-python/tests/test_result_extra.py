@@ -64,8 +64,31 @@ def test_serialize_results_and_execution_to_json_include_extra_formats():
     assert serialized == [
         {
             "text": "ok",
-            "application/vnd.custom+json": {"a": 1},
+            "extra": {"application/vnd.custom+json": {"a": 1}},
         }
+    ]
+
+    parsed = json.loads(execution.to_json())
+    assert parsed["results"] == serialized
+
+
+def test_serialize_results_preserves_extra_text_and_chart_and_omits_empty_extra():
+    fallback = Result(extra={"text": "fallback", "chart": {"series": []}})
+    empty_extra = Result(text="plain", extra={})
+
+    assert fallback["text"] == "fallback"
+    assert fallback["chart"] == {"series": []}
+
+    execution = Execution(results=[fallback, empty_extra])
+    serialized = serialize_results(execution.results)
+    assert serialized == [
+        {
+            "text": None,
+            "extra": {"text": "fallback", "chart": {"series": []}},
+        },
+        {
+            "text": "plain",
+        },
     ]
 
     parsed = json.loads(execution.to_json())

@@ -83,3 +83,36 @@ test('backend nanosecond timestamps are rounded to the nearest representable num
   const drift = BigInt(timestamps[0]) - 1762095600123456789n
   expect(drift >= -128n && drift <= 128n).toBe(true)
 })
+
+test('result preserves nested extra formats and omits empty extra in toJSON', async () => {
+  const execution = new Execution()
+
+  await parseOutput(
+    execution,
+    JSON.stringify({
+      type: 'result',
+      text: 'ok',
+      extra: { 'application/vnd.custom+json': { a: 1 } },
+    })
+  )
+  await parseOutput(
+    execution,
+    JSON.stringify({
+      type: 'result',
+      text: 'plain',
+      extra: {},
+    })
+  )
+
+  const [withExtra, withEmptyExtra] = execution.results
+  expect(withExtra.extra).toEqual({
+    'application/vnd.custom+json': { a: 1 },
+  })
+  expect(withExtra.formats()).toContain('application/vnd.custom+json')
+  expect(withExtra.toJSON().extra).toEqual({
+    'application/vnd.custom+json': { a: 1 },
+  })
+
+  expect(withEmptyExtra.extra).toEqual({})
+  expect(withEmptyExtra.toJSON()).not.toHaveProperty('extra')
+})
