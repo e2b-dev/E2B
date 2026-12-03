@@ -111,6 +111,12 @@ class Result:
     """
 
     def __getitem__(self, item):
+        if hasattr(self, item):
+            value = getattr(self, item)
+            if value is not None or not self.extra or item not in self.extra:
+                return value
+        if self.extra and item in self.extra:
+            return self.extra[item]
         return getattr(self, item)
 
     text: Optional[str] = None
