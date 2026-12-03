@@ -9,7 +9,7 @@ import re
 import sys
 from pathlib import Path
 
-import yaml  # ty: ignore[import-not-found]
+import yaml
 
 _METHODS = ("get", "put", "post", "delete", "patch")
 _REF = "#/components/{}/"
