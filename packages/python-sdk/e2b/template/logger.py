@@ -88,7 +88,7 @@ def _enable_windows_ansi() -> bool:
 
 def _color_enabled() -> bool:
     force_color = os.environ.get("FORCE_COLOR")
-    if force_color is not None:
+    if force_color:
         return force_color not in ("0", "false")
     if "NO_COLOR" in os.environ or os.environ.get("TERM") == "dumb":
         return False

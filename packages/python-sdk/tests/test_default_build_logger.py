@@ -56,6 +56,14 @@ def test_force_color_off_disables_colors_on_a_tty(monkeypatch, capsys, value):
     assert "\x1b[" not in capsys.readouterr().out
 
 
+def test_empty_force_color_counts_as_unset(monkeypatch, capsys):
+    monkeypatch.setenv("FORCE_COLOR", "")
+
+    default_build_logger()(entry("info"))
+
+    assert "\x1b[" not in capsys.readouterr().out
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="needs a real console")
 def test_colors_on_a_tty(monkeypatch, capsys):
     make_tty(monkeypatch)

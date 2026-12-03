@@ -83,8 +83,8 @@ function colorsEnabled(): boolean {
  * Style `text` for stdout, leaving it plain when stdout has no color support.
  * @internal
  */
-function style(format: Style, text: string): string {
-  if (!colorsEnabled()) {
+function style(format: Style, text: string, colors: boolean): string {
+  if (!colors) {
     return text
   }
   return util.styleText(format, text, { stream: process.stdout })
@@ -120,10 +120,12 @@ interface DefaultBuildLoggerState {
 
 class DefaultBuildLogger {
   private minLevel: LogEntryLevel
+  private colors: boolean
   private state: DefaultBuildLoggerState
 
   constructor(minLevel?: LogEntryLevel) {
     this.minLevel = minLevel ?? DEFAULT_LEVEL
+    this.colors = colorsEnabled()
     this.state = this.getInitialState()
   }
 
@@ -182,16 +184,21 @@ class DefaultBuildLogger {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
-      })
+      }),
+      this.colors
     )
 
     const levelName = levelStyles[line.level] ? line.level : DEFAULT_LEVEL
     const level = style(
       levelStyles[levelName],
-      levelName.toUpperCase().padEnd(5)
+      levelName.toUpperCase().padEnd(5),
+      this.colors
     )
 
-    const msg = line.message
+    // Bell, backspace, vertical tab, form feed and carriage return would let a
+    // message overwrite the timer, timestamp and level printed before it
+    // eslint-disable-next-line no-control-regex
+    const msg = line.message.replace(/[\x07\x08\x0b\x0c\r]/g, '')
 
     return `${timer} | ${timestamp} ${level} ${msg}`
   }

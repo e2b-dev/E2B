@@ -91,6 +91,16 @@ test('filters entries below the minimum level', () => {
   expect(lines[0]).toContain('WARN  shown')
 })
 
+test('strips control characters that could overwrite the line prefix', () => {
+  vi.stubEnv('FORCE_COLOR', '0')
+
+  const [line] = logLines([
+    new LogEntry(timestamp, 'info', 'a\rb\x07c\x08d\x0be\x0cf'),
+  ])
+
+  expect(line).toMatch(/INFO {2}abcdef\n$/)
+})
+
 test.each([
   [false, 0],
   [true, 2],
