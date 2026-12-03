@@ -73,7 +73,7 @@ no-matching-overload = "ignore"
 include = ["e2b/volume/**"]
 rules = { missing-attribute = "ignore" }
 
-# PyYAML comes with the codegen group, which typecheck runs without.
+# PyYAML and Jinja2 come with the codegen group, which typecheck runs without.
 [[tool.ty.overrides]]
 include = ["scripts/generate_endpoints.py"]
 rules = { import-not-found = "ignore" }

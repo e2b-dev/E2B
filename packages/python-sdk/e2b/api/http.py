@@ -21,7 +21,15 @@ Unset = UnsetType
 """The type of :data:`UNSET`, the marker for a field or parameter left out of
 the request (as opposed to one sent as ``null``)."""
 
-__all__ = ["UNSET", "Unset", "Endpoint", "HttpClient", "RawBody", "Response"]
+__all__ = [
+    "UNSET",
+    "Unset",
+    "Endpoint",
+    "HttpClient",
+    "RawBody",
+    "Response",
+    "SupportsHttpxClient",
+]
 
 
 @dataclass
@@ -119,9 +127,6 @@ class SupportsHttpxClient(Protocol):
     def get_async_httpx_client(self) -> httpx.AsyncClient: ...
 
 
-_PATH_PARAM = re.compile(r"{(\w+)}")
-
-
 def _query_value(value: Any) -> Any:
     if isinstance(value, Enum):
         return value.value
@@ -202,70 +207,55 @@ def _decode(content: bytes, type: Any) -> Any:
 
 
 class Endpoint(Generic[T]):
-    """One API operation, called like the generated functions it replaced:
-    path parameters positionally or by name, ``body`` and ``client`` by
-    keyword, and query and header parameters by their Python names. Parameters
-    that are ``UNSET`` or ``None`` are left out of the request.
+    """One API operation. The generated subclasses in the ``endpoints``
+    modules give it typed ``sync_detailed`` and ``asyncio_detailed`` methods,
+    which pass the parameters on by their wire names; parameters that are
+    ``UNSET`` or ``None`` are left out of the request.
 
     ``response`` is the type the body of a successful response decodes into
     (``None`` for operations without one) and ``error`` the one of an error
     response; an error body that is empty or does not decode leaves
-    ``parsed`` ``None``. ``query`` and ``headers`` map the Python names of the
-    parameters that differ from their wire names."""
+    ``parsed`` ``None``."""
 
     def __init__(
-        self,
-        method: str,
-        path: str,
-        response: Any = None,
-        *,
-        error: Any = None,
-        query: Optional[Mapping[str, str]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        self, method: str, path: str, response: Any = None, *, error: Any = None
     ):
         self.method = method
         self.path = path
         self.response = response
         self.error = error
-        self.query = dict(query or {})
-        self.headers = dict(headers or {})
-        self.path_params = _PATH_PARAM.findall(path)
 
     def _request_kwargs(
-        self, args: tuple[Any, ...], body: Any, params: dict[str, Any]
+        self,
+        path: Mapping[str, Any],
+        query: Mapping[str, Any],
+        headers: Mapping[str, Any],
+        body: Any,
     ) -> dict[str, Any]:
-        if len(args) > len(self.path_params):
-            raise TypeError(
-                f"{self.method} {self.path} takes {len(self.path_params)} path parameters"
-            )
-        path_values = dict(zip(self.path_params, args))
-        for name in self.path_params[len(args) :]:
-            path_values[name] = params.pop(name)
-
-        query: dict[str, Any] = {}
-        headers: dict[str, str] = {}
-        for name, value in params.items():
-            if value is UNSET or value is None:
-                continue
-            if name in self.headers:
-                headers[self.headers[name]] = str(value)
-            else:
-                query[self.query.get(name, name)] = _query_value(value)
-
+        query_values = {
+            name: _query_value(value)
+            for name, value in query.items()
+            if value is not UNSET and value is not None
+        }
+        header_values = {
+            name: str(value)
+            for name, value in headers.items()
+            if value is not UNSET and value is not None
+        }
         kwargs: dict[str, Any] = {
             "method": self.method,
-            "url": self.path.format(**path_values),
+            "url": self.path.format(**path),
         }
-        if query:
-            kwargs["params"] = query
+        if query_values:
+            kwargs["params"] = query_values
         if isinstance(body, RawBody):
             kwargs["content"] = body.payload
-            headers["Content-Type"] = body.content_type
+            header_values["Content-Type"] = body.content_type
         elif body is not UNSET:
             kwargs["content"] = msgspec.json.encode(body)
-            headers["Content-Type"] = "application/json"
-        if headers:
-            kwargs["headers"] = headers
+            header_values["Content-Type"] = "application/json"
+        if header_values:
+            kwargs["headers"] = header_values
         return kwargs
 
     def _build_response(self, response: httpx.Response) -> Response[T]:
@@ -285,27 +275,31 @@ class Endpoint(Generic[T]):
             parsed=parsed,
         )
 
-    def sync_detailed(
+    def _sync(
         self,
-        *args: Any,
         client: SupportsHttpxClient,
-        body: Any = UNSET,
-        **params: Any,
+        *,
+        path: Mapping[str, Any],
+        query: Mapping[str, Any],
+        headers: Mapping[str, Any],
+        body: Any,
     ) -> Response[T]:
         response = client.get_httpx_client().request(
-            **self._request_kwargs(args, body, params)
+            **self._request_kwargs(path, query, headers, body)
         )
         return self._build_response(response)
 
-    async def asyncio_detailed(
+    async def _async(
         self,
-        *args: Any,
         client: SupportsHttpxClient,
-        body: Any = UNSET,
-        **params: Any,
+        *,
+        path: Mapping[str, Any],
+        query: Mapping[str, Any],
+        headers: Mapping[str, Any],
+        body: Any,
     ) -> Response[T]:
         response = await client.get_async_httpx_client().request(
-            **self._request_kwargs(args, body, params)
+            **self._request_kwargs(path, query, headers, body)
         )
         return self._build_response(response)
 
