@@ -1,4 +1,5 @@
-import { getEnvVar } from '../api/metadata'
+import util from 'node:util'
+
 import { stripAnsi } from '../utils'
 
 /**
@@ -57,59 +58,26 @@ const TIMER_UPDATE_INTERVAL_MS = 150
  */
 const DEFAULT_LEVEL: LogEntryLevel = 'info'
 
+type Style = Parameters<typeof util.styleText>[0]
+
 /**
- * ANSI color support of the output: 0 (none), 1 (16 colors), 2 (256 colors)
- * or 3 (truecolor). `FORCE_COLOR` overrides the terminal's own color depth.
+ * Style `text` for stdout. `styleText` drops the styling when stdout has no
+ * color support, honoring `FORCE_COLOR`, `NO_COLOR` and `NODE_DISABLE_COLORS`.
  * @internal
  */
-type ColorLevel = 0 | 1 | 2 | 3
-
-function colorLevel(): ColorLevel {
-  const forceColor = getEnvVar('FORCE_COLOR')
-  if (forceColor !== undefined) {
-    if (forceColor === '' || forceColor === 'true') return 1
-    if (forceColor === 'false') return 0
-    const level = Number.parseInt(forceColor, 10)
-    if (Number.isInteger(level)) {
-      return Math.min(Math.max(level, 0), 3) as ColorLevel
-    }
-  }
-
-  const stdout = process.stdout
-  if (!stdout.isTTY || typeof stdout.getColorDepth !== 'function') {
-    return 0
-  }
-  const depth = stdout.getColorDepth()
-  return depth >= 24 ? 3 : depth >= 8 ? 2 : depth >= 4 ? 1 : 0
+function style(format: Style, text: string): string {
+  return util.styleText(format, text, { stream: process.stdout })
 }
 
 /**
- * Wrap `text` in an ANSI style, per color level from 1 to 3.
+ * Styles of the label for each log level.
  * @internal
  */
-function style(
-  text: string,
-  level: ColorLevel,
-  open: [string, string, string],
-  close = '39'
-): string {
-  if (level === 0) {
-    return text
-  }
-  return `\x1b[${open[level - 1]}m${text}\x1b[${close}m`
-}
-
-/**
- * Colored labels for each log level.
- * @internal
- */
-function levelLabels(level: ColorLevel): Record<LogEntryLevel, string> {
-  return {
-    error: style('ERROR', level, ['31', '31', '31']),
-    warn: style('WARN ', level, ['91', '38;5;202', '38;2;255;68;0']),
-    info: style('INFO ', level, ['93', '38;5;214', '38;2;255;136;0']),
-    debug: style('DEBUG', level, ['90', '90', '90']),
-  }
+const levelStyles: Record<LogEntryLevel, Style> = {
+  error: 'red',
+  warn: 'redBright',
+  info: 'yellowBright',
+  debug: 'gray',
 }
 
 /**
@@ -132,13 +100,9 @@ interface DefaultBuildLoggerState {
 class DefaultBuildLogger {
   private minLevel: LogEntryLevel
   private state: DefaultBuildLoggerState
-  private colorLevel: ColorLevel
-  private levels: Record<LogEntryLevel, string>
 
   constructor(minLevel?: LogEntryLevel) {
     this.minLevel = minLevel ?? DEFAULT_LEVEL
-    this.colorLevel = colorLevel()
-    this.levels = levelLabels(this.colorLevel)
     this.state = this.getInitialState()
   }
 
@@ -192,17 +156,19 @@ class DefaultBuildLogger {
     const timer = this.formatTimerLine().padEnd(5)
 
     const timestamp = style(
+      'dim',
       line.timestamp.toLocaleTimeString(undefined, {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
-      }),
-      this.colorLevel,
-      ['2', '2', '2'],
-      '22'
+      })
     )
 
-    const level = this.levels[line.level] || this.levels[DEFAULT_LEVEL]
+    const levelName = levelStyles[line.level] ? line.level : DEFAULT_LEVEL
+    const level = style(
+      levelStyles[levelName],
+      levelName.toUpperCase().padEnd(5)
+    )
 
     const msg = line.message
 

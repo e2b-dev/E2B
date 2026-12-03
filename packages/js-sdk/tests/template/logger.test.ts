@@ -31,28 +31,9 @@ test('writes plain lines when colors are not supported', () => {
   expect(line).not.toContain('\x1b')
 })
 
-test.each([
-  [
-    '1',
-    '\x1b[31mERROR\x1b[39m',
-    '\x1b[91mWARN \x1b[39m',
-    '\x1b[93mINFO \x1b[39m',
-  ],
-  [
-    '2',
-    '\x1b[31mERROR\x1b[39m',
-    '\x1b[38;5;202mWARN \x1b[39m',
-    '\x1b[38;5;214mINFO \x1b[39m',
-  ],
-  [
-    '3',
-    '\x1b[31mERROR\x1b[39m',
-    '\x1b[38;2;255;68;0mWARN \x1b[39m',
-    '\x1b[38;2;255;136;0mINFO \x1b[39m',
-  ],
-])(
+test.each([['1'], ['3']])(
   'FORCE_COLOR=%s colors the level labels',
-  (forceColor, error, warn, info) => {
+  (forceColor) => {
     vi.stubEnv('FORCE_COLOR', forceColor)
 
     const lines = logLines(
@@ -65,14 +46,23 @@ test.each([
       { minLevel: 'debug' }
     )
 
-    expect(lines[0]).toContain(` ${error} e\n`)
-    expect(lines[1]).toContain(` ${warn} w\n`)
-    expect(lines[2]).toContain(` ${info} i\n`)
+    expect(lines[0]).toContain(' \x1b[31mERROR\x1b[39m e\n')
+    expect(lines[1]).toContain(' \x1b[91mWARN \x1b[39m w\n')
+    expect(lines[2]).toContain(' \x1b[93mINFO \x1b[39m i\n')
     expect(lines[3]).toContain(' \x1b[90mDEBUG\x1b[39m d\n')
     expect(lines[0]).toContain('| \x1b[2m')
     expect(lines[0]).toContain('\x1b[22m ')
   }
 )
+
+test('NO_COLOR disables colors', () => {
+  vi.stubEnv('FORCE_COLOR', undefined)
+  vi.stubEnv('NO_COLOR', '1')
+
+  const [line] = logLines([new LogEntry(timestamp, 'info', 'hello')])
+
+  expect(line).not.toContain('\x1b')
+})
 
 test('filters entries below the minimum level', () => {
   vi.stubEnv('FORCE_COLOR', '0')

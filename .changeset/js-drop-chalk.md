@@ -2,4 +2,4 @@
 'e2b': patch
 ---
 
-Drop the `chalk` dependency: `defaultBuildLogger` writes ANSI colors directly, using the terminal's color depth or `FORCE_COLOR`.
+Drop the `chalk` dependency: `defaultBuildLogger` colors its output with `util.styleText` from `node:util`.
