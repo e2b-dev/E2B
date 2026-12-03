@@ -12,14 +12,15 @@ dependencies = [
     "httpx>=0.27.0,<1.0.0",
     "h2>=4.4.1,<5",
     "packaging>=24.1",
-    # 4.10 is the first release whose TypedDict accepts PEP 728's `closed`,
-    # which the generated e2b/sandbox/mcp.py passes at class-creation time.
-    "typing-extensions>=4.10.0",
+    # 4.16 is the first release with the `Sentinel` the generated API clients
+    # use (it also has the PEP 728 `closed` TypedDict e2b/sandbox/mcp.py needs).
+    "typing-extensions>=4.16",
     "rich>=14.0.0",
     "connectrpc>=0.12.1,<0.13",
     "pyqwest>=0.15.0,<0.16",
     "e2b-dockerfile-utils>=0.1.0,<0.2",
-    "msgspec>=0.19.0",
+    "msgspec>=0.22.0",
+    "httpx2>=2.13.0,<3",
 ]
 
 [project.urls]
