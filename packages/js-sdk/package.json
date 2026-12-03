@@ -47,7 +47,7 @@
     "format": "prettier --write src/ tests/"
   },
   "devDependencies": {
-    "@redocly/cli": "2.82.0",
+    "@redocly/cli": "2.85.0",
     "@types/node": "catalog:",
     "@types/platform": "^1.3.6",
     "@typescript/native": "catalog:",

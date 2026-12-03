@@ -1,124 +1,100 @@
+import json
 from datetime import datetime, timezone
-from http import HTTPStatus
 from uuid import uuid4
 
+import httpx
 import pytest
 
+import e2b.api.client_async as client_async
 from e2b import AsyncSecret
-from e2b.api.client.models.secret import Secret as SecretModel
-from e2b.api.client.models.secret_metadata import SecretMetadata
-from e2b.api.client.types import UNSET, Response
 from e2b.exceptions import InvalidArgumentException, SecretNotFoundException
-import e2b.api.client.api.secrets.delete_secrets_secret_id as delete_secret_mod
-import e2b.api.client.api.secrets.get_secrets as get_secrets_mod
-import e2b.api.client.api.secrets.get_secrets_secret_id as get_secret_mod
-import e2b.api.client.api.secrets.post_secrets as post_secrets_mod
-import e2b.api.client.api.secrets.post_secrets_secret_id as update_secret_mod
 
-# In-memory store for mock secrets
-_secrets: dict[str, SecretModel] = {}
+# In-memory store for mock secrets, keyed by ID
+_secrets: dict[str, dict] = {}
+_requests: list[httpx.Request] = []
 
 
 def _find_secret(selector: str):
     secret = _secrets.get(selector)
     if secret is not None:
         return secret
-    return next((s for s in _secrets.values() if s.name == selector), None)
+    return next((s for s in _secrets.values() if s["name"] == selector), None)
 
 
-def _not_found():
-    return Response(
-        status_code=HTTPStatus(404),
-        content=b"",
-        headers={},
-        parsed=None,
-    )
+def _handle(request: httpx.Request) -> httpx.Response:
+    _requests.append(request)
+    parts = request.url.path.strip("/").split("/")
+    now = datetime.now(timezone.utc).isoformat()
+
+    if parts == ["secrets"] and request.method == "POST":
+        body = json.loads(request.content)
+        secret = {
+            "secretID": f"sec_{uuid4()}",
+            "name": body["name"].lower(),
+            "currentVersion": 1,
+            "metadata": body.get("metadata", {}),
+            "createdAt": now,
+            "updatedAt": now,
+        }
+        _secrets[secret["secretID"]] = secret
+        return httpx.Response(201, json=secret)
+
+    if parts == ["secrets"] and request.method == "GET":
+        secrets = list(_secrets.values())
+        page_size = int(request.url.params.get("limit", 100))
+        start = int(request.url.params.get("nextToken", 0))
+        headers = {}
+        if start + page_size < len(secrets):
+            headers["x-next-token"] = str(start + page_size)
+        return httpx.Response(
+            200, json=secrets[start : start + page_size], headers=headers
+        )
+
+    secret = _find_secret(parts[1])
+    if secret is None:
+        return httpx.Response(404, json={"code": 404, "message": "not found"})
+
+    if request.method == "GET":
+        return httpx.Response(200, json=secret)
+
+    if request.method == "POST":
+        body = json.loads(request.content)
+        secret["currentVersion"] += 1
+        if "metadata" in body:
+            secret["metadata"] = body["metadata"]
+        secret["updatedAt"] = now
+        return httpx.Response(200, json=secret)
+
+    del _secrets[secret["secretID"]]
+    return httpx.Response(204)
 
 
 @pytest.fixture(autouse=True)
 def mock_secret_api(monkeypatch, test_api_key):
     monkeypatch.setenv("E2B_API_KEY", test_api_key)
     _secrets.clear()
+    _requests.clear()
+    monkeypatch.setattr(
+        client_async, "get_transport", lambda config: httpx.MockTransport(_handle)
+    )
 
-    async def mock_post_secrets(*, client, body):
-        now = datetime.now(timezone.utc)
-        metadata = SecretMetadata()
-        if body.metadata is not UNSET:
-            metadata = body.metadata
-        secret = SecretModel(
-            secret_id=f"sec_{uuid4()}",
-            name=body.name.lower(),
-            current_version=1,
-            metadata=metadata,
-            created_at=now,
-            updated_at=now,
-        )
-        _secrets[secret.secret_id] = secret
-        return Response(
-            status_code=HTTPStatus(201),
-            content=b"",
-            headers={},
-            parsed=secret,
-        )
 
-    async def mock_get_secrets(*, client, limit=UNSET, next_token=UNSET):
-        secrets = list(_secrets.values())
-        page_size = limit if isinstance(limit, int) else 100
-        start = int(next_token) if isinstance(next_token, str) else 0
-        page = secrets[start : start + page_size]
-        headers = {}
-        if start + page_size < len(secrets):
-            headers["x-next-token"] = str(start + page_size)
-        return Response(
-            status_code=HTTPStatus(200),
-            content=b"",
-            headers=headers,
-            parsed=page,
-        )
+async def test_requests_carry_api_key(test_api_key):
+    await AsyncSecret.create("key", "value")
 
-    async def mock_get_secret(secret_id, *, client):
-        secret = _find_secret(secret_id)
-        if secret is None:
-            return _not_found()
-        return Response(
-            status_code=HTTPStatus(200),
-            content=b"",
-            headers={},
-            parsed=secret,
-        )
+    assert _requests[0].headers["X-API-KEY"] == test_api_key
 
-    async def mock_update_secret(secret_id, *, client, body):
-        secret = _find_secret(secret_id)
-        if secret is None:
-            return _not_found()
-        secret.current_version += 1
-        if body.metadata is not UNSET:
-            secret.metadata = body.metadata
-        secret.updated_at = datetime.now(timezone.utc)
-        return Response(
-            status_code=HTTPStatus(200),
-            content=b"",
-            headers={},
-            parsed=secret,
-        )
 
-    async def mock_delete_secret(secret_id, *, client):
-        secret = _find_secret(secret_id)
-        if secret is None:
-            return _not_found()
-        del _secrets[secret.secret_id]
-        return Response(
-            status_code=HTTPStatus(204),
-            content=b"",
-            headers={},
-            parsed=None,
-        )
+async def test_secret_path_is_percent_encoded():
+    await AsyncSecret.exists("team/key")
 
-    monkeypatch.setattr(post_secrets_mod, "asyncio_detailed", mock_post_secrets)
-    monkeypatch.setattr(get_secrets_mod, "asyncio_detailed", mock_get_secrets)
-    monkeypatch.setattr(get_secret_mod, "asyncio_detailed", mock_get_secret)
-    monkeypatch.setattr(update_secret_mod, "asyncio_detailed", mock_update_secret)
-    monkeypatch.setattr(delete_secret_mod, "asyncio_detailed", mock_delete_secret)
+    assert _requests[0].url.raw_path == b"/secrets/team%2Fkey"
+
+
+async def test_create_without_metadata_omits_it():
+    await AsyncSecret.create("key", "value")
+
+    assert json.loads(_requests[0].content) == {"name": "key", "value": "value"}
 
 
 async def test_create_secret():

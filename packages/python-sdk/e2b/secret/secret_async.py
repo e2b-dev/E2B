@@ -1,32 +1,15 @@
 from typing import Dict, List, Optional, Unpack
 
 from e2b.api import handle_api_exception
-from e2b.api.client.api.secrets import (
-    delete_secrets_secret_id,
-    get_secrets,
-    get_secrets_secret_id,
-    post_secrets,
-    post_secrets_secret_id,
-)
-from e2b.api.client.models import (
-    Error,
+from e2b.api.redocly_client import (
     NewSecret as NewSecretModel,
-    SecretMetadata as SecretMetadataModel,
     SecretUpdate as SecretUpdateModel,
 )
-from e2b.api.client.types import UNSET
-from e2b.api.client_async import get_api_client
+from e2b.api.client_async import get_redocly_api_client
 from e2b.connection_config import ApiParams, ConnectionConfig, merge_api_params
 from e2b.exceptions import SecretException, SecretNotFoundException
 from e2b.secret.base import SecretBase, SecretPaginatorBase
 from e2b.secret.types import SecretInfo
-
-
-def _metadata_model(metadata: Optional[Dict[str, str]]) -> SecretMetadataModel:
-    model = SecretMetadataModel()
-    if metadata:
-        model.additional_properties = dict(metadata)
-    return model
 
 
 class AsyncSecretPaginator(SecretPaginatorBase):
@@ -59,25 +42,21 @@ class AsyncSecretPaginator(SecretPaginatorBase):
             raise Exception("No more items to fetch")
 
         config = ConnectionConfig(**merge_api_params(self._opts, opts))
-        api_client = get_api_client(config)
-        res = await get_secrets.asyncio_detailed(
-            client=api_client,
-            limit=self.limit if self.limit else UNSET,
-            next_token=self._next_token if self._next_token else UNSET,
+        api_client = get_redocly_api_client(config)
+        res = await api_client.get_secrets(
+            limit=self.limit or None,
+            next_token=self._next_token or None,
         )
 
-        if res.status_code >= 300:
-            raise handle_api_exception(res, SecretException)
+        if res.response.status_code >= 300:
+            raise handle_api_exception(res.response, SecretException)
 
-        self._update_pagination(res.headers)
+        self._update_pagination(res.response.headers)
 
-        if res.parsed is None:
+        if res.data is None:
             return []
 
-        if isinstance(res.parsed, Error):
-            raise SecretException(f"{res.parsed.message}: Request failed")
-
-        return [SecretInfo._from_model(secret) for secret in res.parsed]
+        return [SecretInfo._from_model(secret) for secret in res.data]
 
 
 class AsyncSecret(SecretBase):
@@ -107,26 +86,22 @@ class AsyncSecret(SecretBase):
             secret), metadata, and creation and update times.
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
-        api_client = get_api_client(config)
-        res = await post_secrets.asyncio_detailed(
-            client=api_client,
+        api_client = get_redocly_api_client(config)
+        res = await api_client.post_secrets(
             body=NewSecretModel(
                 name=name,
                 value=value,
-                metadata=_metadata_model(metadata) if metadata is not None else UNSET,
+                metadata=metadata,
             ),
         )
 
-        if res.status_code >= 300:
-            raise handle_api_exception(res, SecretException)
+        if res.response.status_code >= 300:
+            raise handle_api_exception(res.response, SecretException)
 
-        if res.parsed is None:
+        if res.data is None:
             raise Exception("Body of the request is None")
 
-        if isinstance(res.parsed, Error):
-            raise SecretException(f"{res.parsed.message}: Request failed")
-
-        return SecretInfo._from_model(res.parsed)
+        return SecretInfo._from_model(res.data)
 
     @classmethod
     async def update(
@@ -148,29 +123,25 @@ class AsyncSecret(SecretBase):
             creation and update times.
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
-        api_client = get_api_client(config)
-        res = await post_secrets_secret_id.asyncio_detailed(
+        api_client = get_redocly_api_client(config)
+        res = await api_client.post_secrets_secret_id(
             secret,
-            client=api_client,
             body=SecretUpdateModel(
                 value=value,
-                metadata=_metadata_model(metadata) if metadata is not None else UNSET,
+                metadata=metadata,
             ),
         )
 
-        if res.status_code == 404:
+        if res.response.status_code == 404:
             raise SecretNotFoundException(f"Secret {secret} not found")
 
-        if res.status_code >= 300:
-            raise handle_api_exception(res, SecretException)
+        if res.response.status_code >= 300:
+            raise handle_api_exception(res.response, SecretException)
 
-        if res.parsed is None:
+        if res.data is None:
             raise Exception("Body of the request is None")
 
-        if isinstance(res.parsed, Error):
-            raise SecretException(f"{res.parsed.message}: Request failed")
-
-        return SecretInfo._from_model(res.parsed)
+        return SecretInfo._from_model(res.data)
 
     @classmethod
     async def get_info(cls, secret: str, **opts: Unpack[ApiParams]) -> SecretInfo:
@@ -183,25 +154,21 @@ class AsyncSecret(SecretBase):
             creation and update times.
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
-        api_client = get_api_client(config)
-        res = await get_secrets_secret_id.asyncio_detailed(
+        api_client = get_redocly_api_client(config)
+        res = await api_client.get_secrets_secret_id(
             secret,
-            client=api_client,
         )
 
-        if res.status_code == 404:
+        if res.response.status_code == 404:
             raise SecretNotFoundException(f"Secret {secret} not found")
 
-        if res.status_code >= 300:
-            raise handle_api_exception(res, SecretException)
+        if res.response.status_code >= 300:
+            raise handle_api_exception(res.response, SecretException)
 
-        if res.parsed is None:
+        if res.data is None:
             raise Exception("Body of the request is None")
 
-        if isinstance(res.parsed, Error):
-            raise SecretException(f"{res.parsed.message}: Request failed")
-
-        return SecretInfo._from_model(res.parsed)
+        return SecretInfo._from_model(res.data)
 
     @classmethod
     def list(
@@ -255,16 +222,15 @@ class AsyncSecret(SecretBase):
         :return: `True` if the secret was destroyed, `False` if it was not found.
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
-        api_client = get_api_client(config)
-        res = await delete_secrets_secret_id.asyncio_detailed(
+        api_client = get_redocly_api_client(config)
+        res = await api_client.delete_secrets_secret_id(
             secret,
-            client=api_client,
         )
 
-        if res.status_code == 404:
+        if res.response.status_code == 404:
             return False
 
-        if res.status_code >= 300:
-            raise handle_api_exception(res, SecretException)
+        if res.response.status_code >= 300:
+            raise handle_api_exception(res.response, SecretException)
 
         return True

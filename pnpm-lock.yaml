@@ -190,8 +190,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@redocly/cli':
-        specifier: 2.82.0
-        version: 2.82.0
+        specifier: 2.85.0
+        version: 2.85.0
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.5
@@ -344,8 +344,8 @@ importers:
         version: 8.13.1
     devDependencies:
       '@redocly/cli':
-        specifier: 2.82.0
-        version: 2.82.0
+        specifier: 2.85.0
+        version: 2.85.0
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.5
@@ -1482,8 +1482,8 @@ packages:
   '@redocly/ajv@8.11.2':
     resolution: {integrity: sha512-io1JpnwtIcvojV7QKDUSIuMN/ikdOUd1ReEnUnMKGfDVridQZ31J0MmIuqwuRjWDZfmvr+Q0MqCcfHM2gTivOg==}
 
-  '@redocly/cli@2.82.0':
-    resolution: {integrity: sha512-yyd53xbJgLRa1qyFhaxf9PxOnccjfWJmVRC7uqY7lRUhSq7Zo0id8lHLblpJKMjj4fE2t5zKDF3xml3hnBscJw==}
+  '@redocly/cli@2.85.0':
+    resolution: {integrity: sha512-vRor95wUFFXFmwJa+WqS3Yx65ssAFTXLWU7N2nY30YhgBuNc/bfluLcNt/nA3RZc/duB6qGACi2Tdp+xEc/B4w==}
     engines: {node: '>=22.12.0 || >=20.19.0 <21.0.0', npm: '>=10'}
     hasBin: true
 
@@ -4529,7 +4529,7 @@ snapshots:
       require-from-string: 2.0.2
       uri-js-replace: 1.0.1
 
-  '@redocly/cli@2.82.0': {}
+  '@redocly/cli@2.85.0': {}
 
   '@redocly/config@0.22.0': {}
 

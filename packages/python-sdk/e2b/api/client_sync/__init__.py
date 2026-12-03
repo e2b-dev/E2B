@@ -16,6 +16,7 @@ from pyqwest.middleware.retry import RetryMode, SyncRetryTransport
 from e2b.retry import RetryableTransport
 from e2b.api import (
     ApiClient,
+    RedoclyApiClient,
     ProxyConfig,
     connection_retries,
     max_connections,
@@ -34,6 +35,14 @@ from e2b.connection_config import (
 
 def get_api_client(config: ConnectionConfig, **kwargs) -> ApiClient:
     return ApiClient(
+        config,
+        transport=RetryableTransport(get_transport(config), config.retries),
+        **kwargs,
+    )
+
+
+def get_redocly_api_client(config: ConnectionConfig, **kwargs) -> RedoclyApiClient:
+    return RedoclyApiClient(
         config,
         transport=RetryableTransport(get_transport(config), config.retries),
         **kwargs,

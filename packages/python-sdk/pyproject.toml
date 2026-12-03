@@ -76,5 +76,13 @@ include = ["e2b/api/client/models/**"]
 rules = { invalid-argument-type = "ignore" }
 
 [[tool.ty.overrides]]
+include = ["e2b/api/redocly_client.py"]
+rules = { invalid-argument-type = "ignore", invalid-explicit-return = "ignore" }
+
+[[tool.ty.overrides]]
 include = ["e2b/volume/**"]
 rules = { missing-attribute = "ignore" }
+
+# The Redocly-generated client concatenates runtime modules, each with its own imports.
+[tool.ruff.lint.per-file-ignores]
+"e2b/api/redocly_client.py" = ["E402", "F401", "F811"]

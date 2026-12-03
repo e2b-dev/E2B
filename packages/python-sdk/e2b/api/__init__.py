@@ -19,6 +19,8 @@ from pyqwest import Proxy
 from e2b.api.client.client import AuthenticatedClient
 from e2b.api.client.types import Response
 from e2b.api.metadata import default_headers
+from e2b.api.redocly_client import AsyncClient as RedoclyAsyncClient
+from e2b.api.redocly_client import Client as RedoclyClient
 from e2b.connection_config import ConnectionConfig, ProxyTypes
 from e2b.exceptions import (
     AuthenticationException,
@@ -321,3 +323,87 @@ class ApiClient(AuthenticatedClient):
 class AsyncApiClient(ApiClient):
     def _logging_event_hooks(self) -> dict:
         return make_async_logging_event_hooks(self._logger)
+
+
+def _redocly_headers(config: ConnectionConfig, headers: Optional[dict] = None) -> dict:
+    """Default, configured, and per-call headers plus the API key. An
+    `Authorization` header (e.g. an OAuth access token passed through
+    `api_headers`) authenticates the request in place of an API key."""
+    merged = {**default_headers, **(config.headers or {}), **(headers or {})}
+    # Like the JS SDK, an empty E2B_API_KEY counts as unset.
+    if config.api_key:
+        merged["X-API-KEY"] = config.api_key
+    elif not any(name.lower() == "authorization" for name in merged):
+        raise AuthenticationException(
+            "API key is required, please visit the API Keys tab at https://e2b.dev/dashboard?tab=keys to get your API key. "
+            "You can either set the environment variable `E2B_API_KEY` "
+            'or you can pass it directly to the method like api_key="e2b_..."',
+        )
+    return merged
+
+
+def _redocly_httpx_args(
+    config: ConnectionConfig,
+    transport: Optional[Union[BaseTransport, AsyncBaseTransport]],
+    headers: Optional[dict],
+    event_hooks: dict,
+) -> dict:
+    args: dict = {
+        "headers": _redocly_headers(config, headers),
+        # config.request_timeout is None when the timeout is explicitly
+        # disabled (request_timeout=0), which httpx.Timeout(None) preserves.
+        "timeout": Timeout(config.request_timeout),
+        "event_hooks": event_hooks,
+    }
+    if transport is not None:
+        # The proxy lives in the transport; passing `proxy` here too
+        # would mount a fresh, never-closed proxy transport per client.
+        args["transport"] = transport
+    else:
+        args["proxy"] = config.proxy
+    return args
+
+
+class RedoclyApiClient(RedoclyClient):
+    """The Redocly-generated E2B API client, sending through the shared
+    pyqwest transport stack the caller supplies."""
+
+    def __init__(
+        self,
+        config: ConnectionConfig,
+        transport: Optional[BaseTransport] = None,
+        headers: Optional[dict] = None,
+    ):
+        super().__init__(
+            config.api_url,
+            http_client=httpx.Client(
+                **_redocly_httpx_args(
+                    config,
+                    transport,
+                    headers,
+                    make_logging_event_hooks(config.logger),
+                )
+            ),
+        )
+
+
+class AsyncRedoclyApiClient(RedoclyAsyncClient):
+    """Asynchronous counterpart of :class:`RedoclyApiClient`."""
+
+    def __init__(
+        self,
+        config: ConnectionConfig,
+        transport: Optional[AsyncBaseTransport] = None,
+        headers: Optional[dict] = None,
+    ):
+        super().__init__(
+            config.api_url,
+            http_client=httpx.AsyncClient(
+                **_redocly_httpx_args(
+                    config,
+                    transport,
+                    headers,
+                    make_async_logging_event_hooks(config.logger),
+                )
+            ),
+        )

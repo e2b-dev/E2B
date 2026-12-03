@@ -50,7 +50,7 @@
     "check-deps": "knip"
   },
   "devDependencies": {
-    "@redocly/cli": "2.82.0",
+    "@redocly/cli": "2.85.0",
     "@types/node": "catalog:",
     "@types/npmcli__package-json": "^4.0.4",
     "@types/proper-lockfile": "^4.1.4",

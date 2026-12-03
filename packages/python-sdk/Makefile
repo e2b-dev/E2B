@@ -6,6 +6,7 @@ generate-api:
 	rm -rf e2b/api/client
 	mv e2b/api/api/e2b_api_client e2b/api/client
 	rm -rf e2b/api/api
+	redocly generate-client $(ROOT_DIR)/spec/openapi_generated.python-sdk.yml --generator python --date-type Date --error-mode result -o e2b/api/redocly_client.ts
 	ruff format .
 
 generate-volume-api:
