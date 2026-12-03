@@ -377,7 +377,9 @@ def serialize_results(results: List[Result]) -> List[Dict[str, Any]]:
         serialized_dict: Dict[str, Any] = {}
         for key in _STANDARD_RESULT_FORMATS:
             value = getattr(result, key)
-            if value:
+            if value or (
+                value is not None and result.extra is not None and key in result.extra
+            ):
                 serialized_dict[key] = value
         if result.chart is not None:
             serialized_dict["chart"] = result.chart.to_dict()

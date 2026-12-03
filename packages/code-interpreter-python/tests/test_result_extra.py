@@ -93,3 +93,19 @@ def test_serialize_results_preserves_extra_text_and_chart_and_omits_empty_extra(
 
     parsed = json.loads(execution.to_json())
     assert parsed["results"] == serialized
+
+
+def test_serialize_results_preserves_empty_standard_format_precedence():
+    result = Result(
+        json={},
+        html="",
+        extra={"json": {"source": "extra"}, "html": "<p>extra</p>"},
+    )
+    assert result["json"] == {}
+    assert result["html"] == ""
+
+    parsed = json.loads(Execution(results=[result]).to_json())
+    rebuilt = Result(**parsed["results"][0])
+    assert rebuilt["json"] == {}
+    assert rebuilt["html"] == ""
+    assert rebuilt.extra == {"json": {"source": "extra"}, "html": "<p>extra</p>"}
