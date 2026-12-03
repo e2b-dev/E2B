@@ -36,9 +36,6 @@ def get_api_client(config: ConnectionConfig, **kwargs) -> ApiClient:
     return ApiClient(
         config,
         transport=RetryableTransport(get_transport(config), config.retries),
-        pyqwest_transport=get_pyqwest_transport(
-            proxy_to_config(config.proxy), http_version=config.http_version
-        ),
         **kwargs,
     )
 

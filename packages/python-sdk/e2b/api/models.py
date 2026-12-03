@@ -1012,253 +1012,26 @@ class SecretUpdate(Struct):
     metadata: SecretMetadata | UnsetType = UNSET
 
 
-TemplateIDParameter: TypeAlias = str
-
-
-BuildIDParameter: TypeAlias = str
-
-
-SandboxIDParameter: TypeAlias = str
-
-
-TagParameter: TypeAlias = Annotated[str, Meta(description="Tag name")]
-
-
-TagQueryParameter: TypeAlias = Annotated[str, Meta()]
-
-
-TagAssignmentLimitParameter: TypeAlias = Annotated[int, Meta()]
-
-
-TagGroupsLimitParameter: TypeAlias = Annotated[int, Meta()]
-
-
-TagGroupsCursorParameter: TypeAlias = str
-
-
-TagGroupsSearchParameter: TypeAlias = Annotated[str, Meta()]
-
-
-class TagGroupsSortParameter(StrEnum):
-    LATEST_DESC = "latest_desc"
-    LATEST_ASC = "latest_asc"
-    NAME_ASC = "name_asc"
-    NAME_DESC = "name_desc"
-
-
-TagAssignmentsLimitParameter: TypeAlias = Annotated[int, Meta()]
-
-
-TagAssignmentsCursorParameter: TypeAlias = str
-
-
-PaginationLimitParameter: TypeAlias = Annotated[int, Meta()]
-
-
-PaginationNextTokenParameter: TypeAlias = str
-
-
-TemplateBuildStatusesParameter: TypeAlias = list[TemplateBuildStatus]
-
-
-TemplateBuildTagsParameter: TypeAlias = Annotated[list[str], Meta()]
-
-
-VolumeIDParameter: TypeAlias = str
-
-
-SecretIDParameter: TypeAlias = Annotated[
-    str,
-    Meta(
-        description="Identifier of the secret (sec_ prefixed), or its canonical lower-case name\n"
-    ),
-]
-
-
-IdempotencyKeyParameter: TypeAlias = Annotated[str, Meta()]
-
-
-Field429ResponseRetryAfterHeader: TypeAlias = Annotated[int, Meta()]
-
-
-ShouldRetryHeader: TypeAlias = bool
-
-
-XNextTokenHeader: TypeAlias = str
-
-
-XTotalRunningHeader: TypeAlias = int
-
-
-SandboxesGetQueryMetadataParameter: TypeAlias = str
-
-
 SandboxesGetResponse: TypeAlias = list[ListedSandbox]
-
-
-V2SandboxesPostHeaderIdempotencyKeyParameter: TypeAlias = Annotated[str, Meta()]
-
-
-V2SandboxesPostResponse429RetryAfterHeader: TypeAlias = Annotated[int, Meta()]
-
-
-V2SandboxesGetQueryMetadataParameter: TypeAlias = str
-
-
-V2SandboxesGetQueryStateParameter: TypeAlias = list[SandboxState]
-
-
-V2SandboxesGetQueryStartedAfterParameter: TypeAlias = datetime
-
-
-V2SandboxesGetQueryTemplateParameter: TypeAlias = str
 
 
 V2SandboxesGetResponse: TypeAlias = list[ListedSandbox]
 
 
-SandboxesMetricsGetQuerySandboxIdsParameter: TypeAlias = Annotated[list[str], Meta()]
-
-
-SandboxesSandboxIDLogsGetQueryStartParameter: TypeAlias = Annotated[int, Meta()]
-
-
-SandboxesSandboxIDLogsGetQueryLimitParameter: TypeAlias = Annotated[int, Meta()]
-
-
-V2SandboxesSandboxIDLogsGetQueryCursorParameter: TypeAlias = Annotated[int, Meta()]
-
-
-V2SandboxesSandboxIDLogsGetQueryLimitParameter: TypeAlias = Annotated[int, Meta()]
-
-
-V2SandboxesSandboxIDLogsGetQuerySearchParameter: TypeAlias = Annotated[str, Meta()]
-
-
-SandboxesSandboxIDMetricsGetQueryStartParameter: TypeAlias = Annotated[int, Meta()]
-
-
-SandboxesSandboxIDMetricsGetQueryEndParameter: TypeAlias = Annotated[
-    int,
-    Meta(
-        description="Unix timestamp for the end of the interval, in seconds, for which the metrics"
-    ),
-]
-
-
 SandboxesSandboxIDMetricsGetResponse: TypeAlias = list[SandboxMetric]
-
-
-SandboxesSandboxIDSnapshotsPostResponse400ShouldRetryHeader: TypeAlias = bool
-
-
-SandboxesSandboxIDSnapshotsPostResponse404ShouldRetryHeader: TypeAlias = bool
-
-
-SandboxesSandboxIDSnapshotsPostResponse409ShouldRetryHeader: TypeAlias = bool
-
-
-SandboxesSandboxIDSnapshotsPostResponse422ShouldRetryHeader: TypeAlias = bool
-
-
-SandboxesSandboxIDSnapshotsPostResponse500ShouldRetryHeader: TypeAlias = bool
-
-
-SandboxesSandboxIDSnapshotsPostResponse503ShouldRetryHeader: TypeAlias = bool
-
-
-SnapshotsGetQuerySandboxIDParameter: TypeAlias = Annotated[
-    str, Meta(description="Filter snapshots by source sandbox ID")
-]
-
-
-SnapshotsGetQueryNameParameter: TypeAlias = str
 
 
 SnapshotsGetResponse: TypeAlias = list[SnapshotInfo]
 
 
-V3TemplatesPostResponse400ShouldRetryHeader: TypeAlias = bool
-
-
-V3TemplatesPostResponse401ShouldRetryHeader: TypeAlias = bool
-
-
-V3TemplatesPostResponse403ShouldRetryHeader: TypeAlias = bool
-
-
-V3TemplatesPostResponse409ShouldRetryHeader: TypeAlias = bool
-
-
-V3TemplatesPostResponse422ShouldRetryHeader: TypeAlias = bool
-
-
-V3TemplatesPostResponse429ShouldRetryHeader: TypeAlias = bool
-
-
-V3TemplatesPostResponse429RetryAfterHeader: TypeAlias = Annotated[int, Meta()]
-
-
-V3TemplatesPostResponse500ShouldRetryHeader: TypeAlias = bool
-
-
-V3TemplatesPostResponse503ShouldRetryHeader: TypeAlias = bool
-
-
-V2TemplatesGetQueryTeamIDParameter: TypeAlias = Annotated[
-    str,
-    Meta(
-        description="Identifier of the team, as its UUID or its public project ID (prj_)"
-    ),
-]
-
-
-TemplatesTemplateIDFilesHashGetPathHashParameter: TypeAlias = Annotated[
-    str,
-    Meta(description="Hash of the files (lowercase hex SHA-256)"),
-]
-
-
-TemplatesGetQueryTeamIDParameter: TypeAlias = Annotated[
-    str,
-    Meta(
-        description="Identifier of the team, as its UUID or its public project ID (prj_)"
-    ),
-]
-
-
-TemplatesTemplateIDBuildsBuildIDStatusGetQueryLogsOffsetParameter: TypeAlias = (
-    Annotated[int, Meta()]
-)
-
-
-TemplatesTemplateIDBuildsBuildIDStatusGetQueryLimitParameter: TypeAlias = Annotated[
-    int, Meta()
-]
-
-
-TemplatesTemplateIDBuildsBuildIDLogsGetQueryCursorParameter: TypeAlias = Annotated[
-    int, Meta()
-]
-
-
-TemplatesTemplateIDBuildsBuildIDLogsGetQueryLimitParameter: TypeAlias = Annotated[
-    int, Meta()
-]
-
-
-TemplatesTagsPostResponse: TypeAlias = str
-
-
-TemplatesTagsPostResponse429RetryAfterHeader: TypeAlias = Annotated[int, Meta()]
-
-
 TemplatesTemplateIDTagsGetResponse: TypeAlias = list[TemplateTag]
 
 
-TemplatesAliasesAliasGetPathAliasParameter: TypeAlias = Annotated[
-    str, Meta(description="Template alias")
-]
+class TemplatesTemplateIDTagsGroupsGetParametersQuerySort(StrEnum):
+    LATEST_DESC = "latest_desc"
+    LATEST_ASC = "latest_asc"
+    NAME_ASC = "name_asc"
+    NAME_DESC = "name_desc"
 
 
 VolumesGetResponse: TypeAlias = list[Volume]

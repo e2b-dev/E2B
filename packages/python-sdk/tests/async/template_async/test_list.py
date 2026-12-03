@@ -1,4 +1,3 @@
-from api_mock import patch_operation
 from e2b.api.http import convert
 from datetime import datetime, timezone
 from http import HTTPStatus
@@ -9,6 +8,7 @@ from e2b import AsyncTemplate, TemplateBuildStatus, TemplateInfo
 from e2b.api.models import Error, Template as TemplateModel
 from e2b.api.http import UNSET, Response
 from e2b.exceptions import TemplateException
+from e2b.api.endpoints import get_v2_templates as get_v2_templates_mod
 
 
 def _template(index: int) -> TemplateModel:
@@ -45,7 +45,9 @@ _templates = [_template(i) for i in range(3)]
 def mock_list_api(monkeypatch, test_api_key):
     monkeypatch.setenv("E2B_API_KEY", test_api_key)
 
-    async def mock_get_v2_templates(*, team_id=UNSET, next_token=UNSET, limit=UNSET):
+    async def mock_get_v2_templates(
+        *, client, team_id=UNSET, next_token=UNSET, limit=UNSET
+    ):
         page_size = limit if isinstance(limit, int) else 100
         start = int(next_token) if isinstance(next_token, str) else 0
         headers = {}
@@ -58,7 +60,7 @@ def mock_list_api(monkeypatch, test_api_key):
             parsed=_templates[start : start + page_size],
         )
 
-    patch_operation(monkeypatch, "get_v2_templates", mock_get_v2_templates)
+    monkeypatch.setattr(get_v2_templates_mod, "asyncio_detailed", mock_get_v2_templates)
 
 
 async def test_list_templates_with_pagination():
@@ -111,7 +113,7 @@ async def test_list_templates_maps_template_info():
 
 
 async def test_list_templates_raises_template_exception(monkeypatch):
-    async def mock_error(*, team_id=UNSET, next_token=UNSET, limit=UNSET):
+    async def mock_error(*, client, team_id=UNSET, next_token=UNSET, limit=UNSET):
         return Response(
             status_code=HTTPStatus(500),
             content=b'{"code": 500, "message": "internal error"}',
@@ -119,7 +121,7 @@ async def test_list_templates_raises_template_exception(monkeypatch):
             parsed=Error(code=500, message="internal error"),
         )
 
-    patch_operation(monkeypatch, "get_v2_templates", mock_error)
+    monkeypatch.setattr(get_v2_templates_mod, "asyncio_detailed", mock_error)
 
     with pytest.raises(TemplateException):
         await AsyncTemplate.list().next_items()

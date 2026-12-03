@@ -1,4 +1,3 @@
-from api_mock import patch_operation
 from e2b.api.http import to_builtins, convert
 import json
 from datetime import datetime, timezone
@@ -7,13 +6,13 @@ from typing import Any, Dict, List
 from unittest.mock import AsyncMock, Mock
 
 import httpx
-from pyqwest_mock import AsyncHandlerTransport, SyncHandlerTransport
 import pytest
 
 import e2b.sandbox_async.sandbox_api as async_sandbox_api
 import e2b.sandbox_sync.sandbox_api as sync_sandbox_api
 from e2b import AsyncSandbox, Sandbox
 from e2b.api import ApiClient, AsyncApiClient
+from e2b.api.endpoints import post_v2_sandboxes
 from e2b.api.models import ListedSandbox, SandboxDetail
 from e2b.api.models import Sandbox as SandboxModel
 from e2b.exceptions import (
@@ -41,7 +40,7 @@ def _created_sandbox():
 
 def _sync_create_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
     request = Mock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
 
     Sandbox.create(api_key=api_key, lifecycle=lifecycle)
 
@@ -50,7 +49,7 @@ def _sync_create_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
 
 async def _async_create_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
     request = AsyncMock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
 
     await AsyncSandbox.create(api_key=api_key, lifecycle=lifecycle)
 
@@ -72,22 +71,12 @@ def _mock_api(monkeypatch, status: int = 204, body=None) -> List[httpx.Request]:
     monkeypatch.setattr(
         sync_sandbox_api,
         "get_api_client",
-        lambda config, **kwargs: ApiClient(
-            config,
-            transport=transport,
-            pyqwest_transport=SyncHandlerTransport(handler),
-            **kwargs,
-        ),
+        lambda config, **kwargs: ApiClient(config, transport=transport, **kwargs),
     )
     monkeypatch.setattr(
         async_sandbox_api,
         "get_api_client",
-        lambda config, **kwargs: AsyncApiClient(
-            config,
-            transport=transport,
-            async_pyqwest_transport=AsyncHandlerTransport(handler),
-            **kwargs,
-        ),
+        lambda config, **kwargs: AsyncApiClient(config, transport=transport, **kwargs),
     )
     return requests
 
@@ -187,7 +176,7 @@ def test_create_rejects_invalid_paused_retention(
     monkeypatch, test_api_key, paused_retention
 ):
     request = Mock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
 
     with pytest.raises(
         InvalidArgumentException, match=r'^lifecycle\["paused_retention"\] must be'
@@ -205,7 +194,7 @@ async def test_async_create_rejects_invalid_paused_retention(
     monkeypatch, test_api_key, paused_retention
 ):
     request = AsyncMock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
 
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.create(
@@ -257,8 +246,8 @@ async def test_async_set_paused_retention(
 
 
 def test_instance_set_paused_retention(monkeypatch, test_api_key):
-    patch_operation(
-        monkeypatch, "post_v2_sandboxes", Mock(return_value=_created_sandbox())
+    monkeypatch.setattr(
+        post_v2_sandboxes, "sync_detailed", Mock(return_value=_created_sandbox())
     )
     sandbox = Sandbox.create(api_key=test_api_key)
     requests = _mock_api(monkeypatch)
@@ -276,9 +265,9 @@ def test_instance_set_paused_retention(monkeypatch, test_api_key):
 
 
 async def test_async_instance_set_paused_retention(monkeypatch, test_api_key):
-    patch_operation(
-        monkeypatch,
-        "post_v2_sandboxes",
+    monkeypatch.setattr(
+        post_v2_sandboxes,
+        "asyncio_detailed",
         AsyncMock(return_value=_created_sandbox()),
     )
     sandbox = await AsyncSandbox.create(api_key=test_api_key)

@@ -7,9 +7,23 @@ import httpx
 from pyqwest import HTTPTransport
 from pyqwest.httpx import AsyncPyqwestTransport
 
-from e2b.api import handle_api_exception, proxy_to_config
+from e2b.api import encode_path_param, handle_api_exception, proxy_to_config
 from e2b.io_utils import aiter_io_chunks
-from e2b.api.http import HttpClient, acall
+from e2b.api.endpoints import (
+    post_v3_templates,
+    get_templates_template_id_files_hash,
+    post_v2_templates_template_id_builds_build_id,
+    get_templates_template_id_builds_build_id_status,
+    get_templates_aliases_alias,
+    get_v2_templates_template_id,
+    delete_templates_template_id,
+)
+from e2b.api.endpoints import (
+    post_templates_tags,
+    delete_templates_tags,
+    get_templates_template_id_tags,
+)
+from e2b.api.http import HttpClient
 from e2b.api.models import (
     TemplateBuildRequestV3,
     TemplateBuildStartV2,
@@ -54,8 +68,8 @@ async def request_build(
     max_cpu_count: Optional[int] = None,
     max_memory_mb: Optional[int] = None,
 ):
-    res = await acall(
-        client.async_api.templates.with_response.post_v3_templates,
+    res = await post_v3_templates.asyncio_detailed(
+        client=client,
         body=TemplateBuildRequestV3(
             name=name,
             tags=tags if tags else UNSET,
@@ -87,10 +101,10 @@ async def get_file_upload_link(
     files_hash: str,
     stack_trace: Optional[TracebackType] = None,
 ) -> TemplateBuildFileUpload:
-    res = await acall(
-        client.async_api.templates.with_response.get_templates_by_template_id_files_by_hash,
-        template_id=template_id,
+    res = await get_templates_template_id_files_hash.asyncio_detailed(
+        template_id=encode_path_param(template_id),
         hash=files_hash,
+        client=client,
     )
 
     if res.status_code >= 300:
@@ -197,10 +211,10 @@ async def trigger_build(
 ) -> None:
     template_data = convert(template, TemplateBuildStartV2)
 
-    res = await acall(
-        client.async_api.templates.with_response.post_v2_templates_by_template_id_builds_by_build_id,
-        template_id=template_id,
+    res = await post_v2_templates_template_id_builds_build_id.asyncio_detailed(
+        template_id=encode_path_param(template_id),
         build_id=build_id,
+        client=client,
         body=template_data,
     )
 
@@ -241,10 +255,10 @@ async def get_build_status(
     build_id: str,
     logs_offset: Optional[int] = None,
 ) -> TemplateBuildStatusResponse:
-    res = await acall(
-        client.async_api.templates.with_response.get_templates_by_template_id_builds_by_build_id_status,
-        template_id=template_id,
+    res = await get_templates_template_id_builds_build_id_status.asyncio_detailed(
+        template_id=encode_path_param(template_id),
         build_id=build_id,
+        client=client,
         logs_offset=logs_offset if logs_offset is not None else UNSET,
     )
 
@@ -338,9 +352,9 @@ async def check_alias_exists(client: HttpClient, alias: str) -> bool:
     Returns:
         True if the alias exists, False otherwise
     """
-    res = await acall(
-        client.async_api.templates.with_response.get_templates_aliases_by_alias,
-        alias=alias,
+    res = await get_templates_aliases_alias.asyncio_detailed(
+        alias=encode_path_param(alias),
+        client=client,
     )
 
     # If we get a NotFound, the alias doesn't exist
@@ -373,8 +387,8 @@ async def assign_tags(
     Returns:
         TemplateTagInfo with build_id and assigned tags
     """
-    res = await acall(
-        client.async_api.tags.with_response.post_templates_tags,
+    res = await post_templates_tags.asyncio_detailed(
+        client=client,
         body=AssignTemplateTagsRequest(
             target=target_name,
             tags=tags,
@@ -405,8 +419,8 @@ async def remove_tags(client: HttpClient, name: str, tags: List[str]) -> None:
         name: Template name
         tags: List of tags to remove
     """
-    res = await acall(
-        client.async_api.tags.with_response.delete_templates_tags,
+    res = await delete_templates_tags.asyncio_detailed(
+        client=client,
         body=DeleteTemplateTagsRequest(
             name=name,
             tags=tags,
@@ -427,9 +441,9 @@ async def get_template_tags(
         client: Authenticated API client
         template_id_or_name: Template ID or name (a name may be namespaced)
     """
-    res = await acall(
-        client.async_api.tags.with_response.get_templates_by_template_id_tags,
-        template_id=template_id_or_name,
+    res = await get_templates_template_id_tags.asyncio_detailed(
+        template_id=encode_path_param(template_id_or_name),
+        client=client,
     )
 
     if res.status_code >= 300:
@@ -461,9 +475,9 @@ async def get_template_info(
         client: Authenticated API client
         template_id_or_name: Template ID or name (a name may be namespaced)
     """
-    res = await acall(
-        client.async_api.templates.with_response.get_v2_templates_by_template_id,
-        template_id=template_id_or_name,
+    res = await get_v2_templates_template_id.asyncio_detailed(
+        template_id=encode_path_param(template_id_or_name),
+        client=client,
     )
 
     if is_template_not_found(res.parsed):
@@ -492,9 +506,9 @@ async def delete_template(client: HttpClient, template_id_or_name: str) -> bool:
     Returns:
         True if the template was deleted, False if it was not found
     """
-    res = await acall(
-        client.async_api.templates.with_response.delete_templates_by_template_id,
-        template_id=template_id_or_name,
+    res = await delete_templates_template_id.asyncio_detailed(
+        template_id=encode_path_param(template_id_or_name),
+        client=client,
     )
 
     if res.status_code == 404:

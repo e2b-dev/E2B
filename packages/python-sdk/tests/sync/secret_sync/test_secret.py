@@ -1,4 +1,3 @@
-from api_mock import patch_operation
 from datetime import datetime, timezone
 from http import HTTPStatus
 from uuid import uuid4
@@ -9,6 +8,11 @@ from e2b import Secret
 from e2b.api.models import Secret as SecretModel
 from e2b.api.http import UNSET, Response
 from e2b.exceptions import InvalidArgumentException, SecretNotFoundException
+from e2b.api.endpoints import delete_secrets_secret_id as delete_secret_mod
+from e2b.api.endpoints import get_secrets as get_secrets_mod
+from e2b.api.endpoints import get_secrets_secret_id as get_secret_mod
+from e2b.api.endpoints import post_secrets as post_secrets_mod
+from e2b.api.endpoints import post_secrets_secret_id as update_secret_mod
 
 # In-memory store for mock secrets
 _secrets: dict[str, SecretModel] = {}
@@ -35,7 +39,7 @@ def mock_secret_api(monkeypatch, test_api_key):
     monkeypatch.setenv("E2B_API_KEY", test_api_key)
     _secrets.clear()
 
-    def mock_post_secrets(*, body):
+    def mock_post_secrets(*, client, body):
         now = datetime.now(timezone.utc)
         metadata = {}
         if body.metadata is not UNSET:
@@ -56,7 +60,7 @@ def mock_secret_api(monkeypatch, test_api_key):
             parsed=secret,
         )
 
-    def mock_get_secrets(*, limit=UNSET, next_token=UNSET):
+    def mock_get_secrets(*, client, limit=UNSET, next_token=UNSET):
         secrets = list(_secrets.values())
         page_size = limit if isinstance(limit, int) else 100
         start = int(next_token) if isinstance(next_token, str) else 0
@@ -71,7 +75,7 @@ def mock_secret_api(monkeypatch, test_api_key):
             parsed=page,
         )
 
-    def mock_get_secret(secret_id):
+    def mock_get_secret(secret_id, *, client):
         secret = _find_secret(secret_id)
         if secret is None:
             return _not_found()
@@ -82,7 +86,7 @@ def mock_secret_api(monkeypatch, test_api_key):
             parsed=secret,
         )
 
-    def mock_update_secret(secret_id, *, body):
+    def mock_update_secret(secret_id, *, client, body):
         secret = _find_secret(secret_id)
         if secret is None:
             return _not_found()
@@ -97,7 +101,7 @@ def mock_secret_api(monkeypatch, test_api_key):
             parsed=secret,
         )
 
-    def mock_delete_secret(secret_id):
+    def mock_delete_secret(secret_id, *, client):
         secret = _find_secret(secret_id)
         if secret is None:
             return _not_found()
@@ -109,11 +113,11 @@ def mock_secret_api(monkeypatch, test_api_key):
             parsed=None,
         )
 
-    patch_operation(monkeypatch, "post_secrets", mock_post_secrets)
-    patch_operation(monkeypatch, "get_secrets", mock_get_secrets)
-    patch_operation(monkeypatch, "get_secrets_by_secret_id", mock_get_secret)
-    patch_operation(monkeypatch, "post_secrets_by_secret_id", mock_update_secret)
-    patch_operation(monkeypatch, "delete_secrets_by_secret_id", mock_delete_secret)
+    monkeypatch.setattr(post_secrets_mod, "sync_detailed", mock_post_secrets)
+    monkeypatch.setattr(get_secrets_mod, "sync_detailed", mock_get_secrets)
+    monkeypatch.setattr(get_secret_mod, "sync_detailed", mock_get_secret)
+    monkeypatch.setattr(update_secret_mod, "sync_detailed", mock_update_secret)
+    monkeypatch.setattr(delete_secret_mod, "sync_detailed", mock_delete_secret)
 
 
 def test_create_secret():

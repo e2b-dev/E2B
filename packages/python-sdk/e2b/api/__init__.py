@@ -9,7 +9,6 @@ from typing import (
     Protocol,
     Tuple,
     Union,
-    cast,
 )
 from urllib.parse import quote
 
@@ -17,7 +16,6 @@ import httpx
 from httpx import AsyncBaseTransport, BaseTransport, Timeout
 from pyqwest import Proxy
 
-from e2b.api.client import AsyncClient, Client
 from e2b.api.http import HttpClient
 from e2b.api.metadata import default_headers
 from e2b.connection_config import ConnectionConfig, ProxyTypes
@@ -304,25 +302,13 @@ class ApiClient(HttpClient):
 
         super().__init__(
             base_url=config.api_url,
-            client_class=Client,
-            async_client_class=AsyncClient,
             httpx_args=httpx_args,
             headers=headers,
             token=token or "",
             auth_header_name=auth_header_name,
             prefix=prefix,
-            retries=config.retries,
-            logger=config.logger,
             **kwargs,
         )
-
-    @property
-    def api(self) -> Client:
-        return cast(Client, super().api)
-
-    @property
-    def async_api(self) -> AsyncClient:
-        return cast(AsyncClient, super().async_api)
 
     def _logging_event_hooks(self) -> dict:
         return make_logging_event_hooks(self._logger)

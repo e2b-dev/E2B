@@ -1,4 +1,3 @@
-from api_mock import patch_operation
 from e2b.api.http import to_builtins, convert
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -6,6 +5,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from e2b import AsyncSandbox, Sandbox
+from e2b.api.endpoints import post_v2_sandboxes
 from e2b.api.models import Sandbox as SandboxModel
 from e2b.api.models import SandboxNetworkConfig
 from e2b.sandbox.sandbox_api import from_client_network_config
@@ -39,7 +39,7 @@ def _created_sandbox():
 @pytest.mark.parametrize("network, expected", NETWORK_CASES)
 def test_create_network_payload(monkeypatch, test_api_key, network, expected):
     request = Mock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
 
     Sandbox.create(api_key=test_api_key, network=network)
 
@@ -55,7 +55,7 @@ async def test_async_create_network_payload(
     monkeypatch, test_api_key, network, expected
 ):
     request = AsyncMock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
 
     await AsyncSandbox.create(api_key=test_api_key, network=network)
 

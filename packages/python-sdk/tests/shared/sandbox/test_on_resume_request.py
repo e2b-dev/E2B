@@ -1,4 +1,3 @@
-from api_mock import patch_operation
 from e2b.api.http import to_builtins
 import inspect
 from types import SimpleNamespace
@@ -9,6 +8,7 @@ import pytest
 
 from e2b import AsyncSandbox, Sandbox
 from e2b.exceptions import InvalidArgumentException
+from e2b.api.endpoints import post_v2_sandboxes_sandbox_id_connect
 from e2b.api.models import Sandbox as SandboxModel
 from e2b.sandbox_async.sandbox_api import SandboxApi as AsyncSandboxApi
 from e2b.sandbox_sync.sandbox_api import SandboxApi as SyncSandboxApi
@@ -30,7 +30,7 @@ def _connected_sandbox():
 
 def _sync_request_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
     request = Mock(return_value=_connected_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
+    monkeypatch.setattr(post_v2_sandboxes_sandbox_id_connect, "sync_detailed", request)
 
     Sandbox.connect(SANDBOX_ID, api_key=api_key, **kwargs)
 
@@ -39,7 +39,9 @@ def _sync_request_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
 
 async def _async_request_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
     request = AsyncMock(return_value=_connected_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
+    monkeypatch.setattr(
+        post_v2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
+    )
 
     await AsyncSandbox.connect(SANDBOX_ID, api_key=api_key, **kwargs)
 
@@ -88,7 +90,7 @@ async def test_async_connect_sends_memory_only_for_reboot(
 
 def test_instance_connect_carries_on_resume(monkeypatch, test_api_key):
     request = Mock(return_value=_connected_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
+    monkeypatch.setattr(post_v2_sandboxes_sandbox_id_connect, "sync_detailed", request)
 
     sandbox = Sandbox.connect(SANDBOX_ID, api_key=test_api_key)
 
@@ -101,7 +103,9 @@ def test_instance_connect_carries_on_resume(monkeypatch, test_api_key):
 
 async def test_async_instance_connect_carries_on_resume(monkeypatch, test_api_key):
     request = AsyncMock(return_value=_connected_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
+    monkeypatch.setattr(
+        post_v2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
+    )
 
     sandbox = await AsyncSandbox.connect(SANDBOX_ID, api_key=test_api_key)
 
@@ -155,7 +159,7 @@ def test_on_resume_is_keyword_only_on_the_instance_form(sandbox):
 @pytest.mark.parametrize("value", UNRECOGNIZED)
 def test_connect_rejects_an_unrecognized_on_resume(monkeypatch, test_api_key, value):
     request = Mock(return_value=_connected_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
+    monkeypatch.setattr(post_v2_sandboxes_sandbox_id_connect, "sync_detailed", request)
 
     with pytest.raises(InvalidArgumentException):
         Sandbox.connect(SANDBOX_ID, api_key=test_api_key, on_resume=cast(Any, value))
@@ -168,7 +172,9 @@ async def test_async_connect_rejects_an_unrecognized_on_resume(
     monkeypatch, test_api_key, value
 ):
     request = AsyncMock(return_value=_connected_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
+    monkeypatch.setattr(
+        post_v2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
+    )
 
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.connect(
@@ -236,7 +242,7 @@ INVALID_OBJECTS = [
 @pytest.mark.parametrize("on_resume", INVALID_OBJECTS)
 def test_invalid_on_resume_object_is_rejected(monkeypatch, test_api_key, on_resume):
     request = Mock(return_value=_connected_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
+    monkeypatch.setattr(post_v2_sandboxes_sandbox_id_connect, "sync_detailed", request)
 
     with pytest.raises(InvalidArgumentException):
         Sandbox.connect(SANDBOX_ID, api_key=test_api_key, on_resume=on_resume)
@@ -249,7 +255,9 @@ async def test_async_invalid_on_resume_object_is_rejected(
     monkeypatch, test_api_key, on_resume
 ):
     request = AsyncMock(return_value=_connected_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
+    monkeypatch.setattr(
+        post_v2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
+    )
 
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.connect(

@@ -1,13 +1,20 @@
 from typing import Dict, List, Optional, Unpack
 
 from e2b.api import handle_api_exception
+from e2b.api.endpoints import (
+    delete_secrets_secret_id,
+    get_secrets,
+    get_secrets_secret_id,
+    post_secrets,
+    post_secrets_secret_id,
+)
 from e2b.api.models import (
     Error,
     NewSecret as NewSecretModel,
     SecretMetadata as SecretMetadataModel,
     SecretUpdate as SecretUpdateModel,
 )
-from e2b.api.http import UNSET, call
+from e2b.api.http import UNSET
 from e2b.api.client_sync import get_api_client
 from e2b.connection_config import ApiParams, ConnectionConfig, merge_api_params
 from e2b.exceptions import SecretException, SecretNotFoundException
@@ -50,8 +57,8 @@ class SecretPaginator(SecretPaginatorBase):
 
         config = ConnectionConfig(**merge_api_params(self._opts, opts))
         api_client = get_api_client(config)
-        res = call(
-            api_client.api.secrets.with_response.get_secrets,
+        res = get_secrets.sync_detailed(
+            client=api_client,
             limit=self.limit if self.limit else UNSET,
             next_token=self._next_token if self._next_token else UNSET,
         )
@@ -98,8 +105,8 @@ class Secret(SecretBase):
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
         api_client = get_api_client(config)
-        res = call(
-            api_client.api.secrets.with_response.post_secrets,
+        res = post_secrets.sync_detailed(
+            client=api_client,
             body=NewSecretModel(
                 name=name,
                 value=value,
@@ -139,9 +146,9 @@ class Secret(SecretBase):
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
         api_client = get_api_client(config)
-        res = call(
-            api_client.api.secrets.with_response.post_secrets_by_secret_id,
-            secret_id=secret,
+        res = post_secrets_secret_id.sync_detailed(
+            secret,
+            client=api_client,
             body=SecretUpdateModel(
                 value=value,
                 metadata=_metadata_model(metadata) if metadata is not None else UNSET,
@@ -174,9 +181,9 @@ class Secret(SecretBase):
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
         api_client = get_api_client(config)
-        res = call(
-            api_client.api.secrets.with_response.get_secrets_by_secret_id,
-            secret_id=secret,
+        res = get_secrets_secret_id.sync_detailed(
+            secret,
+            client=api_client,
         )
 
         if res.status_code == 404:
@@ -246,9 +253,9 @@ class Secret(SecretBase):
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
         api_client = get_api_client(config)
-        res = call(
-            api_client.api.secrets.with_response.delete_secrets_by_secret_id,
-            secret_id=secret,
+        res = delete_secrets_secret_id.sync_detailed(
+            secret,
+            client=api_client,
         )
 
         if res.status_code == 404:

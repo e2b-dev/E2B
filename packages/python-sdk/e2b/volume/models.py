@@ -37,46 +37,7 @@ class VolumeEntryStat(Struct):
 VolumeDirectoryListing: TypeAlias = list[VolumeEntryStat]
 
 
-VolumeIDParameter: TypeAlias = str
-
-
-PathParameter: TypeAlias = Annotated[str, Meta()]
-
-
 class VolumecontentVolumeIDPathPatchRequest(Struct):
     uid: int | UnsetType = UNSET
     gid: int | UnsetType = UNSET
     mode: int | UnsetType = UNSET
-
-
-VolumecontentVolumeIDDirGetQueryDepthParameter: TypeAlias = int
-
-
-VolumecontentVolumeIDDirPostQueryUidParameter: TypeAlias = int
-
-
-VolumecontentVolumeIDDirPostQueryGidParameter: TypeAlias = int
-
-
-VolumecontentVolumeIDDirPostQueryModeParameter: TypeAlias = int
-
-
-VolumecontentVolumeIDDirPostQueryForceParameter: TypeAlias = bool
-
-
-VolumecontentVolumeIDFileGetResponse: TypeAlias = bytes
-
-
-VolumecontentVolumeIDFilePutQueryUidParameter: TypeAlias = int
-
-
-VolumecontentVolumeIDFilePutQueryGidParameter: TypeAlias = int
-
-
-VolumecontentVolumeIDFilePutQueryModeParameter: TypeAlias = int
-
-
-VolumecontentVolumeIDFilePutQueryForceParameter: TypeAlias = bool
-
-
-VolumecontentVolumeIDFilePutRequest: TypeAlias = bytes

@@ -91,7 +91,7 @@ class _Handler(BaseHTTPRequestHandler):
             )
         elif self.path.startswith("/templates/"):
             self._record_and_respond(200, [])
-        elif self.path.split("?")[0] == "/secrets":
+        elif self.path == "/secrets":
             self._record_and_respond(200, [SECRET_RESPONSE])
         elif self.path.startswith("/secrets/"):
             self._record_and_respond(200, SECRET_RESPONSE)

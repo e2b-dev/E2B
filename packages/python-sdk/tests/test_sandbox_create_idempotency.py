@@ -1,5 +1,3 @@
-from api_mock import patch_operation
-from unittest.mock import Mock
 from types import SimpleNamespace
 from typing import cast
 
@@ -29,26 +27,26 @@ def _response():
 
 def _mock_sync_create(monkeypatch, requests):
     def get_api_client(config):
-        return Mock()
+        return object()
 
     def create(**kwargs):
         requests.append(kwargs["idempotency_key"])
         return _response()
 
     monkeypatch.setattr(sync_sandbox_api, "get_api_client", get_api_client)
-    patch_operation(monkeypatch, "post_v2_sandboxes", create)
+    monkeypatch.setattr(sync_sandbox_api.post_v2_sandboxes, "sync_detailed", create)
 
 
 def _mock_async_create(monkeypatch, requests):
     def get_api_client(config):
-        return Mock()
+        return object()
 
     async def create(**kwargs):
         requests.append(kwargs["idempotency_key"])
         return _response()
 
     monkeypatch.setattr(async_sandbox_api, "get_api_client", get_api_client)
-    patch_operation(monkeypatch, "post_v2_sandboxes", create)
+    monkeypatch.setattr(async_sandbox_api.post_v2_sandboxes, "asyncio_detailed", create)
 
 
 @pytest.mark.parametrize("key", ["a" * 255, "123e4567-e89b-12d3-a456-426614174000"])
@@ -117,14 +115,14 @@ def test_sync_create_sends_configured_idempotency_key(monkeypatch):
     idempotency_keys = []
 
     def get_api_client(config):
-        return Mock()
+        return object()
 
     def create(**kwargs):
         idempotency_keys.append(kwargs["idempotency_key"])
         return _response()
 
     monkeypatch.setattr(sync_sandbox_api, "get_api_client", get_api_client)
-    patch_operation(monkeypatch, "post_v2_sandboxes", create)
+    monkeypatch.setattr(sync_sandbox_api.post_v2_sandboxes, "sync_detailed", create)
 
     sync_sandbox_api.SandboxApi._create_sandbox(
         "base", None, None, None, None, None, idempotency_key="abc123"
@@ -137,14 +135,14 @@ def test_sync_client_create_sends_per_call_idempotency_key(monkeypatch):
     idempotency_keys = []
 
     def get_api_client(config):
-        return Mock()
+        return object()
 
     def create(**kwargs):
         idempotency_keys.append(kwargs["idempotency_key"])
         return _response()
 
     monkeypatch.setattr(sync_sandbox_api, "get_api_client", get_api_client)
-    patch_operation(monkeypatch, "post_v2_sandboxes", create)
+    monkeypatch.setattr(sync_sandbox_api.post_v2_sandboxes, "sync_detailed", create)
 
     E2B(api_key="test-api-key").Sandbox.create("base", idempotency_key="abc123")
 
@@ -224,14 +222,14 @@ async def test_async_create_sends_configured_idempotency_key(monkeypatch):
     idempotency_keys = []
 
     def get_api_client(config):
-        return Mock()
+        return object()
 
     async def create(**kwargs):
         idempotency_keys.append(kwargs["idempotency_key"])
         return _response()
 
     monkeypatch.setattr(async_sandbox_api, "get_api_client", get_api_client)
-    patch_operation(monkeypatch, "post_v2_sandboxes", create)
+    monkeypatch.setattr(async_sandbox_api.post_v2_sandboxes, "asyncio_detailed", create)
 
     await async_sandbox_api.SandboxApi._create_sandbox(
         "base", None, None, None, None, None, idempotency_key="abc123"
@@ -245,14 +243,14 @@ async def test_async_client_create_sends_per_call_idempotency_key(monkeypatch):
     idempotency_keys = []
 
     def get_api_client(config):
-        return Mock()
+        return object()
 
     async def create(**kwargs):
         idempotency_keys.append(kwargs["idempotency_key"])
         return _response()
 
     monkeypatch.setattr(async_sandbox_api, "get_api_client", get_api_client)
-    patch_operation(monkeypatch, "post_v2_sandboxes", create)
+    monkeypatch.setattr(async_sandbox_api.post_v2_sandboxes, "asyncio_detailed", create)
 
     await E2B(api_key="test-api-key").AsyncSandbox.create(
         "base", idempotency_key="abc123"
@@ -265,14 +263,14 @@ def test_sync_create_does_not_send_idempotency_key_when_unset(monkeypatch):
     idempotency_keys = []
 
     def get_api_client(config):
-        return Mock()
+        return object()
 
     def create(**kwargs):
         idempotency_keys.append(kwargs["idempotency_key"])
         return _response()
 
     monkeypatch.setattr(sync_sandbox_api, "get_api_client", get_api_client)
-    patch_operation(monkeypatch, "post_v2_sandboxes", create)
+    monkeypatch.setattr(sync_sandbox_api.post_v2_sandboxes, "sync_detailed", create)
 
     sync_sandbox_api.SandboxApi._create_sandbox("base", None, None, None, None, None)
 
@@ -284,14 +282,14 @@ async def test_async_create_does_not_send_idempotency_key_when_unset(monkeypatch
     idempotency_keys = []
 
     def get_api_client(config):
-        return Mock()
+        return object()
 
     async def create(**kwargs):
         idempotency_keys.append(kwargs["idempotency_key"])
         return _response()
 
     monkeypatch.setattr(async_sandbox_api, "get_api_client", get_api_client)
-    patch_operation(monkeypatch, "post_v2_sandboxes", create)
+    monkeypatch.setattr(async_sandbox_api.post_v2_sandboxes, "asyncio_detailed", create)
 
     await async_sandbox_api.SandboxApi._create_sandbox(
         "base", None, None, None, None, None

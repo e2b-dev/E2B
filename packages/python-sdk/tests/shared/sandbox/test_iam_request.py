@@ -1,4 +1,3 @@
-from api_mock import patch_operation
 from e2b.api.http import to_builtins
 from types import SimpleNamespace
 from typing import Any, Dict, cast
@@ -7,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from e2b import AsyncSandbox, Sandbox, Secret
+from e2b.api.endpoints import post_v2_sandboxes
 from e2b.api.models import Sandbox as SandboxModel
 from e2b.exceptions import InvalidArgumentException
 
@@ -31,7 +31,7 @@ def _created_sandbox():
 
 def _sync_create_body(monkeypatch, api_key: str, iam) -> Dict[str, Any]:
     request = Mock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
 
     Sandbox.create(api_key=api_key, iam=iam)
 
@@ -59,7 +59,7 @@ def test_create_sends_iam_tokens(monkeypatch, test_api_key, token):
 @pytest.mark.parametrize("token", IAM_TOKENS)
 async def test_async_create_sends_iam_tokens(monkeypatch, test_api_key, token):
     request = AsyncMock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
 
     await AsyncSandbox.create(api_key=test_api_key, iam={"tokens": {"aws": token}})
 
@@ -95,7 +95,7 @@ def test_create_omits_an_empty_iam_config(monkeypatch, test_api_key, iam):
 @pytest.mark.parametrize("iam", EMPTY_IAM_CONFIGS)
 async def test_async_create_omits_an_empty_iam_config(monkeypatch, test_api_key, iam):
     request = AsyncMock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
 
     await AsyncSandbox.create(api_key=test_api_key, iam=iam)
 
@@ -105,7 +105,7 @@ async def test_async_create_omits_an_empty_iam_config(monkeypatch, test_api_key,
 @pytest.mark.parametrize("token", MALFORMED_IAM_TOKENS)
 def test_create_rejects_a_malformed_iam_token(monkeypatch, test_api_key, token):
     request = Mock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
 
     with pytest.raises(InvalidArgumentException, match="token_type"):
         Sandbox.create(api_key=test_api_key, iam=cast(Any, {"tokens": {"aws": token}}))
@@ -118,7 +118,7 @@ async def test_async_create_rejects_a_malformed_iam_token(
     monkeypatch, test_api_key, token
 ):
     request = AsyncMock(return_value=_created_sandbox())
-    patch_operation(monkeypatch, "post_v2_sandboxes", request)
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
 
     with pytest.raises(InvalidArgumentException, match="token_type"):
         await AsyncSandbox.create(

@@ -1,4 +1,3 @@
-from api_mock import patch_operation
 from e2b.api.http import to_builtins
 from unittest.mock import Mock
 from types import SimpleNamespace
@@ -6,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import e2b.template_sync.main as template_sync_main
+import e2b.template_sync.build_api as template_sync_build_api
 from e2b import Template, TemplateTagInfo
 from e2b.api.http import UNSET
 from e2b.connection_config import ApiParams
@@ -32,7 +32,7 @@ def configs(monkeypatch):
 
     def fake_get_api_client(config, *args, **kwargs):
         captured.append(config)
-        return Mock()
+        return None
 
     monkeypatch.delenv("E2B_API_URL", raising=False)
     monkeypatch.setattr(template_sync_main, "get_api_client", fake_get_api_client)
@@ -171,7 +171,7 @@ def test_bound_request_timeout_reaches_the_build(configs, monkeypatch):
 def test_minimum_free_disk_option(configs, monkeypatch, method, options, expected):
     bodies = []
 
-    def request(*, body):
+    def request(*, client, body):
         bodies.append(body)
         return SimpleNamespace(
             status_code=202,
@@ -180,7 +180,9 @@ def test_minimum_free_disk_option(configs, monkeypatch, method, options, expecte
             ),
         )
 
-    patch_operation(monkeypatch, "post_v3_templates", request)
+    monkeypatch.setattr(
+        template_sync_build_api.post_v3_templates, "sync_detailed", request
+    )
     monkeypatch.setattr(template_sync_main, "trigger_build", Mock())
     monkeypatch.setattr(template_sync_main, "wait_for_build_finish", Mock())
     getattr(Template, method)(Template().from_template("parent"), "minimum", **options)
@@ -208,7 +210,7 @@ def test_minimum_free_disk_option(configs, monkeypatch, method, options, expecte
 def test_cpu_options(configs, monkeypatch, method, options, expected_body):
     bodies = []
 
-    def request(*, body):
+    def request(*, client, body):
         bodies.append(body)
         return SimpleNamespace(
             status_code=202,
@@ -217,7 +219,9 @@ def test_cpu_options(configs, monkeypatch, method, options, expected_body):
             ),
         )
 
-    patch_operation(monkeypatch, "post_v3_templates", request)
+    monkeypatch.setattr(
+        template_sync_build_api.post_v3_templates, "sync_detailed", request
+    )
     monkeypatch.setattr(template_sync_main, "trigger_build", Mock())
     monkeypatch.setattr(template_sync_main, "wait_for_build_finish", Mock())
     getattr(Template, method)(
@@ -242,7 +246,7 @@ def test_cpu_options(configs, monkeypatch, method, options, expected_body):
 def test_memory_options(configs, monkeypatch, method, options, expected_body):
     bodies = []
 
-    def request(*, body):
+    def request(*, client, body):
         bodies.append(body)
         return SimpleNamespace(
             status_code=202,
@@ -251,7 +255,9 @@ def test_memory_options(configs, monkeypatch, method, options, expected_body):
             ),
         )
 
-    patch_operation(monkeypatch, "post_v3_templates", request)
+    monkeypatch.setattr(
+        template_sync_build_api.post_v3_templates, "sync_detailed", request
+    )
     monkeypatch.setattr(template_sync_main, "trigger_build", Mock())
     monkeypatch.setattr(template_sync_main, "wait_for_build_finish", Mock())
     getattr(Template, method)(

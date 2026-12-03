@@ -10,13 +10,13 @@ import httpx
 import pytest
 import pytest_asyncio
 
-from api_mock import patch_operation
+from e2b.api.endpoints import delete_volumes_volume_id as delete_volume_mod
+from e2b.api.endpoints import post_volumes as post_volumes_mod
 import e2b.volume.volume_async as volume_async_mod
 import e2b.volume.volume_sync as volume_sync_mod
 from e2b.api.models import VolumeAndToken
 from e2b.api.http import Response
 from mock_volume_content import MockVolumeContentAPI
-from pyqwest_mock import AsyncHandlerTransport, SyncHandlerTransport
 
 from e2b import (
     AsyncCommandHandle,
@@ -266,14 +266,11 @@ def _generate_random_string(length: int = 8) -> str:
 
 
 def _mock_volume_transport(monkeypatch, module, transport: httpx.MockTransport):
-    # The mock transports ride on the client, which `with_timeout` copies:
-    # httpx for the streamed reads, pyqwest for the endpoint calls.
+    # The mock transport rides in `httpx_args`, which `with_timeout` copies.
     def wrap(real_factory):
         def factory(config, **kwargs):
             client = real_factory(config, **kwargs)
             client._httpx_args = {"transport": transport}
-            client._pyqwest_transport = SyncHandlerTransport(transport.handler)
-            client._async_pyqwest_transport = AsyncHandlerTransport(transport.handler)
             return client
 
         return factory
@@ -284,10 +281,10 @@ def _mock_volume_transport(monkeypatch, module, transport: httpx.MockTransport):
         monkeypatch.setattr(module, name, wrap(getattr(module, name)))
 
 
-def _mock_volume_crud(monkeypatch):
+def _mock_volume_crud(monkeypatch, detailed_attr: str):
     """Mock the control-plane create/destroy calls the volume fixtures use."""
 
-    def post_volumes(*, body):
+    def post_volumes(*, client, body):
         vol = VolumeAndToken(
             volume_id=str(uuid4()), name=body.name, token=f"vol-token-{uuid4()}"
         )
@@ -295,13 +292,24 @@ def _mock_volume_crud(monkeypatch):
             status_code=HTTPStatus(201), content=b"", headers={}, parsed=vol
         )
 
-    def delete_volume(*, volume_id):
+    def delete_volume(volume_id, *, client):
         return Response(
             status_code=HTTPStatus(204), content=b"", headers={}, parsed=None
         )
 
-    patch_operation(monkeypatch, "post_volumes", post_volumes)
-    patch_operation(monkeypatch, "delete_volumes_by_volume_id", delete_volume)
+    if detailed_attr == "asyncio_detailed":
+
+        async def async_post_volumes(*, client, body):
+            return post_volumes(client=client, body=body)
+
+        async def async_delete_volume(volume_id, *, client):
+            return delete_volume(volume_id, client=client)
+
+        monkeypatch.setattr(post_volumes_mod, detailed_attr, async_post_volumes)
+        monkeypatch.setattr(delete_volume_mod, detailed_attr, async_delete_volume)
+    else:
+        monkeypatch.setattr(post_volumes_mod, detailed_attr, post_volumes)
+        monkeypatch.setattr(delete_volume_mod, detailed_attr, delete_volume)
 
 
 @pytest.fixture
@@ -311,7 +319,7 @@ def volume(request, monkeypatch, test_api_key) -> Volume:
     _mock_volume_transport(
         monkeypatch, volume_sync_mod, httpx.MockTransport(mock.handler)
     )
-    _mock_volume_crud(monkeypatch)
+    _mock_volume_crud(monkeypatch, "sync_detailed")
     vol = Volume.create(f"test-vol-{_generate_random_string()}")
     request.addfinalizer(lambda: Volume.destroy(vol.volume_id))
     return vol
@@ -324,5 +332,5 @@ async def async_volume(request, monkeypatch, test_api_key) -> AsyncVolume:
     _mock_volume_transport(
         monkeypatch, volume_async_mod, httpx.MockTransport(mock.async_handler)
     )
-    _mock_volume_crud(monkeypatch)
+    _mock_volume_crud(monkeypatch, "asyncio_detailed")
     return await AsyncVolume.create(f"test-vol-{_generate_random_string()}")
