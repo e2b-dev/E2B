@@ -1,13 +1,10 @@
+import os
 import sys
 import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional, TypedDict, Callable, Dict, Literal
-
-from rich.console import Console
-from rich.style import Style
-from rich.text import Text
 
 from e2b.template.utils import strip_ansi_escape_codes
 
@@ -60,14 +57,56 @@ Default minimum log level to display.
 """
 DEFAULT_LEVEL: LogEntryLevel = "info"
 
+# Bell, backspace, vertical tab, form feed and carriage return would let a
+# message overwrite the timer, timestamp and level printed before it
+_CONTROL_CODES = dict.fromkeys((7, 8, 11, 12, 13))
+
+_ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
+
+
+def _enable_windows_ansi() -> bool:
+    """Turn on ANSI escape code support in the Windows console."""
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        mode = wintypes.DWORD()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        return bool(
+            kernel32.SetConsoleMode(
+                handle, mode.value | _ENABLE_VIRTUAL_TERMINAL_PROCESSING
+            )
+        )
+    except Exception:
+        return False
+
+
+def _color_enabled() -> bool:
+    force_color = os.environ.get("FORCE_COLOR")
+    if force_color is not None:
+        return force_color not in ("0", "false")
+    if "NO_COLOR" in os.environ or os.environ.get("TERM") == "dumb":
+        return False
+    return sys.stdout.isatty() and _enable_windows_ansi()
+
+
+def _style(text: str, open_code: str, close_code: str, enabled: bool) -> str:
+    return f"\x1b[{open_code}m{text}\x1b[{close_code}m" if enabled else text
+
+
 """
-Colored labels for each log level.
+Labels and ANSI color codes for each log level.
 """
-levels: Dict[LogEntryLevel, tuple[str, Style]] = {
-    "error": ("ERROR", Style(color="red")),
-    "warn": ("WARN ", Style(color="#FF4400")),
-    "info": ("INFO ", Style(color="#FF8800")),
-    "debug": ("DEBUG", Style(color="bright_black")),
+levels: Dict[LogEntryLevel, tuple[str, str]] = {
+    "error": ("ERROR", "31"),  # red
+    "warn": ("WARN ", "91"),  # bright red
+    "info": ("INFO ", "33"),  # yellow
+    "debug": ("DEBUG", "90"),  # bright black (gray)
 }
 
 """
@@ -112,13 +151,13 @@ class DefaultBuildLoggerInitialState(TypedDict):
 
 
 class DefaultBuildLogger:
-    __console = Console()
-
     __min_level: LogEntryLevel
+    __color: bool
     __state: DefaultBuildLoggerInitialState
 
     def __init__(self, min_level: Optional[LogEntryLevel] = None):
         self.__min_level = min_level if min_level is not None else DEFAULT_LEVEL
+        self.__color = _color_enabled()
         self.__reset_initial_state()
 
     def logger(self, log):
@@ -136,7 +175,7 @@ class DefaultBuildLogger:
             return
 
         formatted_line = self.__format_log_line(log)
-        self.__console.print(formatted_line)
+        print(formatted_line, flush=True)
 
         # Redraw the timer line
         self.__update_timer()
@@ -157,23 +196,14 @@ class DefaultBuildLogger:
         idx = self.__state["animation_frame"] % len(frames)
         return frames[idx]
 
-    def __format_log_line(self, line: LogEntry) -> Text:
+    def __format_log_line(self, line: LogEntry) -> str:
         timer = self.__format_timer_line().ljust(5)
-        timestamp = line.timestamp.strftime("%H:%M:%S")
-        level_text, level_style = levels.get(line.level, levels[DEFAULT_LEVEL])
+        timestamp = _style(line.timestamp.strftime("%H:%M:%S"), "2", "22", self.__color)
+        level_text, level_code = levels.get(line.level, levels[DEFAULT_LEVEL])
+        level = _style(level_text, level_code, "39", self.__color)
+        message = line.message.translate(_CONTROL_CODES)
 
-        # Build a rich Text object
-        text = Text.assemble(
-            timer,
-            " | ",
-            (timestamp, "dim"),
-            " ",
-            (level_text, level_style),
-            " ",
-            line.message,
-        )
-
-        return text
+        return f"{timer} | {timestamp} {level} {message}"
 
     def __start_timer(self):
         if not sys.stdout.isatty():
@@ -196,12 +226,11 @@ class DefaultBuildLogger:
         self.__state["animation_frame"] += 1
         jumping_squares = self.__animate_status()
 
-        timer_text = Text.assemble(
-            jumping_squares, " Building ", self.__format_timer_line()
+        print(
+            f"{jumping_squares} Building {self.__format_timer_line()}",
+            end="\r",
+            flush=True,
         )
-
-        # Print with carriage return
-        self.__console.print(timer_text, end="\r")
 
 
 def default_build_logger(
