@@ -5,12 +5,8 @@ from http import HTTPStatus
 import httpx
 import pytest
 
-from e2b.api.endpoints import (
-    get_v2_sandboxes,
-    post_sandboxes_sandbox_id_pause,
-    post_v2_sandboxes,
-)
-from e2b.api.http import UNSET, HttpClient, RawBody
+from e2b.api.client import AsyncClient, Client
+from e2b.api.http import UNSET, HttpClient, acall, call, volume_acall, volume_call
 from e2b.api.models import (
     Error,
     NewSandboxV2,
@@ -18,7 +14,7 @@ from e2b.api.models import (
     SandboxPauseRequest,
     SandboxState,
 )
-from e2b.volume.endpoints import get_path, put_file
+from e2b.volume.http import VolumeApiClient
 from e2b.volume.models import VolumeEntryStat
 from pyqwest_mock import AsyncHandlerTransport, SyncHandlerTransport, recording
 
@@ -30,8 +26,10 @@ CREATED = {
 }
 
 
-def _client(handler, requests, **kwargs):
-    return HttpClient(
+def _client(handler, requests, client_class=HttpClient, **kwargs):
+    if client_class is HttpClient:
+        kwargs.update(client_class=Client, async_client_class=AsyncClient)
+    return client_class(
         base_url="https://api.test",
         token="key",
         auth_header_name="X-API-Key",
@@ -69,8 +67,10 @@ def test_sync_json_body_and_response():
     requests = []
     client = _client(lambda _: httpx.Response(201, json=CREATED), requests)
 
-    res = post_v2_sandboxes.sync_detailed(
-        client=client, body=_create_body(), idempotency_key="idem"
+    res = call(
+        client.api.sandboxes.with_response.post_v2_sandboxes,
+        body=_create_body(),
+        idempotency_key="idem",
     )
 
     _assert_create(requests, res)
@@ -80,8 +80,10 @@ async def test_async_json_body_and_response():
     requests = []
     client = _client(lambda _: httpx.Response(201, json=CREATED), requests)
 
-    res = await post_v2_sandboxes.asyncio_detailed(
-        client=client, body=_create_body(), idempotency_key="idem"
+    res = await acall(
+        client.async_api.sandboxes.with_response.post_v2_sandboxes,
+        body=_create_body(),
+        idempotency_key="idem",
     )
 
     _assert_create(requests, res)
@@ -91,8 +93,8 @@ def test_query_parameters_use_wire_names_and_skip_unset():
     requests = []
     client = _client(lambda _: httpx.Response(200, json=[]), requests)
 
-    res = get_v2_sandboxes.sync_detailed(
-        client=client,
+    res = call(
+        client.api.sandboxes.with_response.get_v2_sandboxes,
         state=[SandboxState.RUNNING, SandboxState.PAUSED],
         started_after=datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc),
         next_token="cursor",
@@ -102,7 +104,7 @@ def test_query_parameters_use_wire_names_and_skip_unset():
 
     assert dict(requests[0].url.params) == {
         "state": "running,paused",
-        "startedAfter": "2026-01-02T00:00:00+00:00",
+        "startedAfter": "2026-01-02T00:00:00Z",
         "nextToken": "cursor",
         "limit": "5",
     }
@@ -114,11 +116,15 @@ def test_empty_bodies_do_not_fail_to_parse():
     responses = iter([httpx.Response(204), httpx.Response(409)])
     client = _client(lambda _: next(responses), requests)
 
-    ok = post_sandboxes_sandbox_id_pause.sync_detailed(
-        "sbx-test", client=client, body=SandboxPauseRequest(memory=True)
+    ok = call(
+        client.api.sandboxes.with_response.post_sandboxes_by_sandbox_id_pause,
+        sandbox_id="sbx-test",
+        body=SandboxPauseRequest(memory=True),
     )
-    conflict = post_sandboxes_sandbox_id_pause.sync_detailed(
-        "sbx-test", client=client, body=SandboxPauseRequest(memory=True)
+    conflict = call(
+        client.api.sandboxes.with_response.post_sandboxes_by_sandbox_id_pause,
+        sandbox_id="sbx-test",
+        body=SandboxPauseRequest(memory=True),
     )
 
     assert requests[0].url.path == "/sandboxes/sbx-test/pause"
@@ -137,8 +143,14 @@ def test_error_body_is_parsed_and_invalid_one_is_kept_raw():
     )
     client = _client(lambda _: next(responses), requests)
 
-    not_found = post_sandboxes_sandbox_id_pause.sync_detailed("a", client=client)
-    bad_gateway = post_sandboxes_sandbox_id_pause.sync_detailed("a", client=client)
+    not_found = call(
+        client.api.sandboxes.with_response.post_sandboxes_by_sandbox_id_pause,
+        sandbox_id="a",
+    )
+    bad_gateway = call(
+        client.api.sandboxes.with_response.post_sandboxes_by_sandbox_id_pause,
+        sandbox_id="a",
+    )
 
     assert not_found.parsed == Error(code=404, message="not found")
     assert bad_gateway.parsed is None
@@ -162,12 +174,14 @@ STAT = {
 
 async def test_raw_body_is_sent_as_is():
     requests = []
-    client = _client(lambda _: httpx.Response(200, json=STAT), requests)
+    client = _client(
+        lambda _: httpx.Response(201, json=STAT), requests, VolumeApiClient
+    )
 
-    res = await put_file.asyncio_detailed(
-        "vol-1",
-        client=client,
-        body=RawBody(payload=b"hi"),
+    res = await volume_acall(
+        client.async_api.volumes.with_response.put_volumecontent_by_volume_id_file,
+        volume_id="vol-1",
+        body=b"hi",
         path="/a.txt",
         force=True,
     )
@@ -187,10 +201,16 @@ async def test_raw_body_is_sent_as_is():
 def test_null_for_a_non_nullable_optional_field_reads_as_unset():
     requests = []
     client = _client(
-        lambda _: httpx.Response(200, json={**STAT, "target": None}), requests
+        lambda _: httpx.Response(200, json={**STAT, "target": None}),
+        requests,
+        VolumeApiClient,
     )
 
-    res = get_path.sync_detailed("vol-1", client=client, path="/a.txt")
+    res = volume_call(
+        client.api.volumes.with_response.get_volumecontent_by_volume_id_path,
+        volume_id="vol-1",
+        path="/a.txt",
+    )
 
     assert isinstance(res.parsed, VolumeEntryStat)
     assert res.parsed.target is UNSET
@@ -210,8 +230,10 @@ def test_sync_retries_rate_limited_request_with_same_body():
     requests = []
     client = _client(_rate_limited_then(201, CREATED), requests, retries=1)
 
-    res = post_v2_sandboxes.sync_detailed(
-        client=client, body=_create_body(), idempotency_key="idem"
+    res = call(
+        client.api.sandboxes.with_response.post_v2_sandboxes,
+        body=_create_body(),
+        idempotency_key="idem",
     )
 
     assert len(requests) == 2
@@ -224,8 +246,10 @@ async def test_async_retries_rate_limited_request_with_same_body():
     requests = []
     client = _client(_rate_limited_then(201, CREATED), requests, retries=1)
 
-    res = await post_v2_sandboxes.asyncio_detailed(
-        client=client, body=_create_body(), idempotency_key="idem"
+    res = await acall(
+        client.async_api.sandboxes.with_response.post_v2_sandboxes,
+        body=_create_body(),
+        idempotency_key="idem",
     )
 
     assert len(requests) == 2
@@ -237,7 +261,9 @@ def test_no_retries_returns_rate_limited_response():
     requests = []
     client = _client(_rate_limited_then(201, CREATED), requests)
 
-    res = post_v2_sandboxes.sync_detailed(client=client, body=_create_body())
+    res = call(
+        client.api.sandboxes.with_response.post_v2_sandboxes, body=_create_body()
+    )
 
     assert len(requests) == 1
     assert res.status_code == HTTPStatus.TOO_MANY_REQUESTS
@@ -250,7 +276,7 @@ def test_sync_timeout_raises_httpx_read_timeout():
     client = _client(slow, [])
 
     with pytest.raises(httpx.ReadTimeout):
-        post_v2_sandboxes.sync_detailed(client=client, body=_create_body())
+        call(client.api.sandboxes.with_response.post_v2_sandboxes, body=_create_body())
 
 
 @pytest.mark.asyncio
@@ -261,7 +287,10 @@ async def test_async_timeout_raises_httpx_read_timeout():
     client = _client(slow, [])
 
     with pytest.raises(httpx.ReadTimeout):
-        await post_v2_sandboxes.asyncio_detailed(client=client, body=_create_body())
+        await acall(
+            client.async_api.sandboxes.with_response.post_v2_sandboxes,
+            body=_create_body(),
+        )
 
 
 def test_logs_requests_and_responses(caplog):
@@ -271,7 +300,10 @@ def test_logs_requests_and_responses(caplog):
     client = _client(lambda _: httpx.Response(404), [], logger=logger)
 
     with caplog.at_level(logging.INFO, logger="e2b-test-http"):
-        post_sandboxes_sandbox_id_pause.sync_detailed("sbx-test", client=client)
+        call(
+            client.api.sandboxes.with_response.post_sandboxes_by_sandbox_id_pause,
+            sandbox_id="sbx-test",
+        )
 
     assert [(r.levelname, r.message) for r in caplog.records] == [
         ("INFO", "Request POST https://api.test/sandboxes/sbx-test/pause"),
@@ -298,7 +330,7 @@ def test_nanosecond_timestamps_are_truncated_not_rounded():
     }
     client = _client(lambda _: httpx.Response(200, json=[sandbox]), [])
 
-    res = get_v2_sandboxes.sync_detailed(client=client)
+    res = call(client.api.sandboxes.with_response.get_v2_sandboxes)
 
     assert isinstance(res.parsed, list)
     assert res.parsed[0].started_at == datetime.datetime(

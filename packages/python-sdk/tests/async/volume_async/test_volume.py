@@ -1,3 +1,4 @@
+from api_mock import patch_operation
 from e2b.api.http import convert
 from http import HTTPStatus
 from uuid import uuid4
@@ -9,10 +10,6 @@ from e2b.connection_config import ConnectionConfig
 from e2b.exceptions import NotFoundException, VolumeNotFoundException
 from e2b.api.models import VolumeAndToken
 from e2b.api.http import Response
-from e2b.api.endpoints import post_volumes as post_volumes_mod
-from e2b.api.endpoints import get_volumes as get_volumes_mod
-from e2b.api.endpoints import get_volumes_volume_id as get_volume_mod
-from e2b.api.endpoints import delete_volumes_volume_id as delete_volume_mod
 
 # In-memory store for mock volumes
 _volumes: dict[str, VolumeAndToken] = {}
@@ -23,7 +20,7 @@ def mock_volume_api(monkeypatch, test_api_key):
     monkeypatch.setenv("E2B_API_KEY", test_api_key)
     _volumes.clear()
 
-    async def mock_post_volumes(*, client, body):
+    async def mock_post_volumes(*, body):
         vol_id = str(uuid4())
         token = f"vol-token-{uuid4()}"
         vol = VolumeAndToken(volume_id=vol_id, name=body.name, token=token)
@@ -35,7 +32,7 @@ def mock_volume_api(monkeypatch, test_api_key):
             parsed=vol,
         )
 
-    async def mock_get_volumes(*, client):
+    async def mock_get_volumes():
         return Response(
             status_code=HTTPStatus(200),
             content=b"",
@@ -43,7 +40,7 @@ def mock_volume_api(monkeypatch, test_api_key):
             parsed=list(_volumes.values()),
         )
 
-    async def mock_get_volume(volume_id, *, client):
+    async def mock_get_volume(volume_id):
         vol = _volumes.get(volume_id)
         if vol is None:
             return Response(
@@ -59,7 +56,7 @@ def mock_volume_api(monkeypatch, test_api_key):
             parsed=vol,
         )
 
-    async def mock_delete_volume(volume_id, *, client):
+    async def mock_delete_volume(volume_id):
         if volume_id not in _volumes:
             return Response(
                 status_code=HTTPStatus(404),
@@ -75,10 +72,10 @@ def mock_volume_api(monkeypatch, test_api_key):
             parsed=None,
         )
 
-    monkeypatch.setattr(post_volumes_mod, "asyncio_detailed", mock_post_volumes)
-    monkeypatch.setattr(get_volumes_mod, "asyncio_detailed", mock_get_volumes)
-    monkeypatch.setattr(get_volume_mod, "asyncio_detailed", mock_get_volume)
-    monkeypatch.setattr(delete_volume_mod, "asyncio_detailed", mock_delete_volume)
+    patch_operation(monkeypatch, "post_volumes", mock_post_volumes)
+    patch_operation(monkeypatch, "get_volumes", mock_get_volumes)
+    patch_operation(monkeypatch, "get_volumes_by_volume_id", mock_get_volume)
+    patch_operation(monkeypatch, "delete_volumes_by_volume_id", mock_delete_volume)
 
 
 async def test_create_volume():
@@ -160,7 +157,7 @@ async def test_volume_per_call_proxy_overrides_instance():
 async def test_create_volume_uses_byoc_domain(monkeypatch):
     byoc_domain = "cluster.example.com"
 
-    async def mock_post(*, client, body):
+    async def mock_post(*, body):
         vol_id = str(uuid4())
         vol = convert(
             {
@@ -176,7 +173,7 @@ async def test_create_volume_uses_byoc_domain(monkeypatch):
             status_code=HTTPStatus(201), content=b"", headers={}, parsed=vol
         )
 
-    monkeypatch.setattr(post_volumes_mod, "asyncio_detailed", mock_post)
+    patch_operation(monkeypatch, "post_volumes", mock_post)
 
     vol = await AsyncVolume.create("byoc-volume")
 

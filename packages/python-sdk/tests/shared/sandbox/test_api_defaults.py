@@ -1,3 +1,4 @@
+from api_mock import patch_operation
 from e2b.api.http import to_builtins, convert
 from types import SimpleNamespace
 from typing import Any, Dict
@@ -10,13 +11,6 @@ from e2b import (
     GuestUnresponsiveException,
     InvalidArgumentException,
     Sandbox,
-)
-from e2b.api.endpoints import (
-    post_v2_sandboxes,
-    post_v_2_sandboxes_sandbox_id_connect,
-    post_sandboxes_sandbox_id_fork,
-    post_sandboxes_sandbox_id_pause,
-    post_sandboxes_sandbox_id_snapshots,
 )
 from e2b.api.models import ListedSandbox, SandboxDetail
 from e2b.api.models import Sandbox as SandboxModel
@@ -37,7 +31,7 @@ def _created_sandbox():
 
 def _sync_create_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
     request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+    patch_operation(monkeypatch, "post_v2_sandboxes", request)
 
     Sandbox.create(api_key=api_key, **kwargs)
 
@@ -46,7 +40,7 @@ def _sync_create_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
 
 async def _async_create_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
     request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+    patch_operation(monkeypatch, "post_v2_sandboxes", request)
 
     await AsyncSandbox.create(api_key=api_key, **kwargs)
 
@@ -135,7 +129,7 @@ async def test_async_create_ignores_deprecated_secure(monkeypatch, test_api_key)
 
 def _sync_fork_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
     request = Mock(return_value=SimpleNamespace(status_code=200, parsed=[]))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_fork, "sync_detailed", request)
+    patch_operation(monkeypatch, "post_sandboxes_by_sandbox_id_fork", request)
 
     Sandbox.fork("sbx-test", api_key=api_key, **kwargs)
 
@@ -144,7 +138,7 @@ def _sync_fork_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
 
 async def _async_fork_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
     request = AsyncMock(return_value=SimpleNamespace(status_code=200, parsed=[]))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_fork, "asyncio_detailed", request)
+    patch_operation(monkeypatch, "post_sandboxes_by_sandbox_id_fork", request)
 
     await AsyncSandbox.fork("sbx-test", api_key=api_key, **kwargs)
 
@@ -174,7 +168,7 @@ def test_fork_sends_the_maximum_count(monkeypatch, test_api_key):
 @pytest.mark.parametrize("count", [0, -1, 21, 101, 1.5, True, "abc"])
 def test_fork_rejects_count_outside_1_to_20(monkeypatch, test_api_key, count):
     request = Mock(return_value=SimpleNamespace(status_code=200, parsed=[]))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_fork, "sync_detailed", request)
+    patch_operation(monkeypatch, "post_sandboxes_by_sandbox_id_fork", request)
 
     with pytest.raises(
         InvalidArgumentException,
@@ -210,7 +204,7 @@ async def test_async_fork_rejects_count_outside_1_to_20(
     monkeypatch, test_api_key, count
 ):
     request = AsyncMock(return_value=SimpleNamespace(status_code=200, parsed=[]))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_fork, "asyncio_detailed", request)
+    patch_operation(monkeypatch, "post_sandboxes_by_sandbox_id_fork", request)
 
     with pytest.raises(
         InvalidArgumentException,
@@ -223,7 +217,7 @@ async def test_async_fork_rejects_count_outside_1_to_20(
 
 def _sync_pause_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
     request = Mock(return_value=SimpleNamespace(status_code=204, parsed=None))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_pause, "sync_detailed", request)
+    patch_operation(monkeypatch, "post_sandboxes_by_sandbox_id_pause", request)
 
     Sandbox.pause("sbx-test", api_key=api_key, **kwargs)
 
@@ -232,7 +226,7 @@ def _sync_pause_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
 
 async def _async_pause_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
     request = AsyncMock(return_value=SimpleNamespace(status_code=204, parsed=None))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_pause, "asyncio_detailed", request)
+    patch_operation(monkeypatch, "post_sandboxes_by_sandbox_id_pause", request)
 
     await AsyncSandbox.pause("sbx-test", api_key=api_key, **kwargs)
 
@@ -282,7 +276,7 @@ def test_pause_with_strict_requires_a_healthy_guest(monkeypatch, test_api_key):
 )
 def test_pause_rejects_an_invalid_mode(monkeypatch, test_api_key, kwargs, match):
     request = Mock()
-    monkeypatch.setattr(post_sandboxes_sandbox_id_pause, "sync_detailed", request)
+    patch_operation(monkeypatch, "post_sandboxes_by_sandbox_id_pause", request)
 
     with pytest.raises(InvalidArgumentException, match=match):
         Sandbox.pause("sbx-test", api_key=test_api_key, **kwargs)
@@ -336,7 +330,7 @@ def _snapshot_response():
 
 def test_create_snapshot_omits_memory_when_mode_unset(monkeypatch, test_api_key):
     request = Mock(return_value=_snapshot_response())
-    monkeypatch.setattr(post_sandboxes_sandbox_id_snapshots, "sync_detailed", request)
+    patch_operation(monkeypatch, "post_sandboxes_by_sandbox_id_snapshots", request)
 
     Sandbox.create_snapshot("sbx-test", api_key=test_api_key)
 
@@ -346,7 +340,7 @@ def test_create_snapshot_omits_memory_when_mode_unset(monkeypatch, test_api_key)
 @pytest.mark.parametrize("mode, memory", MODE_MEMORY)
 def test_create_snapshot_maps_mode_to_memory(monkeypatch, test_api_key, mode, memory):
     request = Mock(return_value=_snapshot_response())
-    monkeypatch.setattr(post_sandboxes_sandbox_id_snapshots, "sync_detailed", request)
+    patch_operation(monkeypatch, "post_sandboxes_by_sandbox_id_snapshots", request)
 
     Sandbox.create_snapshot("sbx-test", mode=mode, api_key=test_api_key)
 
@@ -358,9 +352,7 @@ async def test_async_create_snapshot_maps_mode_to_memory(
     monkeypatch, test_api_key, mode, memory
 ):
     request = AsyncMock(return_value=_snapshot_response())
-    monkeypatch.setattr(
-        post_sandboxes_sandbox_id_snapshots, "asyncio_detailed", request
-    )
+    patch_operation(monkeypatch, "post_sandboxes_by_sandbox_id_snapshots", request)
 
     await AsyncSandbox.create_snapshot("sbx-test", mode=mode, api_key=test_api_key)
 
@@ -369,7 +361,7 @@ async def test_async_create_snapshot_maps_mode_to_memory(
 
 def _sync_connect_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
     request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v_2_sandboxes_sandbox_id_connect, "sync_detailed", request)
+    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
 
     Sandbox.connect("sbx-test", api_key=api_key, **kwargs)
 
@@ -378,9 +370,7 @@ def _sync_connect_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
 
 async def _async_connect_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
     request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(
-        post_v_2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
-    )
+    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
 
     await AsyncSandbox.connect("sbx-test", api_key=api_key, **kwargs)
 
@@ -470,7 +460,7 @@ def _marked_snapshot_response():
 
 def test_connect_raises_guest_unresponsive(monkeypatch, test_api_key):
     request = Mock(return_value=_marked_snapshot_response())
-    monkeypatch.setattr(post_v_2_sandboxes_sandbox_id_connect, "sync_detailed", request)
+    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
 
     with pytest.raises(GuestUnresponsiveException, match='on_resume="reboot"') as exc:
         Sandbox.connect("sbx-test", api_key=test_api_key)
@@ -480,9 +470,7 @@ def test_connect_raises_guest_unresponsive(monkeypatch, test_api_key):
 
 async def test_async_connect_raises_guest_unresponsive(monkeypatch, test_api_key):
     request = AsyncMock(return_value=_marked_snapshot_response())
-    monkeypatch.setattr(
-        post_v_2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
-    )
+    patch_operation(monkeypatch, "post_v2_sandboxes_by_sandbox_id_connect", request)
 
     with pytest.raises(GuestUnresponsiveException, match='on_resume="reboot"') as exc:
         await AsyncSandbox.connect("sbx-test", api_key=test_api_key)

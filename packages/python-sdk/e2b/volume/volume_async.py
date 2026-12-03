@@ -18,17 +18,11 @@ from http import HTTPStatus
 import httpx
 
 from e2b.api import handle_api_exception
-from e2b.api.endpoints import (
-    post_volumes,
-    get_volumes,
-    get_volumes_volume_id,
-    delete_volumes_volume_id,
-)
 from e2b.api.models import (
     NewVolume as NewVolumeModel,
     Error,
 )
-from e2b.api.http import Response
+from e2b.api.http import Response, acall, volume_acall
 from e2b.api.client_async import get_api_client as get_core_api_client
 from e2b.connection_config import (
     ApiParams,
@@ -43,20 +37,12 @@ from e2b.exceptions import (
     VolumeNotFoundException,
     VolumePathNotFoundException,
 )
-from e2b.volume.endpoints import (
-    get_path,
-    get_dir,
-    post_dir,
-    delete_path,
-    patch_path,
-    put_file,
-)
 from e2b.volume.models import (
     Error as VolumeError,
     VolumecontentVolumeIDPathPatchRequest as PatchPathBody,
     VolumeEntryStat as VolumeEntryStatApi,
 )
-from e2b.api.http import RawBody as FilePayload, UNSET
+from e2b.api.http import UNSET
 from e2b.volume.client_async import get_api_client as get_volume_api_client
 from e2b.volume.client_async import (
     get_streaming_api_client as get_streaming_volume_api_client,
@@ -143,9 +129,9 @@ class AsyncVolume(ClientFactory):
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_core_api_client(config)
-        res = await post_volumes.asyncio_detailed(
+        res = await acall(
+            api_client.async_api.volumes.with_response.post_volumes,
             body=NewVolumeModel(name=name),
-            client=api_client,
         )
 
         if res.status_code >= 300:
@@ -208,9 +194,9 @@ class AsyncVolume(ClientFactory):
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_core_api_client(config)
-        res = await get_volumes_volume_id.asyncio_detailed(
-            volume_id,
-            client=api_client,
+        res = await acall(
+            api_client.async_api.volumes.with_response.get_volumes_by_volume_id,
+            volume_id=volume_id,
         )
 
         if res.status_code == 404:
@@ -247,9 +233,7 @@ class AsyncVolume(ClientFactory):
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_core_api_client(config)
-        res = await get_volumes.asyncio_detailed(
-            client=api_client,
-        )
+        res = await acall(api_client.async_api.volumes.with_response.get_volumes)
 
         if res.status_code >= 300:
             raise handle_api_exception(res, VolumeException)
@@ -272,9 +256,9 @@ class AsyncVolume(ClientFactory):
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_core_api_client(config)
-        res = await delete_volumes_volume_id.asyncio_detailed(
-            volume_id,
-            client=api_client,
+        res = await acall(
+            api_client.async_api.volumes.with_response.delete_volumes_by_volume_id,
+            volume_id=volume_id,
         )
 
         if res.status_code == 404:
@@ -300,11 +284,11 @@ class AsyncVolume(ClientFactory):
         config = self._get_volume_config(**opts)
         api_client = get_volume_api_client(config)
 
-        res = await get_dir.asyncio_detailed(
-            self._volume_id,
+        res = await volume_acall(
+            api_client.async_api.volumes.with_response.get_volumecontent_by_volume_id_dir,
+            volume_id=self._volume_id,
             path=path,
             depth=depth if depth is not None else UNSET,
-            client=api_client,
         )
 
         if res.status_code == 404:
@@ -349,14 +333,14 @@ class AsyncVolume(ClientFactory):
         config = self._get_volume_config(**opts)
         api_client = get_volume_api_client(config)
 
-        res = await post_dir.asyncio_detailed(
-            self._volume_id,
+        res = await volume_acall(
+            api_client.async_api.volumes.with_response.post_volumecontent_by_volume_id_dir,
+            volume_id=self._volume_id,
             path=path,
             uid=uid if uid is not None else UNSET,
             gid=gid if gid is not None else UNSET,
             mode=mode if mode is not None else UNSET,
             force=force if force is not None else UNSET,
-            client=api_client,
         )
 
         if res.status_code == 404:
@@ -405,10 +389,10 @@ class AsyncVolume(ClientFactory):
         config = self._get_volume_config(**opts)
         api_client = get_volume_api_client(config)
 
-        res = await get_path.asyncio_detailed(
-            self._volume_id,
+        res = await volume_acall(
+            api_client.async_api.volumes.with_response.get_volumecontent_by_volume_id_path,
+            volume_id=self._volume_id,
             path=path,
-            client=api_client,
         )
 
         if res.status_code == 404:
@@ -456,11 +440,11 @@ class AsyncVolume(ClientFactory):
             mode=mode if mode is not None else UNSET,
         )
 
-        res = await patch_path.asyncio_detailed(
-            self._volume_id,
+        res = await volume_acall(
+            api_client.async_api.volumes.with_response.patch_volumecontent_by_volume_id_path,
+            volume_id=self._volume_id,
             path=path,
             body=body,
-            client=api_client,
         )
 
         if res.status_code == 404:
@@ -668,16 +652,15 @@ class AsyncVolume(ClientFactory):
         else:
             raise ValueError(f"Unsupported data type: {type(data)}")
 
-        res = await put_file.asyncio_detailed(
-            self._volume_id,
-            # httpx accepts bytes and streamable content directly
-            body=FilePayload(payload=cast(BinaryIO, content)),
+        res = await volume_acall(
+            api_client.async_api.volumes.with_response.put_volumecontent_by_volume_id_file,
+            volume_id=self._volume_id,
+            body=cast(BinaryIO, content),
             path=path,
             uid=uid if uid is not None else UNSET,
             gid=gid if gid is not None else UNSET,
             mode=mode if mode is not None else UNSET,
             force=force if force is not None else UNSET,
-            client=api_client,
         )
 
         if res.status_code == 404:
@@ -708,10 +691,10 @@ class AsyncVolume(ClientFactory):
         config = self._get_volume_config(**opts)
         api_client = get_volume_api_client(config)
 
-        res = await delete_path.asyncio_detailed(
-            self._volume_id,
+        res = await volume_acall(
+            api_client.async_api.volumes.with_response.delete_volumecontent_by_volume_id_path,
+            volume_id=self._volume_id,
             path=path,
-            client=api_client,
         )
 
         if res.status_code == 404:

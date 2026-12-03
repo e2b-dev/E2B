@@ -34,26 +34,21 @@ class TemplateUpdateResponse(Struct):
     ]
 
 
-CPUCount: TypeAlias = Annotated[
-    int, Meta(description="CPU cores for the sandbox", ge=1)
-]
+CPUCount: TypeAlias = Annotated[int, Meta(description="CPU cores for the sandbox")]
 
 
-MemoryMB: TypeAlias = Annotated[
-    int, Meta(description="Memory for the sandbox in MiB", ge=128)
-]
+MemoryMB: TypeAlias = Annotated[int, Meta(description="Memory for the sandbox in MiB")]
 
 
 DiskSizeMB: TypeAlias = Annotated[
-    int, Meta(description="Disk size for the sandbox in MiB", ge=0)
+    int, Meta(description="Disk size for the sandbox in MiB")
 ]
 
 
 MinFreeDiskMb: TypeAlias = Annotated[
     int,
     Meta(
-        description="Requested minimum free space after the template's build steps, in MiB. Omit to use the team's default. Set to 0 to request no minimum free-disk growth. The filesystem is never shrunk, including inherited or already-larger filesystems. Growth is best effort, so filesystem metadata can leave the available space slightly below the requested minimum.",
-        ge=0,
+        description="Requested minimum free space after the template's build steps, in MiB. Omit to use the team's default. Set to 0 to request no minimum free-disk growth. The filesystem is never shrunk, including inherited or already-larger filesystems. Growth is best effort, so filesystem metadata can leave the available space slightly below the requested minimum."
     ),
 ]
 
@@ -97,7 +92,7 @@ EnvVars: TypeAlias = Any
 Mcp: TypeAlias = dict[str, Any]
 
 
-SandboxNetworkConfigHttpsPort: TypeAlias = Annotated[int, Meta(ge=1, le=65535)]
+SandboxNetworkConfigHttpsPort: TypeAlias = Annotated[int, Meta()]
 
 
 class SandboxNetworkTransform(Struct):
@@ -123,8 +118,7 @@ class SandboxEgressProxyTLSConfig(Struct):
         Annotated[
             str,
             Meta(
-                description="Name to verify the proxy certificate against, and to send as SNI. Defaults to the host part of address. Set this only when the certificate does not match the address the proxy is reached at.",
-                max_length=253,
+                description="Name to verify the proxy certificate against, and to send as SNI. Defaults to the host part of address. Set this only when the certificate does not match the address the proxy is reached at."
             ),
         ]
         | UnsetType
@@ -133,8 +127,7 @@ class SandboxEgressProxyTLSConfig(Struct):
         Annotated[
             str,
             Meta(
-                description="One or more PEM-encoded certificates to verify the proxy against, for a proxy fronted by a private CA. These replace the system trust store, which is what is used when this is omitted. The system trust store depends on the host the orchestrator runs on, so set this to get the same verification everywhere.",
-                max_length=8192,
+                description="One or more PEM-encoded certificates to verify the proxy against, for a proxy fronted by a private CA. These replace the system trust store, which is what is used when this is omitted. The system trust store depends on the host the orchestrator runs on, so set this to get the same verification everywhere."
             ),
         ]
         | UnsetType
@@ -155,9 +148,7 @@ SandboxPausedRetentionSeconds: TypeAlias = (
     Annotated[
         int,
         Meta(
-            description="Seconds a paused sandbox may stay unused before it is deleted, from 1 hour to 100 years. The clock restarts every time a run of the sandbox ends, by pause or by kill. Null means the sandbox is never deleted automatically.",
-            ge=3600,
-            le=3153600000,
+            description="Seconds a paused sandbox may stay unused before it is deleted, from 1 hour to 100 years. The clock restarts every time a run of the sandbox ends, by pause or by kill. Null means the sandbox is never deleted automatically."
         ),
     ]
     | None
@@ -394,9 +385,7 @@ class SandboxIamToken(Struct):
 
 class ResumedSandbox(Struct):
     timeout: (
-        Annotated[
-            int, Meta(description="Time to live for the sandbox in seconds.", ge=0)
-        ]
+        Annotated[int, Meta(description="Time to live for the sandbox in seconds.")]
         | UnsetType
     ) = UNSET
     cpu_count: (
@@ -438,8 +427,7 @@ class ConnectSandbox(Struct):
     timeout: Annotated[
         int,
         Meta(
-            description="Timeout in seconds from the current time after which the sandbox should expire",
-            ge=0,
+            description="Timeout in seconds from the current time after which the sandbox should expire"
         ),
     ]
     memory: (
@@ -458,8 +446,7 @@ class ConnectSandboxV2(Struct):
         Annotated[
             int,
             Meta(
-                description="Timeout in seconds from the current time after which the sandbox should expire",
-                ge=1,
+                description="Timeout in seconds from the current time after which the sandbox should expire"
             ),
         ]
         | UnsetType
@@ -503,8 +490,7 @@ class SandboxTimeoutRequest(Struct):
     timeout: Annotated[
         int,
         Meta(
-            description="Timeout in seconds from the current time after which the sandbox should expire",
-            ge=0,
+            description="Timeout in seconds from the current time after which the sandbox should expire"
         ),
     ]
 
@@ -514,9 +500,7 @@ class SandboxRefreshRequest(Struct):
         Annotated[
             int,
             Meta(
-                description="Duration for which the sandbox should be kept alive in seconds",
-                ge=0,
-                le=3600,
+                description="Duration for which the sandbox should be kept alive in seconds"
             ),
         ]
         | UnsetType
@@ -569,10 +553,7 @@ class SandboxForkRequest(Struct):
     timeout: (
         Annotated[
             int,
-            Meta(
-                description="Time to live for the new forked sandboxes in seconds.",
-                ge=0,
-            ),
+            Meta(description="Time to live for the new forked sandboxes in seconds."),
         ]
         | UnsetType
     ) = UNSET
@@ -580,9 +561,7 @@ class SandboxForkRequest(Struct):
         Annotated[
             int,
             Meta(
-                description="Number of forked sandboxes to create. All forks boot from the same snapshot, so the snapshot is captured once regardless of count. Each fork succeeds or fails independently; the outcome of each is reported in its entry of the response list.",
-                ge=1,
-                le=100,
+                description="Number of forked sandboxes to create. All forks boot from the same snapshot, so the snapshot is captured once regardless of count. Each fork succeeds or fails independently; the outcome of each is reported in its entry of the response list."
             ),
         ]
         | UnsetType
@@ -629,8 +608,7 @@ class TemplateStep(Struct):
         Annotated[
             str,
             Meta(
-                description="Hash of the files used in the step (lowercase hex SHA-256)",
-                pattern="^[0-9a-f]{64}$",
+                description="Hash of the files used in the step (lowercase hex SHA-256)"
             ),
         ]
         | UnsetType
@@ -651,8 +629,7 @@ class TemplateBuildRequestV3(Struct):
         Annotated[
             str,
             Meta(
-                description='Name of the template. Can include a tag with colon separator (e.g. "my-template" or "my-template:v1"). If tag is included, it will be treated as if the tag was provided in the tags array.',
-                max_length=128,
+                description='Name of the template. Can include a tag with colon separator (e.g. "my-template" or "my-template:v1"). If tag is included, it will be treated as if the tag was provided in the tags array.'
             ),
         ]
         | UnsetType
@@ -664,10 +641,7 @@ class TemplateBuildRequestV3(Struct):
     alias: (
         Annotated[
             str,
-            Meta(
-                description="Alias of the template. Deprecated, use name instead.",
-                max_length=128,
-            ),
+            Meta(description="Alias of the template. Deprecated, use name instead."),
         ]
         | UnsetType
     ) = UNSET
@@ -982,18 +956,14 @@ class VolumeAndToken(Struct):
 
 
 class NewVolume(Struct):
-    name: Annotated[
-        str, Meta(description="Name of the volume", pattern="^[a-zA-Z0-9_-]+$")
-    ]
+    name: Annotated[str, Meta(description="Name of the volume")]
 
 
-SecretMetadataSecretMetadataAdditionalProperty: TypeAlias = Annotated[
-    str, Meta(max_length=1024)
-]
+SecretMetadataSecretMetadataAdditionalProperty: TypeAlias = Annotated[str, Meta()]
 
 
 SecretMetadata: TypeAlias = Annotated[
-    dict[str, SecretMetadataSecretMetadataAdditionalProperty], Meta(max_length=32)
+    dict[str, SecretMetadataSecretMetadataAdditionalProperty], Meta()
 ]
 
 
@@ -1020,10 +990,7 @@ class NewSecret(Struct):
     name: Annotated[
         str,
         Meta(
-            description="Name of the secret, unique within the project. Names are lower-cased before storage and returned in that canonical form; the sec_ prefix is reserved for secret identifiers.\n",
-            max_length=128,
-            min_length=1,
-            pattern="^[a-zA-Z0-9_-]+$",
+            description="Name of the secret, unique within the project. Names are lower-cased before storage and returned in that canonical form; the sec_ prefix is reserved for secret identifiers.\n"
         ),
     ]
     value: Annotated[
@@ -1045,26 +1012,253 @@ class SecretUpdate(Struct):
     metadata: SecretMetadata | UnsetType = UNSET
 
 
+TemplateIDParameter: TypeAlias = str
+
+
+BuildIDParameter: TypeAlias = str
+
+
+SandboxIDParameter: TypeAlias = str
+
+
+TagParameter: TypeAlias = Annotated[str, Meta(description="Tag name")]
+
+
+TagQueryParameter: TypeAlias = Annotated[str, Meta()]
+
+
+TagAssignmentLimitParameter: TypeAlias = Annotated[int, Meta()]
+
+
+TagGroupsLimitParameter: TypeAlias = Annotated[int, Meta()]
+
+
+TagGroupsCursorParameter: TypeAlias = str
+
+
+TagGroupsSearchParameter: TypeAlias = Annotated[str, Meta()]
+
+
+class TagGroupsSortParameter(StrEnum):
+    LATEST_DESC = "latest_desc"
+    LATEST_ASC = "latest_asc"
+    NAME_ASC = "name_asc"
+    NAME_DESC = "name_desc"
+
+
+TagAssignmentsLimitParameter: TypeAlias = Annotated[int, Meta()]
+
+
+TagAssignmentsCursorParameter: TypeAlias = str
+
+
+PaginationLimitParameter: TypeAlias = Annotated[int, Meta()]
+
+
+PaginationNextTokenParameter: TypeAlias = str
+
+
+TemplateBuildStatusesParameter: TypeAlias = list[TemplateBuildStatus]
+
+
+TemplateBuildTagsParameter: TypeAlias = Annotated[list[str], Meta()]
+
+
+VolumeIDParameter: TypeAlias = str
+
+
+SecretIDParameter: TypeAlias = Annotated[
+    str,
+    Meta(
+        description="Identifier of the secret (sec_ prefixed), or its canonical lower-case name\n"
+    ),
+]
+
+
+IdempotencyKeyParameter: TypeAlias = Annotated[str, Meta()]
+
+
+Field429ResponseRetryAfterHeader: TypeAlias = Annotated[int, Meta()]
+
+
+ShouldRetryHeader: TypeAlias = bool
+
+
+XNextTokenHeader: TypeAlias = str
+
+
+XTotalRunningHeader: TypeAlias = int
+
+
+SandboxesGetQueryMetadataParameter: TypeAlias = str
+
+
 SandboxesGetResponse: TypeAlias = list[ListedSandbox]
+
+
+V2SandboxesPostHeaderIdempotencyKeyParameter: TypeAlias = Annotated[str, Meta()]
+
+
+V2SandboxesPostResponse429RetryAfterHeader: TypeAlias = Annotated[int, Meta()]
+
+
+V2SandboxesGetQueryMetadataParameter: TypeAlias = str
+
+
+V2SandboxesGetQueryStateParameter: TypeAlias = list[SandboxState]
+
+
+V2SandboxesGetQueryStartedAfterParameter: TypeAlias = datetime
+
+
+V2SandboxesGetQueryTemplateParameter: TypeAlias = str
 
 
 V2SandboxesGetResponse: TypeAlias = list[ListedSandbox]
 
 
+SandboxesMetricsGetQuerySandboxIdsParameter: TypeAlias = Annotated[list[str], Meta()]
+
+
+SandboxesSandboxIDLogsGetQueryStartParameter: TypeAlias = Annotated[int, Meta()]
+
+
+SandboxesSandboxIDLogsGetQueryLimitParameter: TypeAlias = Annotated[int, Meta()]
+
+
+V2SandboxesSandboxIDLogsGetQueryCursorParameter: TypeAlias = Annotated[int, Meta()]
+
+
+V2SandboxesSandboxIDLogsGetQueryLimitParameter: TypeAlias = Annotated[int, Meta()]
+
+
+V2SandboxesSandboxIDLogsGetQuerySearchParameter: TypeAlias = Annotated[str, Meta()]
+
+
+SandboxesSandboxIDMetricsGetQueryStartParameter: TypeAlias = Annotated[int, Meta()]
+
+
+SandboxesSandboxIDMetricsGetQueryEndParameter: TypeAlias = Annotated[
+    int,
+    Meta(
+        description="Unix timestamp for the end of the interval, in seconds, for which the metrics"
+    ),
+]
+
+
 SandboxesSandboxIDMetricsGetResponse: TypeAlias = list[SandboxMetric]
+
+
+SandboxesSandboxIDSnapshotsPostResponse400ShouldRetryHeader: TypeAlias = bool
+
+
+SandboxesSandboxIDSnapshotsPostResponse404ShouldRetryHeader: TypeAlias = bool
+
+
+SandboxesSandboxIDSnapshotsPostResponse409ShouldRetryHeader: TypeAlias = bool
+
+
+SandboxesSandboxIDSnapshotsPostResponse422ShouldRetryHeader: TypeAlias = bool
+
+
+SandboxesSandboxIDSnapshotsPostResponse500ShouldRetryHeader: TypeAlias = bool
+
+
+SandboxesSandboxIDSnapshotsPostResponse503ShouldRetryHeader: TypeAlias = bool
+
+
+SnapshotsGetQuerySandboxIDParameter: TypeAlias = Annotated[
+    str, Meta(description="Filter snapshots by source sandbox ID")
+]
+
+
+SnapshotsGetQueryNameParameter: TypeAlias = str
 
 
 SnapshotsGetResponse: TypeAlias = list[SnapshotInfo]
 
 
+V3TemplatesPostResponse400ShouldRetryHeader: TypeAlias = bool
+
+
+V3TemplatesPostResponse401ShouldRetryHeader: TypeAlias = bool
+
+
+V3TemplatesPostResponse403ShouldRetryHeader: TypeAlias = bool
+
+
+V3TemplatesPostResponse409ShouldRetryHeader: TypeAlias = bool
+
+
+V3TemplatesPostResponse422ShouldRetryHeader: TypeAlias = bool
+
+
+V3TemplatesPostResponse429ShouldRetryHeader: TypeAlias = bool
+
+
+V3TemplatesPostResponse429RetryAfterHeader: TypeAlias = Annotated[int, Meta()]
+
+
+V3TemplatesPostResponse500ShouldRetryHeader: TypeAlias = bool
+
+
+V3TemplatesPostResponse503ShouldRetryHeader: TypeAlias = bool
+
+
+V2TemplatesGetQueryTeamIDParameter: TypeAlias = Annotated[
+    str,
+    Meta(
+        description="Identifier of the team, as its UUID or its public project ID (prj_)"
+    ),
+]
+
+
+TemplatesTemplateIDFilesHashGetPathHashParameter: TypeAlias = Annotated[
+    str,
+    Meta(description="Hash of the files (lowercase hex SHA-256)"),
+]
+
+
+TemplatesGetQueryTeamIDParameter: TypeAlias = Annotated[
+    str,
+    Meta(
+        description="Identifier of the team, as its UUID or its public project ID (prj_)"
+    ),
+]
+
+
+TemplatesTemplateIDBuildsBuildIDStatusGetQueryLogsOffsetParameter: TypeAlias = (
+    Annotated[int, Meta()]
+)
+
+
+TemplatesTemplateIDBuildsBuildIDStatusGetQueryLimitParameter: TypeAlias = Annotated[
+    int, Meta()
+]
+
+
+TemplatesTemplateIDBuildsBuildIDLogsGetQueryCursorParameter: TypeAlias = Annotated[
+    int, Meta()
+]
+
+
+TemplatesTemplateIDBuildsBuildIDLogsGetQueryLimitParameter: TypeAlias = Annotated[
+    int, Meta()
+]
+
+
+TemplatesTagsPostResponse: TypeAlias = str
+
+
+TemplatesTagsPostResponse429RetryAfterHeader: TypeAlias = Annotated[int, Meta()]
+
+
 TemplatesTemplateIDTagsGetResponse: TypeAlias = list[TemplateTag]
 
 
-class TemplatesTemplateIDTagsGroupsGetParametersQuerySort(StrEnum):
-    LATEST_DESC = "latest_desc"
-    LATEST_ASC = "latest_asc"
-    NAME_ASC = "name_asc"
-    NAME_DESC = "name_desc"
+TemplatesAliasesAliasGetPathAliasParameter: TypeAlias = Annotated[
+    str, Meta(description="Template alias")
+]
 
 
 VolumesGetResponse: TypeAlias = list[Volume]
@@ -1087,20 +1281,14 @@ class SandboxEgressProxyConfig(Struct):
     username: (
         Annotated[
             str,
-            Meta(
-                description="Optional SOCKS5 username (RFC 1929), max 255 bytes.",
-                max_length=255,
-            ),
+            Meta(description="Optional SOCKS5 username (RFC 1929), max 255 bytes."),
         ]
         | UnsetType
     ) = UNSET
     password: (
         Annotated[
             str,
-            Meta(
-                description="Optional SOCKS5 password (RFC 1929), max 255 bytes.",
-                max_length=255,
-            ),
+            Meta(description="Optional SOCKS5 password (RFC 1929), max 255 bytes."),
         ]
         | UnsetType
     ) = UNSET
@@ -1325,20 +1513,14 @@ class TemplateBuildStartV2(Struct):
     from_image: (
         Annotated[
             str,
-            Meta(
-                description="Image to use as a base for the template build",
-                min_length=1,
-            ),
+            Meta(description="Image to use as a base for the template build"),
         ]
         | UnsetType
     ) = field(name="fromImage", default=UNSET)
     from_template: (
         Annotated[
             str,
-            Meta(
-                description="Template to use as a base for the template build",
-                min_length=1,
-            ),
+            Meta(description="Template to use as a base for the template build"),
         ]
         | UnsetType
     ) = field(name="fromTemplate", default=UNSET)
@@ -1439,8 +1621,7 @@ class SandboxNetworkConfig(Struct):
         Annotated[
             list[str],
             Meta(
-                description="DNS servers the sandbox can reach when allowOut contains a domain. Each entry must be an IPv4 address, and all traffic to it is allowed. Omit it to allow the default nameserver 8.8.8.8, or pass an empty list to allow none. This does not change the sandbox's /etc/resolv.conf.",
-                max_length=10,
+                description="DNS servers the sandbox can reach when allowOut contains a domain. Each entry must be an IPv4 address, and all traffic to it is allowed. Omit it to allow the default nameserver 8.8.8.8, or pass an empty list to allow none. This does not change the sandbox's /etc/resolv.conf."
             ),
         ]
         | UnsetType
@@ -1461,8 +1642,7 @@ class SandboxNetworkConfig(Struct):
         Annotated[
             list[SandboxNetworkConfigHttpsPort],
             Meta(
-                description="Sandbox ports that serve HTTPS rather than plaintext HTTP. Affects how the proxy reaches the service inside the sandbox; the public URL is HTTPS either way. Certificates are not verified, so self-signed ones work. The envd port (49983) cannot be listed.",
-                max_length=128,
+                description="Sandbox ports that serve HTTPS rather than plaintext HTTP. Affects how the proxy reaches the service inside the sandbox; the public URL is HTTPS either way. Certificates are not verified, so self-signed ones work. The envd port (49983) cannot be listed."
             ),
         ]
         | UnsetType
@@ -1501,8 +1681,7 @@ class SandboxNetworkUpdateConfig(Struct):
         Annotated[
             list[str],
             Meta(
-                description="DNS servers the sandbox can reach when allowOut contains a domain. Each entry must be an IPv4 address, and all traffic to it is allowed. Omit it to reset to the default nameserver 8.8.8.8, or pass an empty list to allow none. This does not change the sandbox's /etc/resolv.conf.",
-                max_length=10,
+                description="DNS servers the sandbox can reach when allowOut contains a domain. Each entry must be an IPv4 address, and all traffic to it is allowed. Omit it to reset to the default nameserver 8.8.8.8, or pass an empty list to allow none. This does not change the sandbox's /etc/resolv.conf."
             ),
         ]
         | UnsetType
@@ -1615,9 +1794,7 @@ class NewSandbox(Struct):
         str, Meta(description="Identifier of the required template")
     ] = field(name="templateID")
     timeout: (
-        Annotated[
-            int, Meta(description="Time to live for the sandbox in seconds.", ge=0)
-        ]
+        Annotated[int, Meta(description="Time to live for the sandbox in seconds.")]
         | UnsetType
     ) = UNSET
     cpu_count: (
@@ -1689,9 +1866,7 @@ class NewSandboxV2(Struct):
         str, Meta(description="Identifier of the required template")
     ] = field(name="templateID")
     timeout: (
-        Annotated[
-            int, Meta(description="Time to live for the sandbox in seconds.", ge=1)
-        ]
+        Annotated[int, Meta(description="Time to live for the sandbox in seconds.")]
         | UnsetType
     ) = UNSET
     cpu_count: (

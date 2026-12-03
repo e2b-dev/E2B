@@ -8,19 +8,6 @@ from e2b.api import (
     api_exception_from_code,
     handle_api_exception,
 )
-from e2b.api.endpoints import (
-    delete_sandboxes_sandbox_id,
-    get_sandboxes_sandbox_id,
-    get_sandboxes_sandbox_id_metrics,
-    post_v2_sandboxes,
-    post_v_2_sandboxes_sandbox_id_connect,
-    post_sandboxes_sandbox_id_fork,
-    post_sandboxes_sandbox_id_pause,
-    post_sandboxes_sandbox_id_snapshots,
-    post_sandboxes_sandbox_id_timeout,
-    put_sandboxes_sandbox_id_network,
-    put_sandboxes_sandbox_id_paused_retention,
-)
 from e2b.api.models import (
     ConnectSandboxV2,
     Error,
@@ -33,7 +20,7 @@ from e2b.api.models import (
     SandboxPausedRetentionRequest,
     SandboxVolumeMount as SandboxVolumeMountAPI,
 )
-from e2b.api.http import UNSET, Unset
+from e2b.api.http import UNSET, Unset, call
 from e2b.connection_config import ApiParams, ConnectionConfig
 from e2b.exceptions import (
     NotFoundException,
@@ -117,9 +104,9 @@ class SandboxApi(SandboxBase):
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
-        res = get_sandboxes_sandbox_id.sync_detailed(
-            sandbox_id,
-            client=api_client,
+        res = call(
+            api_client.api.sandboxes.with_response.get_sandboxes_by_sandbox_id,
+            sandbox_id=sandbox_id,
         )
 
         if res.status_code == 404:
@@ -149,9 +136,9 @@ class SandboxApi(SandboxBase):
             return True
 
         api_client = get_api_client(config)
-        res = delete_sandboxes_sandbox_id.sync_detailed(
-            sandbox_id,
-            client=api_client,
+        res = call(
+            api_client.api.sandboxes.with_response.delete_sandboxes_by_sandbox_id,
+            sandbox_id=sandbox_id,
         )
 
         if res.status_code == 404:
@@ -176,9 +163,9 @@ class SandboxApi(SandboxBase):
             return
 
         api_client = get_api_client(config)
-        res = post_sandboxes_sandbox_id_timeout.sync_detailed(
-            sandbox_id,
-            client=api_client,
+        res = call(
+            api_client.api.sandboxes.with_response.post_sandboxes_by_sandbox_id_timeout,
+            sandbox_id=sandbox_id,
             body=SandboxTimeoutRequest(timeout=timeout),
         )
 
@@ -208,9 +195,9 @@ class SandboxApi(SandboxBase):
             return
 
         api_client = get_api_client(config)
-        res = put_sandboxes_sandbox_id_paused_retention.sync_detailed(
-            sandbox_id,
-            client=api_client,
+        res = call(
+            api_client.api.sandboxes.with_response.put_sandboxes_by_sandbox_id_paused_retention,
+            sandbox_id=sandbox_id,
             body=SandboxPausedRetentionRequest(paused_retention_seconds=seconds),
         )
 
@@ -230,9 +217,9 @@ class SandboxApi(SandboxBase):
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
-        res = put_sandboxes_sandbox_id_network.sync_detailed(
-            sandbox_id,
-            client=api_client,
+        res = call(
+            api_client.api.sandboxes.with_response.put_sandboxes_by_sandbox_id_network,
+            sandbox_id=sandbox_id,
             body=build_network_update_body(network),
         )
 
@@ -292,9 +279,9 @@ class SandboxApi(SandboxBase):
         )
 
         api_client = get_api_client(config)
-        res = post_v2_sandboxes.sync_detailed(
+        res = call(
+            api_client.api.sandboxes.with_response.post_v2_sandboxes,
             body=body,
-            client=api_client,
             idempotency_key=key if key is not None else UNSET,
         )
 
@@ -330,11 +317,11 @@ class SandboxApi(SandboxBase):
             return []
 
         api_client = get_api_client(config)
-        res = get_sandboxes_sandbox_id_metrics.sync_detailed(
-            sandbox_id,
+        res = call(
+            api_client.api.sandboxes.with_response.get_sandboxes_by_sandbox_id_metrics,
+            sandbox_id=sandbox_id,
             start=int(start.timestamp()) if start else UNSET,
             end=int(end.timestamp()) if end else UNSET,
-            client=api_client,
         )
 
         if res.status_code == 404:
@@ -378,9 +365,9 @@ class SandboxApi(SandboxBase):
         config = ConnectionConfig(logger=logger, **cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
-        res = post_v_2_sandboxes_sandbox_id_connect.sync_detailed(
-            sandbox_id,
-            client=api_client,
+        res = call(
+            api_client.api.sandboxes.with_response.post_v2_sandboxes_by_sandbox_id_connect,
+            sandbox_id=sandbox_id,
             body=ConnectSandboxV2(
                 timeout=timeout if timeout is not None else UNSET,
                 memory=resume.memory,
@@ -416,9 +403,9 @@ class SandboxApi(SandboxBase):
         config = ConnectionConfig(logger=logger, **cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
-        res = post_sandboxes_sandbox_id_fork.sync_detailed(
-            sandbox_id,
-            client=api_client,
+        res = call(
+            api_client.api.sandboxes.with_response.post_sandboxes_by_sandbox_id_fork,
+            sandbox_id=sandbox_id,
             body=SandboxForkRequest(
                 timeout=timeout if timeout is not None else UNSET,
                 count=count if count is not None else UNSET,
@@ -478,9 +465,9 @@ class SandboxApi(SandboxBase):
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
-        res = post_sandboxes_sandbox_id_snapshots.sync_detailed(
-            sandbox_id,
-            client=api_client,
+        res = call(
+            api_client.api.sandboxes.with_response.post_sandboxes_by_sandbox_id_snapshots,
+            sandbox_id=sandbox_id,
             body=SandboxSnapshotRequest(
                 name=name if name else UNSET,
                 memory=resolve_snapshot_memory("mode", mode),
@@ -529,9 +516,9 @@ class SandboxApi(SandboxBase):
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
-        res = post_sandboxes_sandbox_id_pause.sync_detailed(
-            sandbox_id,
-            client=api_client,
+        res = call(
+            api_client.api.sandboxes.with_response.post_sandboxes_by_sandbox_id_pause,
+            sandbox_id=sandbox_id,
             body=SandboxPauseRequest(
                 memory=memory,
                 require_healthy_guest=True if strict else UNSET,

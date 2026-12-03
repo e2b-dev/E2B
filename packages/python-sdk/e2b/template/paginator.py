@@ -1,6 +1,6 @@
 from typing import Any, Dict, List, Optional, Union, Unpack
 
-from e2b.api import encode_path_param, handle_api_exception
+from e2b.api import handle_api_exception
 from e2b.api.models import Error
 from e2b.api.models import TemplateBuildStatus as TemplateBuildStatusModel
 from e2b.api.models import TemplateBuildWithTags as TemplateBuildWithTagsModel
@@ -71,7 +71,7 @@ class TemplateBuildPaginatorBase(PaginatorBase[TemplateBuildWithTags, ApiParams]
             raise Exception("No more items to fetch")
 
         return {
-            "template_id": encode_path_param(self._name_or_id),
+            "template_id": self._name_or_id,
             "limit": self.limit if self.limit else UNSET,
             "next_token": self._next_token if self._next_token else UNSET,
             # An empty filter is no filter, so it is left out. The client

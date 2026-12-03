@@ -1,12 +1,8 @@
 from typing import List, Unpack
 
 from e2b.api import handle_api_exception
-from e2b.api.endpoints import (
-    get_templates_template_id_builds,
-    get_v2_templates,
-)
 from e2b.api.models import Error
-from e2b.api.http import UNSET
+from e2b.api.http import UNSET, acall
 from e2b.api.client_async import get_api_client
 from e2b.connection_config import ApiParams, ConnectionConfig, merge_api_params
 from e2b.exceptions import TemplateException
@@ -46,8 +42,8 @@ class AsyncTemplatePaginator(PaginatorBase[TemplateInfo, ApiParams]):
 
         config = ConnectionConfig(**merge_api_params(self._opts, opts))
         api_client = get_api_client(config)
-        res = await get_v2_templates.asyncio_detailed(
-            client=api_client,
+        res = await acall(
+            api_client.async_api.templates.with_response.get_v2_templates,
             limit=self.limit if self.limit else UNSET,
             next_token=self._next_token if self._next_token else UNSET,
         )
@@ -94,8 +90,11 @@ class AsyncTemplateBuildPaginator(TemplateBuildPaginatorBase):
         """
         page_request = self._page_request()
         config = ConnectionConfig(**merge_api_params(self._opts, opts))
-        res = await get_templates_template_id_builds.asyncio_detailed(
-            client=get_api_client(config), **page_request
+        res = await acall(
+            get_api_client(
+                config
+            ).async_api.templates.with_response.get_templates_by_template_id_builds,
+            **page_request,
         )
 
         return self._page(res)
