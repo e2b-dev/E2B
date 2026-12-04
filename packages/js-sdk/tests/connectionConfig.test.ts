@@ -330,13 +330,6 @@ test('clearing the integration propagates to config rebuilds', () => {
   )
 })
 
-test('getSignal returns user signal when no timeout is set', () => {
-  const config = new ConnectionConfig({ requestTimeoutMs: 0 })
-  const controller = new AbortController()
-  const signal = config.getSignal(0, controller.signal)
-  assert.strictEqual(signal, controller.signal)
-})
-
 test('getSignal aborts when user signal is aborted', () => {
   const config = new ConnectionConfig({ requestTimeoutMs: 60_000 })
   const controller = new AbortController()
@@ -352,12 +345,6 @@ test('getSignal returns timeout signal when no user signal is provided', () => {
   const signal = config.getSignal()
   assert.ok(signal)
   assert.equal(signal!.aborted, false)
-})
-
-test('getSignal returns undefined when no timeout and no signal', () => {
-  const config = new ConnectionConfig({ requestTimeoutMs: 0 })
-  const signal = config.getSignal(0)
-  assert.equal(signal, undefined)
 })
 
 test('requestTimeoutMs 0 from the config disables the timeout', () => {

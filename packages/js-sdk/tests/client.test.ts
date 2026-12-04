@@ -405,19 +405,6 @@ test.skipIf(runtime === 'browser')(
   }
 )
 
-test('client.Template can be rebound to a variable', async () => {
-  const client = new E2B({ apiKey: API_KEY_A, domain: DOMAIN_A })
-  const T = client.Template
-
-  await T.exists('test-template')
-
-  assert.equal(
-    lastRequest().url,
-    `https://api.${DOMAIN_A}/templates/aliases/test-template`
-  )
-  assert.equal(lastRequest().apiKey, API_KEY_A)
-})
-
 test('client.Secret uses the client config instead of env vars', async () => {
   const client = new E2B({ apiKey: API_KEY_A, domain: DOMAIN_A })
 

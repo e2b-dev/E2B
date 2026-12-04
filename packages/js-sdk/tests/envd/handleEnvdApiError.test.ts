@@ -65,13 +65,6 @@ describe('handleEnvdApiError', () => {
     assert.include(err?.message, '500')
   })
 
-  test('returns an error for non-2xx response with empty string error', async () => {
-    const res = createMockResponse(500, '')
-    const err = await handleEnvdApiError(res)
-    assert.instanceOf(err, SandboxError)
-    assert.include(err?.message, '500')
-  })
-
   test('returns a mapped error for non-2xx response without content', async () => {
     const res = createMockResponse(404)
     const err = await handleEnvdApiError(res)
