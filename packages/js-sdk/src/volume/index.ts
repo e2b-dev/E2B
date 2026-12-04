@@ -595,20 +595,12 @@ export class Volume extends ClientFactory {
         })
 
         if (res.response.status === 404) {
-          // Cancel the unconsumed body so the pooled connection is released
-          // before we propagate.
-          if (res.response.body && !res.response.bodyUsed) {
-            await res.response.body.cancel().catch(() => {})
-          }
           cleanup()
           throw new VolumePathNotFoundError(`Path ${path} not found`)
         }
 
         const err = handleApiError(res, VolumeError)
         if (err) {
-          if (res.response.body && !res.response.bodyUsed) {
-            await res.response.body.cancel().catch(() => {})
-          }
           cleanup()
           throw err
         }
@@ -712,8 +704,7 @@ export class Volume extends ClientFactory {
           force: opts?.force,
         },
       },
-      bodySerializer: () => body,
-      body: {} as any,
+      body,
       headers: {
         'Content-Type': 'application/octet-stream',
       },
