@@ -193,47 +193,37 @@ def test_logging_event_hooks_without_logger_are_empty():
     assert make_async_logging_event_hooks(None) == {}
 
 
-def test_sync_logging_event_hooks_emit_records(caplog):
-    log = logging.getLogger("test.hooks.sync")
-    hooks = make_logging_event_hooks(log)
-
-    class _Req:
-        method = "GET"
-        url = "https://example.com/foo"
-
-    class _Resp:
-        def __init__(self, status_code):
-            self.status_code = status_code
-
-    with caplog.at_level(logging.DEBUG, logger="test.hooks.sync"):
-        hooks["request"][0](_Req())
-        hooks["response"][0](_Resp(200))
-        hooks["response"][0](_Resp(500))
-
-    levels = [(r.levelno, r.getMessage()) for r in caplog.records]
-    assert (logging.INFO, "Request GET https://example.com/foo") in levels
-    assert (logging.INFO, "Response 200") in levels
-    assert (logging.ERROR, "Response 500") in levels
+def _not_found_reply(method: str, path: str):
+    return 404, {"code": 404, "message": "sandbox not found"}, None
 
 
-async def test_async_logging_event_hooks_emit_records(caplog):
-    log = logging.getLogger("test.hooks.async")
-    hooks = make_async_logging_event_hooks(log)
+def test_api_error_responses_are_logged_as_errors(caplog):
+    with local_api_server(_not_found_reply) as server:
+        with caplog.at_level(logging.DEBUG, logger="test.api-client.error"):
+            killed = Sandbox.kill(
+                "sbx-test",
+                api_key=API_KEY,
+                api_url=server.url,
+                logger=logging.getLogger("test.api-client.error"),
+            )
 
-    class _Req:
-        method = "GET"
-        url = "https://example.com/foo"
+    assert killed is False
+    lines = _log_lines(caplog)
+    assert (logging.INFO, f"Request DELETE {server.url}/sandboxes/sbx-test") in lines
+    assert (logging.ERROR, "Response 404") in lines
 
-    class _Resp:
-        def __init__(self, status_code):
-            self.status_code = status_code
 
-    with caplog.at_level(logging.DEBUG, logger="test.hooks.async"):
-        await hooks["request"][0](_Req())
-        await hooks["response"][0](_Resp(200))
-        await hooks["response"][0](_Resp(500))
+async def test_async_api_error_responses_are_logged_as_errors(caplog):
+    with local_api_server(_not_found_reply) as server:
+        with caplog.at_level(logging.DEBUG, logger="test.api-client.error.async"):
+            killed = await AsyncSandbox.kill(
+                "sbx-test",
+                api_key=API_KEY,
+                api_url=server.url,
+                logger=logging.getLogger("test.api-client.error.async"),
+            )
 
-    levels = [(r.levelno, r.getMessage()) for r in caplog.records]
-    assert (logging.INFO, "Request GET https://example.com/foo") in levels
-    assert (logging.INFO, "Response 200") in levels
-    assert (logging.ERROR, "Response 500") in levels
+    assert killed is False
+    lines = _log_lines(caplog)
+    assert (logging.INFO, f"Request DELETE {server.url}/sandboxes/sbx-test") in lines
+    assert (logging.ERROR, "Response 404") in lines
