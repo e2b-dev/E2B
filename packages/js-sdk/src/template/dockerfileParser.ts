@@ -217,6 +217,9 @@ class DockerfileConverter {
   /** Expands the `ARG` / `ENV` values declared earlier in the Dockerfile. */
   private readonly envLex: ShellLex
   private readonly vars = new Map<string, string>()
+  /** `ARG`s declared before `FROM`: the only variables `FROM` can reference. */
+  private readonly globalArgs = new Map<string, string>()
+  private readonly fromLex: ShellLex
   private userChanged = false
   private workdirChanged = false
   private cmd?: StartCommand
@@ -229,6 +232,10 @@ class DockerfileConverter {
     this.lex = new ShellLex(escapeToken)
     this.envLex = new ShellLex(escapeToken, {
       env: this.vars,
+      skipUnsetEnv: false,
+    })
+    this.fromLex = new ShellLex(escapeToken, {
+      env: this.globalArgs,
       skipUnsetEnv: false,
     })
   }
@@ -247,6 +254,14 @@ class DockerfileConverter {
     }
 
     const fromInstruction = fromInstructions[0]
+    for (const instruction of instructions) {
+      if (
+        instruction.name === 'ARG' &&
+        instruction.startLine < fromInstruction.startLine
+      ) {
+        this.handleArg(instruction, 'from')
+      }
+    }
     const baseImage = this.handleFrom(fromInstruction)
 
     // Set the user and workdir to the Docker defaults
@@ -257,10 +272,12 @@ class DockerfileConverter {
       if (instruction.name === 'FROM') {
         continue
       }
-      if (
-        instruction.startLine < fromInstruction.startLine &&
-        instruction.name !== 'ARG'
-      ) {
+      if (instruction.startLine < fromInstruction.startLine) {
+        if (instruction.name === 'ARG') {
+          // Replay the historical ARG exports after resolving FROM.
+          this.handleArg(instruction, 'global-env')
+          continue
+        }
         throw new DockerfileSyntaxError(
           `${instruction.name} must be preceded by a FROM instruction`,
           instruction.startLine
@@ -425,7 +442,7 @@ class DockerfileConverter {
         instruction.startLine
       )
     }
-    return this.expand(instruction, args[0])
+    return this.expand(instruction, args[0], this.fromLex)
   }
 
   private handleRun(instruction: DockerfileInstruction) {
@@ -617,7 +634,10 @@ class DockerfileConverter {
     this.templateBuilder.setEnvs(envs)
   }
 
-  private handleArg(instruction: DockerfileInstruction) {
+  private handleArg(
+    instruction: DockerfileInstruction,
+    scope: 'from' | 'global-env' | 'stage' = 'stage'
+  ) {
     this.parseFlags(instruction, {})
     const { args } = instruction
     if (args.length === 0) {
@@ -636,14 +656,27 @@ class DockerfileConverter {
           instruction.startLine
         )
       }
-      const value = arg.slice(eq + 1)
-      envs[key] = eq === -1 ? '' : this.expand(instruction, value)
-      this.vars.set(
-        key,
-        eq === -1 ? '' : this.expand(instruction, value, this.envLex)
-      )
+      if (scope === 'from') {
+        if (eq !== -1) {
+          this.globalArgs.set(
+            key,
+            this.expand(instruction, arg.slice(eq + 1), this.fromLex)
+          )
+        }
+      } else if (eq !== -1) {
+        const value = arg.slice(eq + 1)
+        envs[key] = this.expand(instruction, value)
+        this.vars.set(key, this.expand(instruction, value, this.envLex))
+      } else {
+        const inherited =
+          scope === 'stage' ? (this.globalArgs.get(key) ?? '') : ''
+        envs[key] = inherited
+        this.vars.set(key, inherited)
+      }
     }
-    this.templateBuilder.setEnvs(envs)
+    if (Object.keys(envs).length > 0) {
+      this.templateBuilder.setEnvs(envs)
+    }
   }
 
   /**

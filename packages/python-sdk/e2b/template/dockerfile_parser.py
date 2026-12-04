@@ -229,6 +229,11 @@ class _DockerfileConverter:
         self._vars: Dict[str, str] = {}
         # Expands the ARG / ENV values declared earlier in the Dockerfile.
         self._env_lex = ShellLex(escape_token, env=self._vars, skip_unset_env=False)
+        # ARGs declared before FROM are the only variables FROM can reference.
+        self._global_args: Dict[str, str] = {}
+        self._from_lex = ShellLex(
+            escape_token, env=self._global_args, skip_unset_env=False
+        )
         self._user_changed = False
         self._workdir_changed = False
         self._cmd: Optional[_StartCommand] = None
@@ -242,6 +247,12 @@ class _DockerfileConverter:
             raise DockerfileSyntaxError("Dockerfile must contain a FROM instruction")
 
         from_instruction = from_instructions[0]
+        for instruction in instructions:
+            if (
+                instruction.name == "ARG"
+                and instruction.start_line < from_instruction.start_line
+            ):
+                self._handle_arg(instruction, scope="from")
         base_image = self._handle_from(from_instruction)
 
         # Set the user and workdir to the Docker defaults
@@ -251,10 +262,11 @@ class _DockerfileConverter:
         for instruction in instructions:
             if instruction.name == "FROM":
                 continue
-            if (
-                instruction.start_line < from_instruction.start_line
-                and instruction.name != "ARG"
-            ):
+            if instruction.start_line < from_instruction.start_line:
+                if instruction.name == "ARG":
+                    # Replay the historical ARG exports after resolving FROM.
+                    self._handle_arg(instruction, scope="global-env")
+                    continue
                 raise DockerfileSyntaxError(
                     f"{instruction.name} must be preceded by a FROM instruction",
                     instruction.start_line,
@@ -379,7 +391,7 @@ class _DockerfileConverter:
                 "FROM requires either one or three arguments",
                 instruction.start_line,
             )
-        return self._expand(instruction, args[0])
+        return self._expand(instruction, args[0], self._from_lex)
 
     def _handle_run(self, instruction: DockerfileInstruction) -> None:
         self._parse_flags(instruction, _RUN_FLAGS)
@@ -545,7 +557,12 @@ class _DockerfileConverter:
             self._vars[key] = self._expand(instruction, args[i + 1], self._env_lex)
         self._template_builder.set_envs(envs)
 
-    def _handle_arg(self, instruction: DockerfileInstruction) -> None:
+    def _handle_arg(
+        self,
+        instruction: DockerfileInstruction,
+        *,
+        scope: Literal["from", "global-env", "stage"] = "stage",
+    ) -> None:
         self._parse_flags(instruction, {})
         args = instruction.args
         if not args:
@@ -560,11 +577,20 @@ class _DockerfileConverter:
                 raise DockerfileSyntaxError(
                     "ARG names can not be blank", instruction.start_line
                 )
-            envs[key] = self._expand(instruction, value) if sep else ""
-            self._vars[key] = (
-                self._expand(instruction, value, self._env_lex) if sep else ""
-            )
-        self._template_builder.set_envs(envs)
+            if scope == "from":
+                if sep:
+                    self._global_args[key] = self._expand(
+                        instruction, value, self._from_lex
+                    )
+            elif sep:
+                envs[key] = self._expand(instruction, value)
+                self._vars[key] = self._expand(instruction, value, self._env_lex)
+            else:
+                inherited = self._global_args.get(key, "") if scope == "stage" else ""
+                envs[key] = inherited
+                self._vars[key] = inherited
+        if envs:
+            self._template_builder.set_envs(envs)
 
     def _apply_start_cmd(self) -> None:
         """
