@@ -27,9 +27,9 @@ class SecretInfo:
     placeholder: Optional[str] = None
     """
     String that stands for the secret in sandbox environment variables and
-    network rule headers. Returned only by ``get_info`` called with a
-    secret ID. Treat a randomized
-    placeholder like a credential.
+    network rule headers. Returned by ``create`` and, for a caller with
+    write access, by ``get_info``. Treat a randomized placeholder like a
+    credential.
     """
 
     @classmethod

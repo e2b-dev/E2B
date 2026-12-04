@@ -63,11 +63,13 @@ def mock_secret_api(monkeypatch, test_api_key):
             if body.randomized_placeholder is True
             else f"${{e2b.secrets.{secret.name}}}"
         )
+        created = copy.copy(secret)
+        created.placeholder = _placeholders[secret.secret_id]
         return Response(
             status_code=HTTPStatus(201),
             content=b"",
             headers={},
-            parsed=secret,
+            parsed=created,
         )
 
     def mock_get_secrets(*, client, limit=UNSET, next_token=UNSET):
@@ -89,14 +91,7 @@ def mock_secret_api(monkeypatch, test_api_key):
         secret = _find_secret(secret_id)
         if secret is None:
             return _not_found()
-        if include_placeholder is True and not secret_id.startswith("sec_"):
-            return Response(
-                status_code=HTTPStatus(400),
-                content=b"",
-                headers={},
-                parsed=None,
-            )
-        if include_placeholder is True:
+        if include_placeholder is not False:
             secret = copy.copy(secret)
             secret.placeholder = _placeholders[secret.secret_id]
         return Response(
@@ -173,7 +168,7 @@ def test_get_secret_info():
 
     by_name = Secret.get_info("lookup-key")
     assert by_name.secret_id == created.secret_id
-    assert by_name.placeholder is None
+    assert by_name.placeholder == "${e2b.secrets.lookup-key}"
 
 
 def test_get_info_nonexistent_secret():
@@ -215,29 +210,37 @@ def test_destroy_nonexistent_secret():
 
 
 def test_fill_name_reference():
-    info = Secret.create("openai-api-key", "sk-test")
+    created = Secret.create("openai-api-key", "sk-test")
 
-    assert info.placeholder is None
-    assert Secret.fill(info) == "${e2b.secrets.openai-api-key}"
+    assert created.placeholder == "${e2b.secrets.openai-api-key}"
+    assert Secret.fill(created) == "${e2b.secrets.openai-api-key}"
+
+
+def test_fill_name_reference_without_placeholder():
+    Secret.create("openai-api-key", "sk-test")
+    [listed] = Secret.list().next_items()
+
+    assert listed.placeholder is None
+    assert Secret.fill(listed) == "${e2b.secrets.openai-api-key}"
 
 
 def test_fill_randomized_placeholder():
     created = Secret.create("random-key", "value", randomized_placeholder=True)
     assert created.randomized_placeholder is True
-    assert created.placeholder is None
+    assert created.placeholder is not None
+    assert created.placeholder.startswith("${e2b.secrets.v2.")
+    assert Secret.fill(created) == created.placeholder
 
-    info = Secret.get_info(created.secret_id)
-
-    assert info.placeholder is not None
-    assert info.placeholder.startswith("${e2b.secrets.v2.")
-    assert Secret.fill(info) == info.placeholder
+    info = Secret.get_info("random-key")
+    assert Secret.fill(info) == created.placeholder
 
 
 def test_fill_missing_randomized_placeholder_raises():
-    created = Secret.create("random-key", "value", randomized_placeholder=True)
+    Secret.create("random-key", "value", randomized_placeholder=True)
+    [listed] = Secret.list().next_items()
 
     with pytest.raises(InvalidArgumentException):
-        Secret.fill(created)
+        Secret.fill(listed)
 
 
 def test_fill_secret_name():

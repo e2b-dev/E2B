@@ -13,7 +13,7 @@ from ...types import UNSET, Response, Unset
 def _get_kwargs(
     secret_id: str,
     *,
-    include_placeholder: Union[Unset, bool] = False,
+    include_placeholder: Union[Unset, bool] = UNSET,
 ) -> dict[str, Any]:
     params: dict[str, Any] = {}
 
@@ -94,17 +94,17 @@ def sync_detailed(
     secret_id: str,
     *,
     client: AuthenticatedClient,
-    include_placeholder: Union[Unset, bool] = False,
+    include_placeholder: Union[Unset, bool] = UNSET,
 ) -> Response[Union[Error, Secret]]:
     """Get a secret
 
-     Get one secret's metadata by ID or name. To retrieve its placeholder, use the ID returned at
-    creation.
+     Get one secret by ID or name. A caller with write access also receives the placeholder unless
+    includePlaceholder is false. A read-only caller receives metadata only.
 
     Args:
         secret_id (str): Identifier of the secret (sec_ prefixed), or its canonical lower-case
             name
-        include_placeholder (Union[Unset, bool]):  Default: False.
+        include_placeholder (Union[Unset, bool]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -130,17 +130,17 @@ def sync(
     secret_id: str,
     *,
     client: AuthenticatedClient,
-    include_placeholder: Union[Unset, bool] = False,
+    include_placeholder: Union[Unset, bool] = UNSET,
 ) -> Optional[Union[Error, Secret]]:
     """Get a secret
 
-     Get one secret's metadata by ID or name. To retrieve its placeholder, use the ID returned at
-    creation.
+     Get one secret by ID or name. A caller with write access also receives the placeholder unless
+    includePlaceholder is false. A read-only caller receives metadata only.
 
     Args:
         secret_id (str): Identifier of the secret (sec_ prefixed), or its canonical lower-case
             name
-        include_placeholder (Union[Unset, bool]):  Default: False.
+        include_placeholder (Union[Unset, bool]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -161,17 +161,17 @@ async def asyncio_detailed(
     secret_id: str,
     *,
     client: AuthenticatedClient,
-    include_placeholder: Union[Unset, bool] = False,
+    include_placeholder: Union[Unset, bool] = UNSET,
 ) -> Response[Union[Error, Secret]]:
     """Get a secret
 
-     Get one secret's metadata by ID or name. To retrieve its placeholder, use the ID returned at
-    creation.
+     Get one secret by ID or name. A caller with write access also receives the placeholder unless
+    includePlaceholder is false. A read-only caller receives metadata only.
 
     Args:
         secret_id (str): Identifier of the secret (sec_ prefixed), or its canonical lower-case
             name
-        include_placeholder (Union[Unset, bool]):  Default: False.
+        include_placeholder (Union[Unset, bool]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -195,17 +195,17 @@ async def asyncio(
     secret_id: str,
     *,
     client: AuthenticatedClient,
-    include_placeholder: Union[Unset, bool] = False,
+    include_placeholder: Union[Unset, bool] = UNSET,
 ) -> Optional[Union[Error, Secret]]:
     """Get a secret
 
-     Get one secret's metadata by ID or name. To retrieve its placeholder, use the ID returned at
-    creation.
+     Get one secret by ID or name. A caller with write access also receives the placeholder unless
+    includePlaceholder is false. A read-only caller receives metadata only.
 
     Args:
         secret_id (str): Identifier of the secret (sec_ prefixed), or its canonical lower-case
             name
-        include_placeholder (Union[Unset, bool]):  Default: False.
+        include_placeholder (Union[Unset, bool]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -63,11 +63,13 @@ def mock_secret_api(monkeypatch, test_api_key):
             if body.randomized_placeholder is True
             else f"${{e2b.secrets.{secret.name}}}"
         )
+        created = copy.copy(secret)
+        created.placeholder = _placeholders[secret.secret_id]
         return Response(
             status_code=HTTPStatus(201),
             content=b"",
             headers={},
-            parsed=secret,
+            parsed=created,
         )
 
     async def mock_get_secrets(*, client, limit=UNSET, next_token=UNSET):
@@ -89,14 +91,7 @@ def mock_secret_api(monkeypatch, test_api_key):
         secret = _find_secret(secret_id)
         if secret is None:
             return _not_found()
-        if include_placeholder is True and not secret_id.startswith("sec_"):
-            return Response(
-                status_code=HTTPStatus(400),
-                content=b"",
-                headers={},
-                parsed=None,
-            )
-        if include_placeholder is True:
+        if include_placeholder is not False:
             secret = copy.copy(secret)
             secret.placeholder = _placeholders[secret.secret_id]
         return Response(
@@ -175,7 +170,7 @@ async def test_get_secret_info():
 
     by_name = await AsyncSecret.get_info("lookup-key")
     assert by_name.secret_id == created.secret_id
-    assert by_name.placeholder is None
+    assert by_name.placeholder == "${e2b.secrets.lookup-key}"
 
 
 async def test_get_info_nonexistent_secret():
@@ -217,10 +212,18 @@ async def test_destroy_nonexistent_secret():
 
 
 async def test_fill_name_reference():
-    info = await AsyncSecret.create("openai-api-key", "sk-test")
+    created = await AsyncSecret.create("openai-api-key", "sk-test")
 
-    assert info.placeholder is None
-    assert AsyncSecret.fill(info) == "${e2b.secrets.openai-api-key}"
+    assert created.placeholder == "${e2b.secrets.openai-api-key}"
+    assert AsyncSecret.fill(created) == "${e2b.secrets.openai-api-key}"
+
+
+async def test_fill_name_reference_without_placeholder():
+    await AsyncSecret.create("openai-api-key", "sk-test")
+    [listed] = await AsyncSecret.list().next_items()
+
+    assert listed.placeholder is None
+    assert AsyncSecret.fill(listed) == "${e2b.secrets.openai-api-key}"
 
 
 async def test_fill_randomized_placeholder():
@@ -228,22 +231,20 @@ async def test_fill_randomized_placeholder():
         "random-key", "value", randomized_placeholder=True
     )
     assert created.randomized_placeholder is True
-    assert created.placeholder is None
+    assert created.placeholder is not None
+    assert created.placeholder.startswith("${e2b.secrets.v2.")
+    assert AsyncSecret.fill(created) == created.placeholder
 
-    info = await AsyncSecret.get_info(created.secret_id)
-
-    assert info.placeholder is not None
-    assert info.placeholder.startswith("${e2b.secrets.v2.")
-    assert AsyncSecret.fill(info) == info.placeholder
+    info = await AsyncSecret.get_info("random-key")
+    assert AsyncSecret.fill(info) == created.placeholder
 
 
 async def test_fill_missing_randomized_placeholder_raises():
-    created = await AsyncSecret.create(
-        "random-key", "value", randomized_placeholder=True
-    )
+    await AsyncSecret.create("random-key", "value", randomized_placeholder=True)
+    [listed] = await AsyncSecret.list().next_items()
 
     with pytest.raises(InvalidArgumentException):
-        AsyncSecret.fill(created)
+        AsyncSecret.fill(listed)
 
 
 def test_fill_secret_name():

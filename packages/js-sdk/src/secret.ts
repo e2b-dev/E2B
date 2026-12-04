@@ -12,12 +12,7 @@ import {
 import { Paginator } from './paginator'
 import type { SandboxIamToken } from './sandbox/sandboxApi'
 
-const SECRET_ID_PREFIX = 'sec_'
 const INVALID_SECRET_NAME_CHARS = /[{}\p{Cc}]/u
-
-function isSecretId(selector: string): boolean {
-  return selector.trim().toLowerCase().startsWith(SECRET_ID_PREFIX)
-}
 
 function validateSecretName(name: string): void {
   if (name.length === 0 || INVALID_SECRET_NAME_CHARS.test(name)) {
@@ -62,8 +57,8 @@ export interface SecretInfo {
   randomizedPlaceholder?: boolean
   /**
    * String that stands for the secret in sandbox environment variables and
-   * network rule headers. Returned only by {@link Secret.getInfo} called
-   * with a secret ID. Treat a randomized
+   * network rule headers. Returned by {@link Secret.create} and, for a caller
+   * with write access, by {@link Secret.getInfo}. Treat a randomized
    * placeholder like a credential.
    */
   placeholder?: string
@@ -77,7 +72,7 @@ export interface SecretCreateOpts extends ConnectionOpts {
   /**
    * Give the secret a randomized placeholder instead of its name reference.
    * The secret resolves only through that placeholder, which updates cannot
-   * change. Retrieve it with {@link Secret.getInfo} and the secret's ID.
+   * change. It is returned with the created secret.
    *
    * @default false
    */
@@ -273,12 +268,11 @@ export class Secret extends ClientFactory {
   /**
    * Get a secret's metadata.
    *
-   * @param secret secret ID or name. Only a lookup by ID returns the
-   * placeholder, and it requires write access to the project.
+   * @param secret secret ID or name.
    * @param opts connection options.
    *
    * @returns the secret's ID, name, current version, metadata, and creation
-   * and update times, plus its placeholder when looked up by ID.
+   * and update times, plus its placeholder for a caller with write access.
    */
   static async getInfo(
     secret: string,
@@ -292,9 +286,6 @@ export class Secret extends ClientFactory {
       params: {
         path: {
           secretID: secret,
-        },
-        query: {
-          includePlaceholder: isSecretId(secret) || undefined,
         },
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
@@ -403,8 +394,7 @@ export class Secret extends ClientFactory {
    * Given a {@link SecretInfo}, uses its `placeholder` when present. Otherwise,
    * or given a secret name, falls back to the name reference,
    * `${e2b.secrets.<name>}`, which a secret with a randomized placeholder does
-   * not resolve through — fetch that secret with `Secret.getInfo(secretId)`
-   * first.
+   * not resolve through.
    *
    * This makes no network call.
    *
@@ -419,8 +409,7 @@ export class Secret extends ClientFactory {
    * const secret = await Secret.create('openai-api-key', 'sk-...', {
    *   randomizedPlaceholder: true,
    * })
-   * const info = await Secret.getInfo(secret.secretId)
-   * Secret.fill(info)
+   * Secret.fill(secret)
    * // '${e2b.secrets.v2.<random>}'
    * ```
    */

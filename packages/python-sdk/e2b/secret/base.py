@@ -13,12 +13,7 @@ class SecretPaginatorBase(PaginatorBase[SecretInfo, ApiParams]):
     pass
 
 
-SECRET_ID_PREFIX = "sec_"
 INVALID_SECRET_NAME_CHARS = re.compile(r"[{}\x00-\x1f\x7f-\x9f]")
-
-
-def _is_secret_id(selector: str) -> bool:
-    return selector.strip().lower().startswith(SECRET_ID_PREFIX)
 
 
 def _validate_secret_name(name: str) -> None:
@@ -48,8 +43,7 @@ class SecretBase(ClientFactory):
         Given a ``SecretInfo``, uses its ``placeholder`` when present.
         Otherwise, or given a secret name, falls back to the name reference,
         ``${e2b.secrets.<name>}``, which a secret with a randomized
-        placeholder does not resolve through — fetch that secret with
-        ``Secret.get_info(secret_id)`` first.
+        placeholder does not resolve through.
 
         This makes no network call.
 
@@ -61,8 +55,7 @@ class SecretBase(ClientFactory):
         Example:
         ```python
         secret = Secret.create("openai-api-key", "sk-...", randomized_placeholder=True)
-        info = Secret.get_info(secret.secret_id)
-        Secret.fill(info)
+        Secret.fill(secret)
         # '${e2b.secrets.v2.<random>}'
         ```
         """
