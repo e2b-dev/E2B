@@ -3,7 +3,6 @@ import {
   ClientFactory,
   ConnectionConfig,
   ConnectionOpts,
-  DEFAULT_SANDBOX_TIMEOUT_MS,
 } from '../connectionConfig'
 import { compareVersions } from 'compare-versions'
 import { ALL_TRAFFIC } from './network'
@@ -16,7 +15,9 @@ import {
   TemplateError,
 } from '../errors'
 import { Paginator } from '../paginator'
+import { resolveIdempotencyKey } from '../retry'
 import { timeoutToSeconds } from '../utils'
+import { deleteTemplate } from '../template/buildApi'
 import type { Volume } from '../volume'
 import type { McpServer as BaseMcpServer } from './mcp'
 
@@ -168,6 +169,7 @@ export type SandboxNetworkSelector =
  *       address: 'proxy.example.com:1080',
  *       username: 'proxy-user',
  *       password: 'proxy-password',
+ *       tls: true,
  *     },
  *   },
  * })
@@ -199,18 +201,59 @@ export type SandboxEgressProxyOpts = {
    * {@link SandboxEgressProxyOpts.username}.
    */
   password?: string
+
+  /**
+   * Connect to the proxy over TLS. The SOCKS5 handshake, credentials, and
+   * tunneled traffic run inside the TLS session; TLS protects only the hop to
+   * the proxy. The certificate is always verified, TLS 1.2 or newer is
+   * required, and failures never fall back to plaintext.
+   *
+   * Set to `true` to use the system trust store and the host part of `address`
+   * for SNI. Passing an object also enables TLS, with optional custom
+   * `serverName` and `caCert`.
+   */
+  tls?: boolean | SandboxEgressProxyTLSOpts
+}
+
+/**
+ * TLS settings for the connection to a BYOP SOCKS5 proxy.
+ */
+export type SandboxEgressProxyTLSOpts = {
+  /**
+   * Name to verify the proxy certificate against and send as SNI, up to 253
+   * characters. Defaults to the host part of `address`; set this only when the
+   * certificate does not match the address.
+   */
+  serverName?: string
+
+  /**
+   * One or more PEM CA certificates, up to 8192 bytes. This replaces the
+   * system trust store rather than adding to it.
+   */
+  caCert?: string
 }
 
 /**
  * Egress proxy as returned by the sandbox info endpoint. Mirrors
- * {@link SandboxEgressProxyOpts} without `password` — the API never returns
- * it.
+ * {@link SandboxEgressProxyOpts} without `password` or `caCert` — the API
+ * never returns them.
  */
 export type SandboxEgressProxyInfo = {
   /** See {@link SandboxEgressProxyOpts.address}. */
   address: string
   /** See {@link SandboxEgressProxyOpts.username}. */
   username?: string
+  /** Set when TLS to the proxy is on. */
+  tls?: SandboxEgressProxyTLSInfo
+}
+
+/**
+ * TLS status for the egress proxy connection. The CA certificate is never
+ * returned by the API.
+ */
+export type SandboxEgressProxyTLSInfo = {
+  /** See {@link SandboxEgressProxyTLSOpts.serverName}. */
+  serverName?: string
 }
 
 export type SandboxNetworkOpts = {
@@ -286,7 +329,7 @@ export type SandboxNetworkOpts = {
    * connection is dialed. Omit it to send the sandbox's traffic out directly.
    *
    * Available on E2B Cloud and in BYOC deployments; a sandbox that names a
-   * proxy on a deployment built from the open source `e2b-dev/infra`
+   * proxy on a deployment built from the open source `e2b-dev/runtime`
    * repository is rejected as unsupported.
    *
    * @example
@@ -304,10 +347,56 @@ export type SandboxNetworkOpts = {
   egressProxy?: SandboxEgressProxyOpts
 
   /**
-   * Specify if the sandbox URLs should be accessible only with authentication.
-   * @default true
+   * DNS servers the sandbox can reach when {@link allowOut} contains a
+   * domain. Each entry must be an IPv4 address (up to 10 entries), and all traffic to it is
+   * allowed.
+   *
+   * Leave it out to allow the default nameserver `8.8.8.8`. Pass a list to
+   * allow those servers instead, or `[]` to allow none. Allowed domains still
+   * work without a reachable server, since they are matched by name, not by
+   * IP; add the names you need to `/etc/hosts`.
+   *
+   * This only opens the firewall. It does not change the sandbox's
+   * `/etc/resolv.conf`, which still points at `8.8.8.8`, so write your own
+   * servers there too. With no domain in {@link allowOut} it has no effect.
+   *
+   * @default ['8.8.8.8']
+   *
+   * @example
+   * ```ts
+   * await Sandbox.create({
+   *   network: {
+   *     allowOut: ['api.example.com'],
+   *     denyOut: ({ allTraffic }) => [allTraffic],
+   *     dnsServers: ['1.1.1.1'],
+   *   },
+   * })
+   * ```
+   */
+  dnsServers?: string[]
+
+  /**
+   * Controls whether sandbox URLs are publicly accessible or require authentication.
+   * When omitted, the server applies its default.
    */
   allowPublicTraffic?: boolean
+
+  /**
+   * Whether services listening only on loopback (`127.0.0.1`, `localhost`, `::1`)
+   * inside the sandbox are reachable through sandbox URLs. Services listening on
+   * all interfaces are reachable either way.
+   *
+   * When omitted, the project's default applies, which is `true` unless the
+   * project changed it. `false` needs a template built with envd 0.12.0 or newer:
+   * for an older template the create is refused until the template is rebuilt.
+   * The sandbox keeps the value through pause and resume.
+   *
+   * @example
+   * ```ts
+   * await Sandbox.create({ network: { exposeLocalhostPorts: false } })
+   * ```
+   */
+  exposeLocalhostPorts?: boolean
 
   /** Specify host mask which will be used for all sandbox requests in the header.
    * You can use the ${PORT} variable that will be replaced with the actual port number of the service.
@@ -347,7 +436,15 @@ export type SandboxNetworkInfo = {
    * is missing.
    */
   egressProxy?: SandboxEgressProxyInfo
+  /**
+   * DNS servers the sandbox can reach when `allowOut` contains a domain. See
+   * {@link SandboxNetworkOpts.dnsServers}. Missing means the default,
+   * `8.8.8.8`.
+   */
+  dnsServers?: string[]
   allowPublicTraffic?: boolean
+  /** See {@link SandboxNetworkOpts.exposeLocalhostPorts}. */
+  exposeLocalhostPorts?: boolean
   maskRequestHost?: string
   httpsPorts?: number[]
 }
@@ -378,8 +475,17 @@ export type SandboxNetworkUpdate = {
    * traffic out directly — even when the update was only meant to change the
    * allow and deny lists. Repeat it in every update that should keep
    * tunneling.
+   *
+   * The same replace semantics apply to `tls`: an update that repeats
+   * `address` but omits `tls` keeps tunneling without TLS.
    */
   egressProxy?: SandboxEgressProxyOpts
+  /**
+   * See {@link SandboxNetworkOpts.dnsServers}. Leaving it out resets it to
+   * the default, `8.8.8.8`, like the other fields, so repeat a custom list in
+   * every update that should keep it.
+   */
+  dnsServers?: string[]
   /**
    * Allow sandbox to access the internet. When set to `false`, it behaves the
    * same as specifying `denyOut: ['0.0.0.0/0']` in the network config.
@@ -426,13 +532,55 @@ export interface SandboxIamOpts {
 }
 
 /**
+ * What a pause or snapshot persists.
+ *
+ * - `'full'`: the filesystem and the memory (running processes, in-memory
+ *   state and open connections); resuming restores the sandbox exactly where
+ *   it left off.
+ * - `'filesystem'`: only the filesystem. Smaller and faster to take; resuming
+ *   (or creating a sandbox from the snapshot) cold-boots it from disk, without
+ *   the running processes, in-memory state and open connections.
+ */
+export type SnapshotMode = 'full' | 'filesystem'
+
+const SNAPSHOT_MODES: readonly SnapshotMode[] = ['full', 'filesystem']
+
+/**
+ * Resolve `mode` (or the deprecated `keepMemory`) into the API's `memory`
+ * flag. Unset, it stays `undefined` so the API default (currently a full
+ * snapshot) applies. `field` names the option in error messages.
+ */
+function snapshotMemory(
+  field: string,
+  mode: SnapshotMode | undefined,
+  keepMemory?: boolean
+): boolean | undefined {
+  // `!= null` also skips an explicit `null` from untyped callers.
+  if (mode != null && keepMemory != null) {
+    throw new InvalidArgumentError(
+      `Pass either ${field} or the deprecated keepMemory, not both.`
+    )
+  }
+  if (mode == null) {
+    return keepMemory ?? undefined
+  }
+  // Re-check at runtime for callers that bypass the type.
+  if (!SNAPSHOT_MODES.includes(mode)) {
+    throw new InvalidArgumentError(
+      `${field} must be one of: ${SNAPSHOT_MODES.join(', ')} (got ${JSON.stringify(mode)}).`
+    )
+  }
+  return mode === 'full'
+}
+
+/**
  * What happens when the sandbox timeout is reached. Either the bare action
  * (`'pause'` / `'kill'`), or an object form that also controls the pause
- * snapshot kind via `keepMemory`.
+ * snapshot kind via `mode`.
  *
- * The object form is a discriminated union on `action`: `keepMemory` is only
- * accepted alongside `action: 'pause'`. Passing `keepMemory` with
- * `action: 'kill'` is a compile-time type error.
+ * The object form is a discriminated union on `action`: `mode` is only
+ * accepted alongside `action: 'pause'`. Passing `mode` with `action: 'kill'`
+ * is a compile-time type error.
  */
 export type SandboxOnTimeout =
   | 'pause'
@@ -442,22 +590,27 @@ export type SandboxOnTimeout =
       action: 'pause'
 
       /**
-       * Whether the timeout auto-pause keeps a full memory snapshot.
+       * What the timeout auto-pause persists.
        *
-       * When `false`, the auto-pause drops the in-memory state and persists only
-       * the filesystem (a filesystem-only snapshot); resuming such a sandbox
-       * cold-boots (reboots) it from disk, losing running processes and open
-       * connections.
+       * With `'filesystem'`, the auto-pause drops the in-memory state and
+       * persists only the filesystem; resuming such a sandbox cold-boots
+       * (reboots) it from disk, losing running processes and open connections.
        *
-       * Cannot be combined with `autoResume`: auto-resume wakes a paused sandbox
-       * on inbound traffic by restoring its memory snapshot in place, so the
-       * request that woke it hits an already-running process. A filesystem-only
-       * snapshot has no memory to restore — resuming cold-boots it — so it can't
-       * be woken transparently by traffic and must be resumed explicitly via
-       * `connect()`.
+       * `'filesystem'` cannot be combined with `autoResume`: auto-resume wakes a
+       * paused sandbox on inbound traffic by restoring its memory snapshot in
+       * place, so the request that woke it hits an already-running process. A
+       * filesystem-only snapshot has no memory to restore — resuming cold-boots
+       * it — so it can't be woken transparently by traffic and must be resumed
+       * explicitly via `connect()`.
        *
-       * Left unset, the flag is omitted from the create request and the API's own
-       * default (currently enabled) applies.
+       * Left unset, the mode is omitted from the create request and the API's
+       * own default (currently `'full'`) applies.
+       */
+      mode?: SnapshotMode
+
+      /**
+       * @deprecated Use `mode` instead: `keepMemory: false` is
+       * `mode: 'filesystem'`, `keepMemory: true` is `mode: 'full'`.
        */
       keepMemory?: boolean
     }
@@ -469,7 +622,7 @@ export type SandboxOnTimeout =
 export type SandboxLifecycle = {
   /**
    * Action to take when sandbox timeout is reached. Accepts either `'pause'` /
-   * `'kill'`, or `{ action, keepMemory }` to also control the pause snapshot kind.
+   * `'kill'`, or `{ action, mode }` to also control the pause snapshot kind.
    * Omitted from the create request when unset, leaving the API's default
    * (currently `kill`) in effect.
    *
@@ -482,11 +635,32 @@ export type SandboxLifecycle = {
    *
    * Leave unset to let the API pick the behavior. Set `false` to opt out
    * explicitly and keep auto-resume off even if the API's default changes.
-   * Can be `true` only when `onTimeout` is `pause`. Not supported when
-   * `keepMemory` is `false` (a filesystem-only snapshot must be resumed
+   * Can be `true` only when `onTimeout` is `pause`. Not supported with
+   * `mode: 'filesystem'` (a filesystem-only snapshot must be resumed
    * explicitly via `connect()`).
    */
   autoResume?: boolean
+
+  /**
+   * How long the sandbox may stay paused and unused before it is deleted, in
+   * **milliseconds**. Must be a whole number of seconds, from 1 hour
+   * (`3_600_000`) to 100 years (`3_153_600_000_000`).
+   *
+   * The clock restarts every time a run of the sandbox ends, by pause or by
+   * kill. Leave unset to keep the sandbox until it is deleted explicitly.
+   * Change it later with {@link SandboxApi.setPausedRetention}.
+   *
+   * @throws {@link InvalidArgumentError} if the value is not a whole number of
+   * seconds. The API refuses a value outside the range.
+   *
+   * @example
+   * ```ts
+   * await Sandbox.create({
+   *   lifecycle: { onTimeout: 'pause', pausedRetentionMs: 7 * 24 * 3600_000 },
+   * })
+   * ```
+   */
+  pausedRetentionMs?: number
 }
 
 export type SandboxInfoLifecycle = {
@@ -499,6 +673,34 @@ export type SandboxInfoLifecycle = {
    * Whether the sandbox can auto-resume.
    */
   autoResume: boolean
+
+  /**
+   * How long the sandbox may stay paused and unused before it is deleted, in
+   * milliseconds. Unset when the sandbox has no paused retention.
+   */
+  pausedRetentionMs?: number
+}
+
+/**
+ * Convert a paused retention in milliseconds to the whole seconds the API
+ * takes. The allowed range is the API's to enforce; only a value that does not
+ * convert to whole seconds is refused here.
+ */
+function pausedRetentionToSeconds(field: string, retentionMs: number): number {
+  if (
+    typeof retentionMs !== 'number' ||
+    !Number.isInteger(retentionMs) ||
+    retentionMs % 1000 !== 0
+  ) {
+    throw new InvalidArgumentError(
+      `${field} must be a whole number of seconds, in milliseconds (got ${formatRetention(retentionMs)}).`
+    )
+  }
+  return retentionMs / 1000
+}
+
+function formatRetention(value: unknown): string {
+  return typeof value === 'number' ? String(value) : JSON.stringify(value)
 }
 
 /**
@@ -514,6 +716,7 @@ export interface SandboxApiOpts extends Partial<
     | 'debug'
     | 'domain'
     | 'requestTimeoutMs'
+    | 'retries'
     | 'signal'
   >
 > {}
@@ -523,15 +726,35 @@ export interface SandboxApiOpts extends Partial<
  */
 export interface SandboxPauseOpts extends SandboxApiOpts {
   /**
-   * Whether to keep a full memory snapshot.
+   * What the pause persists.
    *
-   * When `false`, the in-memory state is dropped and only the filesystem is
-   * persisted (a filesystem-only snapshot); resuming such a sandbox cold-boots
-   * (reboots) it from disk, losing running processes and open connections.
+   * With `'filesystem'`, the in-memory state is dropped and only the
+   * filesystem is persisted; resuming such a sandbox cold-boots (reboots) it
+   * from disk, losing running processes and open connections.
    *
-   * @default true
+   * @default 'full'
+   */
+  mode?: SnapshotMode
+
+  /**
+   * @deprecated Use `mode` instead: `keepMemory: false` is
+   * `mode: 'filesystem'`, `keepMemory: true` is `mode: 'full'`.
    */
   keepMemory?: boolean
+
+  /**
+   * Refuse the pause when the sandbox's guest agent (envd) does not respond.
+   *
+   * With `strict: true` such a pause is refused with a {@link ServiceBusyError}
+   * and the sandbox keeps running. Otherwise the memory snapshot is taken
+   * anyway and marked (`envdUnresponsiveAtPause` in sandbox info); such a
+   * sandbox then resumes only with `onResume: 'reboot'`, which cold-boots it
+   * from disk. A `mode: 'filesystem'` pause always requires a responding guest
+   * agent.
+   *
+   * @default false
+   */
+  strict?: boolean
 }
 
 /**
@@ -539,21 +762,18 @@ export interface SandboxPauseOpts extends SandboxApiOpts {
  */
 export interface SandboxForkOpts extends ConnectionOpts {
   /**
-   * Number of forked sandboxes to create.
+   * Number of forked sandboxes to create. Must be an integer between 1 and 20.
+   * When omitted, the field is left off the request and the API default applies.
    *
    * All forks boot from the same snapshot — the snapshot is captured once
    * regardless of count. Each fork succeeds or fails independently; the
    * outcome of each is reported in its entry of the returned array.
-   *
-   * @default 1
    */
   count?: number
 
   /**
    * Timeout for the forked sandboxes in **milliseconds**.
    * Maximum time a sandbox can be kept alive is 24 hours (86_400_000 milliseconds) for Pro users and 1 hour (3_600_000 milliseconds) for Hobby users.
-   *
-   * @default 300_000 // 5 minutes
    */
   timeoutMs?: number
 }
@@ -564,20 +784,53 @@ export interface SandboxForkOpts extends ConnectionOpts {
  * from starting. Per-fork error codes map to the same error classes as other
  * API errors (e.g. 429 to `RateLimitError`).
  */
-type SandboxForkResponse =
-  | {
-      sandboxId: string
-      sandboxDomain?: string
-      envdVersion: string
-      envdAccessToken?: string
-      trafficAccessToken?: string
-    }
-  | Error
+const MAX_FORK_COUNT = 20
+
+function validateForkCount(count: number | undefined) {
+  if (count === undefined) {
+    return
+  }
+  if (!Number.isInteger(count) || count < 1 || count > MAX_FORK_COUNT) {
+    throw new InvalidArgumentError(
+      `count must be an integer between 1 and ${MAX_FORK_COUNT}`
+    )
+  }
+}
+
+type SandboxCreateResponse = {
+  sandboxId: string
+  sandboxDomain?: string
+  envdVersion: string
+  envdAccessToken?: string
+  trafficAccessToken?: string
+}
+
+type SandboxForkResponse = SandboxCreateResponse | Error
+
+function toSandboxCreateResponse(
+  sandbox: components['schemas']['Sandbox']
+): SandboxCreateResponse {
+  return {
+    sandboxId: sandbox.sandboxID,
+    sandboxDomain: sandbox.domain || undefined,
+    envdVersion: sandbox.envdVersion,
+    envdAccessToken: sandbox.envdAccessToken,
+    trafficAccessToken: sandbox.trafficAccessToken || undefined,
+  }
+}
 
 /**
  * Options for creating a new Sandbox.
  */
 export interface SandboxOpts extends ConnectionOpts {
+  /**
+   * Idempotency key sent as the `Idempotency-Key` header when creating a
+   * sandbox. Retries reuse the key. Keys must contain 1–255 lowercase ASCII
+   * letters, digits or hyphens (e.g. a lowercase UUID); other keys throw
+   * `InvalidArgumentError`.
+   */
+  idempotencyKey?: string
+
   /**
    * Sandbox template name or ID.
    *
@@ -605,22 +858,33 @@ export interface SandboxOpts extends ConnectionOpts {
   /**
    * Timeout for the sandbox in **milliseconds**.
    * Maximum time a sandbox can be kept alive is 24 hours (86_400_000 milliseconds) for Pro users and 1 hour (3_600_000 milliseconds) for Hobby users.
-   *
-   * @default 300_000 // 5 minutes
    */
   timeoutMs?: number
 
   /**
-   * Secure all traffic coming to the sandbox controller with auth token
+   * CPUs to start with, from 1 to the template's `maxCpuCount`.
+   * Fixed-size templates accept only their own `cpuCount`.
    *
-   * @default true
+   * @default the template's `cpuCount`
+   */
+  cpuCount?: number
+
+  /**
+   * Memory in MiB to start with, from the template's `memoryMB` up to its
+   * `maxMemoryMB`, in steps of 128 MiB. Templates without a `maxMemoryMB`
+   * accept only their own `memoryMB`.
+   *
+   * @default the template's `memoryMB`
+   */
+  memoryMB?: number
+
+  /**
+   * @deprecated Every sandbox secures envd access; this option is accepted for backward compatibility and ignored.
    */
   secure?: boolean
 
   /**
    * Allow sandbox to access the internet. If set to `False`, it works the same as setting network `denyOut` to `[0.0.0.0/0]`.
-   *
-   * @default true
    */
   allowInternetAccess?: boolean
 
@@ -671,6 +935,9 @@ export interface SandboxOpts extends ConnectionOpts {
 
   /**
    * Sandbox URL. Used for local development
+   *
+   * @deprecated `sandboxUrl` and the `E2B_SANDBOX_URL` environment variable
+   * will be removed in the next major version.
    */
   sandboxUrl?: string
 
@@ -691,6 +958,46 @@ export interface SandboxOpts extends ConnectionOpts {
 export type SandboxOnResume = 'restore' | 'reboot'
 
 /**
+ * How to bring a paused sandbox back, with the sizes to resume it at.
+ *
+ * Everything here applies only when the connect resumes a paused sandbox, by
+ * a restore or a reboot. A sandbox that is already running keeps its sizes and
+ * these values are ignored. For a paused sandbox, a size its template or the
+ * team cannot take is refused by the API; a size it can take is ignored when
+ * another request is already resuming the sandbox. Read the sizes the sandbox
+ * runs with from `getInfo()`.
+ *
+ * The sizes need a control plane that knows them: E2B Cloud, or a self-hosted
+ * or BYOC deployment built from `e2b-dev/runtime` at or after the commit that
+ * added `memoryMB` and `cpuCount` to connect (2026-11-25). An older control
+ * plane drops them and resumes at the paused sizes with no error.
+ */
+export type SandboxOnResumeOptions = {
+  /**
+   * `'restore'` restores the memory snapshot; `'reboot'` cold-boots from disk
+   * state, so writes not flushed before the pause may be lost.
+   *
+   * @default 'restore'
+   */
+  action?: SandboxOnResume
+  /**
+   * Memory in MiB to resume with. At least the size the sandbox was paused
+   * with and at most the template's `maxMemoryMB`, in steps of 128 MiB above
+   * its `memoryMB`.
+   *
+   * @default the size the sandbox was paused with
+   */
+  memoryMB?: number
+  /**
+   * CPUs to resume with, from 1 to the template's `maxCpuCount`. Fixed-size
+   * templates accept only their own `cpuCount`.
+   *
+   * @default the count the sandbox was paused with
+   */
+  cpuCount?: number
+}
+
+/**
  * Options for connecting to a Sandbox.
  */
 export type SandboxConnectOpts = ConnectionOpts & {
@@ -698,8 +1005,6 @@ export type SandboxConnectOpts = ConnectionOpts & {
    * Timeout for the sandbox in **milliseconds**.
    * For running sandboxes, the timeout will update only if the new timeout is longer than the existing one.
    * Maximum time a sandbox can be kept alive is 24 hours (86_400_000 milliseconds) for Pro users and 1 hour (3_600_000 milliseconds) for Hobby users.
-   *
-   * @default 300_000 // 5 minutes
    */
   timeoutMs?: number
 
@@ -708,12 +1013,21 @@ export type SandboxConnectOpts = ConnectionOpts & {
    * memory snapshot; `'reboot'` cold-boots from disk state, so writes not
    * flushed before the pause may be lost. Rejected where filesystem-only resume
    * is not enabled; a no-op for a snapshot without memory or a sandbox that is
-   * already running.
+   * already running. Pass a {@link SandboxOnResumeOptions} object to also
+   * choose the memory and CPUs it resumes with.
+   *
+   * Needs a control plane that knows this option: E2B Cloud, or a self-hosted
+   * or BYOC deployment built from `e2b-dev/runtime` at or after the commit that
+   * added the `memory` field to connect/resume (2026-08-20). An older control
+   * plane drops the field and restores memory while answering as if the
+   * request had succeeded.
    *
    * @default 'restore'
-   * @throws {@link InvalidArgumentError} if the value is outside the two literals.
+   * @throws {@link InvalidArgumentError} if the action is outside the two
+   * literals, a size is not a positive integer, or the object has an unknown
+   * key.
    */
-  onResume?: SandboxOnResume
+  onResume?: SandboxOnResume | SandboxOnResumeOptions
 }
 
 /**
@@ -751,8 +1065,6 @@ export interface SandboxListOpts extends Omit<SandboxApiOpts, 'signal'> {
   /**
    * Sort order of the list of sandboxes by start time, applied across the
    * whole result set before pagination (not within a page).
-   *
-   * @default 'desc'
    */
   order?: SandboxListOrder
 
@@ -834,6 +1146,18 @@ export interface CreateSnapshotOpts extends SandboxApiOpts {
    * to the existing template instead of creating a new one.
    */
   name?: string
+  /**
+   * What the snapshot persists.
+   *
+   * With `'filesystem'`, only the filesystem is persisted: the snapshot is
+   * smaller and faster to take, and sandboxes created from it cold-boot (start
+   * fresh from disk) instead of restoring memory, so they begin without the
+   * running processes, in-memory state and open connections of the source
+   * sandbox. The source sandbox keeps running either way.
+   *
+   * @default 'full'
+   */
+  mode?: SnapshotMode
 }
 
 /**
@@ -878,12 +1202,12 @@ export interface SandboxInfo {
   state: SandboxState
 
   /**
-   * Sandbox CPU count.
+   * Number of CPUs online in the sandbox.
    */
   cpuCount: number
 
   /**
-   * Sandbox Memory size in MiB.
+   * Memory the sandbox runs with, in MiB.
    */
   memoryMB: number
 
@@ -916,6 +1240,21 @@ export interface SandboxInfo {
    * Sandbox domain.
    */
   sandboxDomain?: string
+
+  /**
+   * `true` when the snapshot this paused sandbox resumes from was taken while
+   * its guest agent (envd) was not responding. Such a sandbox resumes only
+   * with `onResume: 'reboot'`; a plain resume throws
+   * {@link GuestUnresponsiveError}. Unset otherwise.
+   */
+  envdUnresponsiveAtPause?: boolean
+
+  /**
+   * When this paused sandbox will be deleted. Set only while the sandbox is
+   * paused and has a paused retention (see
+   * {@link SandboxLifecycle.pausedRetentionMs}); unset while it runs.
+   */
+  pausedExpiresAt?: Date
 }
 
 /**
@@ -933,7 +1272,7 @@ export interface SandboxMetrics {
   cpuUsedPct: number
 
   /**
-   * Number of CPU cores.
+   * Number of CPUs online in the sandbox.
    */
   cpuCount: number
 
@@ -1074,6 +1413,32 @@ function buildEgressProxyBody(
     )
   }
 
+  const tls = egressProxy.tls
+  if (tls != null && typeof tls !== 'boolean' && !isPlainObject(tls)) {
+    throw new InvalidArgumentError(
+      'network egressProxy tls must be a boolean or an object.'
+    )
+  }
+  if (
+    isPlainObject(tls) &&
+    Object.prototype.hasOwnProperty.call(tls, 'enabled')
+  ) {
+    throw new InvalidArgumentError(
+      "network egressProxy tls takes no 'enabled'; pass tls: true or tls: false instead."
+    )
+  }
+
+  const tlsBody =
+    tls === true
+      ? { enabled: true }
+      : tls != null && typeof tls === 'object'
+        ? {
+            enabled: true,
+            ...(tls.serverName != null ? { serverName: tls.serverName } : {}),
+            ...(tls.caCert != null ? { caCert: tls.caCert } : {}),
+          }
+        : undefined
+
   // `!= null` also skips a `null` credential, which is what reading one out of
   // an unset environment variable yields and what "this proxy takes no
   // credentials" means; the API only accepts a string.
@@ -1081,6 +1446,7 @@ function buildEgressProxyBody(
     address: egressProxy.address,
     ...(egressProxy.username != null ? { username: egressProxy.username } : {}),
     ...(egressProxy.password != null ? { password: egressProxy.password } : {}),
+    ...(tlsBody !== undefined ? { tls: tlsBody } : {}),
   }
 }
 
@@ -1088,6 +1454,7 @@ type NetworkEgressBody = {
   allowOut?: string[]
   denyOut?: string[]
   egressProxy?: components['schemas']['SandboxEgressProxyConfig']
+  dnsServers?: string[]
   rules?: Record<string, { transform?: SandboxNetworkTransform }[]>
 }
 
@@ -1096,6 +1463,7 @@ function buildNetworkEgress(
     allowOut?: SandboxNetworkSelector
     denyOut?: SandboxNetworkSelector
     egressProxy?: SandboxEgressProxyOpts
+    dnsServers?: string[]
     rules?: SandboxNetworkRules
   },
   transformContext: SandboxNetworkTransformContext
@@ -1115,6 +1483,11 @@ function buildNetworkEgress(
     // (not truthiness — an empty object must still reach the builder).
     ...(network.egressProxy != null
       ? { egressProxy: buildEgressProxyBody(network.egressProxy) }
+      : {}),
+    // `!= null` so an empty list is sent (it means "no DNS server") and an
+    // explicit null means "not set", like Python.
+    ...(network.dnsServers != null
+      ? { dnsServers: [...network.dnsServers] }
       : {}),
     ...(network.rules !== undefined
       ? { rules: resolveRulesForBody(rules, transformContext) }
@@ -1139,6 +1512,14 @@ function fromApiEgressProxy(
     ...(egressProxy.username !== undefined
       ? { username: egressProxy.username }
       : {}),
+    ...(egressProxy.tls?.enabled === true
+      ? {
+          tls:
+            egressProxy.tls.serverName !== undefined
+              ? { serverName: egressProxy.tls.serverName }
+              : {},
+        }
+      : {}),
   }
 }
 
@@ -1157,6 +1538,9 @@ function buildNetworkBody(
     ),
     ...(network.allowPublicTraffic !== undefined
       ? { allowPublicTraffic: network.allowPublicTraffic }
+      : {}),
+    ...(network.exposeLocalhostPorts !== undefined
+      ? { exposeLocalhostPorts: network.exposeLocalhostPorts }
       : {}),
     ...(network.maskRequestHost !== undefined
       ? { maskRequestHost: network.maskRequestHost }
@@ -1256,7 +1640,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       return false
     }
 
@@ -1293,7 +1677,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -1324,7 +1708,14 @@ export class SandboxApi extends ClientFactory {
             denyOut: res.data.network.denyOut,
             rules: res.data.network.rules ?? undefined,
             egressProxy: fromApiEgressProxy(res.data.network.egressProxy),
-            allowPublicTraffic: res.data.network.allowPublicTraffic,
+            // Only set when the API returns it, so a missing list stays missing.
+            ...(res.data.network.dnsServers !== undefined
+              ? { dnsServers: res.data.network.dnsServers }
+              : {}),
+            allowPublicTraffic:
+              res.data.network.allowPublicTraffic ?? undefined,
+            exposeLocalhostPorts:
+              res.data.network.exposeLocalhostPorts ?? undefined,
             maskRequestHost: res.data.network.maskRequestHost,
             httpsPorts: res.data.network.httpsPorts,
           }
@@ -1333,10 +1724,17 @@ export class SandboxApi extends ClientFactory {
         ? {
             onTimeout: res.data.lifecycle.onTimeout,
             autoResume: res.data.lifecycle.autoResume,
+            ...(res.data.pausedRetentionSeconds != null
+              ? { pausedRetentionMs: res.data.pausedRetentionSeconds * 1000 }
+              : {}),
           }
         : undefined,
       sandboxDomain: res.data.domain || undefined,
       volumeMounts: res.data.volumeMounts ?? [],
+      envdUnresponsiveAtPause: res.data.envdUnresponsiveAtPause || undefined,
+      pausedExpiresAt: res.data.expiresAt
+        ? new Date(res.data.expiresAt)
+        : undefined,
     }
   }
 
@@ -1397,7 +1795,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -1453,7 +1851,80 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
+      throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
+    }
+
+    const err = handleApiError(res)
+    if (err) {
+      throw err
+    }
+  }
+
+  /**
+   * Set how long the specified sandbox may stay paused and unused before it is
+   * deleted, replacing the retention set on create or by an earlier call.
+   *
+   * For a paused sandbox the clock restarts: it is deleted `retentionMs` after
+   * this call, or never when the retention is removed. A running sandbox keeps
+   * the new retention for when its current run ends.
+   *
+   * @param sandboxId sandbox ID.
+   * @param retentionMs paused retention in **milliseconds**, a whole number of
+   * seconds from 1 hour (`3_600_000`) to 100 years (`3_153_600_000_000`), or
+   * `null` to remove it.
+   * @param opts connection options.
+   *
+   * @throws {@link InvalidArgumentError} if `retentionMs` is not a whole number
+   * of seconds.
+   * @throws {@link SandboxError} with `statusCode` 400 if `retentionMs` is
+   * outside the range.
+   * @throws {@link SandboxNotFoundError} if the sandbox does not exist.
+   * @throws {@link SandboxError} with `statusCode` 409 while the sandbox is
+   * changing state (pausing or resuming); retry once it settles.
+   */
+  static async setPausedRetention(
+    sandboxId: string,
+    retentionMs: number | null,
+    opts?: SandboxApiOpts
+  ): Promise<void> {
+    if (retentionMs === undefined) {
+      // The API requires the field; a missing value is a mistake, not a removal.
+      throw new InvalidArgumentError(
+        'retentionMs is required; pass null to remove the paused retention.'
+      )
+    }
+    const pausedRetentionSeconds =
+      retentionMs === null
+        ? null
+        : pausedRetentionToSeconds('retentionMs', retentionMs)
+
+    const apiOpts = this.resolveOpts(opts)
+    const config = new ConnectionConfig(apiOpts)
+
+    if (config.debug) {
+      // Skip setting the paused retention in debug mode
+      return
+    }
+
+    const client = new ApiClient(config)
+
+    const res = await client.api.PUT(
+      '/sandboxes/{sandboxID}/paused-retention',
+      {
+        params: {
+          path: {
+            sandboxID: sandboxId,
+          },
+        },
+        body: { pausedRetentionSeconds },
+        signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
+      }
+    )
+
+    // Checked on the status: the API client leaves `error` unset for a
+    // non-2xx response with an empty body.
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -1492,7 +1963,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -1506,7 +1977,7 @@ export class SandboxApi extends ClientFactory {
    * Pause the sandbox specified by sandbox ID.
    *
    * @param sandboxId sandbox ID.
-   * @param opts pause options, including `keepMemory` and connection options.
+   * @param opts pause options, including `mode` and connection options.
    *
    * @returns `true` if the sandbox got paused, `false` if the sandbox was already paused.
    */
@@ -1515,6 +1986,7 @@ export class SandboxApi extends ClientFactory {
     opts?: SandboxPauseOpts
   ): Promise<boolean> {
     const apiOpts = this.resolveOpts(opts)
+    const memory = snapshotMemory('mode', apiOpts?.mode, apiOpts?.keepMemory)
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
@@ -1525,16 +1997,17 @@ export class SandboxApi extends ClientFactory {
         },
       },
       body: {
-        memory: apiOpts?.keepMemory ?? true,
+        memory,
+        requireHealthyGuest: apiOpts?.strict ? true : undefined,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
-    if (res.error?.code === 409) {
+    if (res.response.status === 409) {
       // Sandbox is already paused
       return false
     }
@@ -1565,7 +2038,15 @@ export class SandboxApi extends ClientFactory {
    * The snapshot is a persistent image that survives sandbox deletion.
    *
    * @param sandboxId sandbox ID to create snapshot from.
-   * @param opts snapshot creation options including optional name and connection options.
+   * @param opts snapshot creation options including optional name, `mode`
+   * (`'filesystem'` takes a filesystem-only snapshot), and connection options.
+   *
+   * @throws {@link SandboxError} with `statusCode` 400 when `mode: 'filesystem'`
+   * is requested but the feature is not enabled for the team
+   * (`snapshot_filesystem_only_disabled`), and with `statusCode` 409 when the
+   * sandbox's node runs an orchestrator that predates the option
+   * (`snapshot_filesystem_only_unsupported_node`). A full memory snapshot
+   * still works in both cases; for 409, pause and resume the sandbox and retry.
    *
    * @returns snapshot information including the snapshot name that can be used with Sandbox.create().
    */
@@ -1583,11 +2064,14 @@ export class SandboxApi extends ClientFactory {
           sandboxID: sandboxId,
         },
       },
-      body: apiOpts?.name ? { name: apiOpts.name } : {},
+      body: {
+        ...(apiOpts?.name ? { name: apiOpts.name } : {}),
+        memory: snapshotMemory('mode', apiOpts?.mode),
+      },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -1629,35 +2113,24 @@ export class SandboxApi extends ClientFactory {
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.DELETE('/templates/{templateID}', {
-      params: {
-        path: {
-          templateID: snapshotId,
-        },
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
-
-    if (res.error?.code === 404) {
-      return false
-    }
-
-    const err = handleApiError(res)
-    if (err) {
-      throw err
-    }
-
-    return true
+    return deleteTemplate(
+      client,
+      { templateID: snapshotId },
+      config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal)
+    )
   }
 
   protected static async createSandbox(
     template: string,
-    timeoutMs: number,
+    timeoutMs?: number,
     opts?: SandboxOpts
   ) {
+    const idempotencyKey = resolveIdempotencyKey(opts?.idempotencyKey)
+
     // onTimeout accepts a bare action (`'pause'` / `'kill'`) or the object form
-    // `{ action, keepMemory }`. The discriminated union type forbids `keepMemory`
-    // on `action: 'kill'`; re-check at runtime for untyped callers.
+    // `{ action, mode }`. The discriminated union type forbids `mode` (and the
+    // deprecated `keepMemory`) on `action: 'kill'`; re-check at runtime for
+    // untyped callers.
     const requestedOnTimeout = opts?.lifecycle?.onTimeout
     // A missing (or explicitly nullish, for untyped callers) onTimeout is not a
     // choice of `kill` — it leaves the timeout action to the API. Locally it
@@ -1678,22 +2151,26 @@ export class SandboxApi extends ClientFactory {
     // The action never reaches the API — it is resolved here into the boolean
     // autoPause — so an unrecognized value cannot be rejected server-side, and
     // resolving it to kill would delete the sandbox a caller asked to preserve.
-    const hasKeepMemory =
-      typeof onTimeout !== 'string' && 'keepMemory' in onTimeout
-    const keepMemory =
-      typeof onTimeout !== 'string' && 'keepMemory' in onTimeout
-        ? (onTimeout.keepMemory ?? true)
-        : true
+    const pauseOpts =
+      typeof onTimeout === 'string'
+        ? {}
+        : (onTimeout as { mode?: SnapshotMode; keepMemory?: boolean })
+    const hasMode = 'mode' in pauseOpts || 'keepMemory' in pauseOpts
     // A missing autoResume (or an explicit null from an untyped caller) is left
     // out of the request entirely, so the API keeps ownership of the default
     // instead of receiving the SDK's local one as an explicit opt-out.
     const autoResume = opts?.lifecycle?.autoResume ?? undefined
 
-    if (hasKeepMemory && action !== 'pause') {
+    if (hasMode && action !== 'pause') {
       throw new InvalidArgumentError(
-        "onTimeout.keepMemory is only allowed when action is 'pause'."
+        "onTimeout.mode is only allowed when action is 'pause'."
       )
     }
+    const memory = snapshotMemory(
+      'onTimeout.mode',
+      pauseOpts.mode,
+      pauseOpts.keepMemory
+    )
 
     if (autoResume && action !== 'pause') {
       throw new InvalidArgumentError(
@@ -1701,31 +2178,45 @@ export class SandboxApi extends ClientFactory {
       )
     }
 
-    if (!keepMemory && autoResume) {
+    if (memory === false && autoResume) {
       throw new InvalidArgumentError(
-        'autoResume: true is not a valid value when keepMemory: false - a filesystem-only snapshot cannot be auto-resumed by traffic and must be resumed explicitly using Sandbox.connect().'
+        "autoResume: true is not a valid value with mode: 'filesystem' - a filesystem-only snapshot cannot be auto-resumed by traffic and must be resumed explicitly using Sandbox.connect()."
       )
     }
+
+    // A missing retention (or an explicit null from an untyped caller) is left
+    // out of the request: the sandbox then has none, which is what the API
+    // does with an omitted field.
+    const requestedRetentionMs = opts?.lifecycle?.pausedRetentionMs ?? undefined
+    const pausedRetentionSeconds =
+      requestedRetentionMs === undefined
+        ? undefined
+        : pausedRetentionToSeconds(
+            'lifecycle.pausedRetentionMs',
+            requestedRetentionMs
+          )
 
     // Built before the network config: `transform` callbacks are resolved
     // against the workload tokens this request registers.
     const iam = buildIamBody(opts?.iam)
 
-    const body: components['schemas']['NewSandbox'] = {
+    const body: components['schemas']['NewSandboxV2'] = {
       templateID: template,
       metadata: opts?.metadata,
       mcp: opts?.mcp as Record<string, unknown> | undefined,
       envVars: opts?.envs,
-      timeout: timeoutToSeconds(timeoutMs),
-      secure: opts?.secure ?? true,
-      allow_internet_access: opts?.allowInternetAccess ?? true,
+      timeout:
+        timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
+      cpuCount: opts?.cpuCount,
+      memoryMB: opts?.memoryMB,
+      allow_internet_access: opts?.allowInternetAccess,
       network: buildNetworkBody(opts?.network, iam),
       iam,
       autoPause: onTimeoutConfigured ? action === 'pause' : undefined,
-      autoPauseMemory:
-        action === 'pause' && hasKeepMemory ? keepMemory : undefined,
+      autoPauseMemory: action === 'pause' ? memory : undefined,
       autoResume:
         autoResume === undefined ? undefined : { enabled: autoResume },
+      pausedRetentionSeconds,
     }
 
     if (opts?.volumeMounts) {
@@ -1740,8 +2231,12 @@ export class SandboxApi extends ClientFactory {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
-    const res = await client.api.POST('/sandboxes', {
+    const res = await client.api.POST('/v2/sandboxes', {
       body,
+      params:
+        idempotencyKey !== undefined
+          ? { header: { 'Idempotency-Key': idempotencyKey } }
+          : undefined,
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
@@ -1757,24 +2252,16 @@ export class SandboxApi extends ClientFactory {
       )
     }
 
-    return {
-      sandboxId: res.data!.sandboxID,
-      sandboxDomain: res.data!.domain || undefined,
-      envdVersion: res.data!.envdVersion,
-      envdAccessToken: res.data!.envdAccessToken,
-      trafficAccessToken: res.data!.trafficAccessToken || undefined,
-    }
+    return toSandboxCreateResponse(res.data!)
   }
 
   protected static async forkSandbox(
     sandboxId: string,
-    timeoutMs: number,
-    count: number,
+    timeoutMs?: number,
+    count?: number,
     opts?: SandboxApiOpts
   ): Promise<SandboxForkResponse[]> {
-    if (count < 1) {
-      throw new InvalidArgumentError('count must be at least 1')
-    }
+    validateForkCount(count)
 
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
@@ -1787,13 +2274,14 @@ export class SandboxApi extends ClientFactory {
         },
       },
       body: {
-        timeout: timeoutToSeconds(timeoutMs),
+        timeout:
+          timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
         count,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    // check the status, not the parsed error body — openapi-fetch leaves
+    // check the status, not the parsed error body — the API client leaves
     // `error` unset for non-2xx responses with an empty body
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(
@@ -1824,13 +2312,7 @@ export class SandboxApi extends ClientFactory {
           return apiErrorFromCode(result.error.code, result.error.message)
         }
 
-        return {
-          sandboxId: result.sandbox.sandboxID,
-          sandboxDomain: result.sandbox.domain || undefined,
-          envdVersion: result.sandbox.envdVersion,
-          envdAccessToken: result.sandbox.envdAccessToken,
-          trafficAccessToken: result.sandbox.trafficAccessToken || undefined,
-        }
+        return toSandboxCreateResponse(result.sandbox)
       }
     )
   }
@@ -1840,37 +2322,34 @@ export class SandboxApi extends ClientFactory {
     opts?: SandboxConnectOpts
   ) {
     const apiOpts = this.resolveOpts(opts)
-    const timeoutMs = apiOpts?.timeoutMs ?? DEFAULT_SANDBOX_TIMEOUT_MS
+    const timeoutMs = apiOpts?.timeoutMs
 
     // A nullish value is not a choice of restore, matching every other nullish
     // option. Any other value outside the union never reaches the API — it is
     // resolved here into the boolean memory field — so it cannot be rejected
     // server-side, and resolving it to restore would silently skip the reboot.
-    const onResume = apiOpts?.onResume ?? undefined
-    const allowedOnResume = ['restore', 'reboot']
-    if (onResume !== undefined && !allowedOnResume.includes(onResume)) {
-      throw new InvalidArgumentError(
-        `onResume must be one of: ${allowedOnResume.join(', ')} (got ${JSON.stringify(onResume)}).`
-      )
-    }
+    const onResume = resolveOnResume(apiOpts?.onResume)
 
     const config = new ConnectionConfig(apiOpts)
     const client = new ApiClient(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/connect', {
+    const res = await client.api.POST('/v2/sandboxes/{sandboxID}/connect', {
       params: {
         path: {
           sandboxID: sandboxId,
         },
       },
       body: {
-        timeout: timeoutToSeconds(timeoutMs),
-        memory: onResume === 'reboot' ? false : undefined,
+        timeout:
+          timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
+        memory: onResume.action === 'reboot' ? false : undefined,
+        memoryMB: onResume.memoryMB,
+        cpuCount: onResume.cpuCount,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Paused sandbox ${sandboxId} not found`)
     }
 
@@ -1879,13 +2358,7 @@ export class SandboxApi extends ClientFactory {
       throw err
     }
 
-    return {
-      sandboxId: res.data!.sandboxID,
-      sandboxDomain: res.data!.domain || undefined,
-      envdVersion: res.data!.envdVersion,
-      envdAccessToken: res.data!.envdAccessToken,
-      trafficAccessToken: res.data!.trafficAccessToken || undefined,
-    }
+    return toSandboxCreateResponse(res.data!)
   }
 }
 
@@ -1968,6 +2441,10 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
         memoryMB: sandbox.memoryMB,
         envdVersion: sandbox.envdVersion,
         volumeMounts: sandbox.volumeMounts ?? [],
+        envdUnresponsiveAtPause: sandbox.envdUnresponsiveAtPause || undefined,
+        pausedExpiresAt: sandbox.expiresAt
+          ? new Date(sandbox.expiresAt)
+          : undefined,
       })
     )
   }
@@ -2030,5 +2507,59 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
         names: snapshot.names ?? [],
       })
     )
+  }
+}
+
+const allowedOnResumeActions: readonly SandboxOnResume[] = ['restore', 'reboot']
+const allowedOnResumeKeys: readonly string[] = [
+  'action',
+  'memoryMB',
+  'cpuCount',
+]
+
+// A nullish value is not a choice of restore, matching every other nullish
+// option. Anything else invalid never reaches the API, which cannot reject an
+// action it only sees as the memory flag, so it is refused here.
+function resolveOnResume(
+  onResume: SandboxOnResume | SandboxOnResumeOptions | null | undefined
+): SandboxOnResumeOptions {
+  if (onResume === undefined || onResume === null) {
+    return {}
+  }
+  const options: SandboxOnResumeOptions =
+    typeof onResume === 'string' ? { action: onResume } : onResume
+  if (typeof options !== 'object' || Array.isArray(options)) {
+    throw new InvalidArgumentError(
+      `onResume must be one of: ${allowedOnResumeActions.join(', ')}, or an object (got ${JSON.stringify(onResume)}).`
+    )
+  }
+  // A misspelled size would otherwise resume at the paused size in silence.
+  const unknownKeys = Object.keys(options).filter(
+    (key) => !allowedOnResumeKeys.includes(key)
+  )
+  if (unknownKeys.length > 0) {
+    throw new InvalidArgumentError(
+      `onResume has unknown keys: ${unknownKeys.sort().join(', ')}.`
+    )
+  }
+  const action = options.action ?? undefined
+  if (action !== undefined && !allowedOnResumeActions.includes(action)) {
+    throw new InvalidArgumentError(
+      `onResume${typeof onResume === 'string' ? '' : '.action'} must be one of: ${allowedOnResumeActions.join(', ')} (got ${JSON.stringify(action)}).`
+    )
+  }
+  for (const key of ['memoryMB', 'cpuCount'] as const) {
+    const value = options[key] ?? undefined
+    if (value !== undefined && !(Number.isInteger(value) && value > 0)) {
+      throw new InvalidArgumentError(
+        `onResume.${key} must be a positive integer (got ${JSON.stringify(value)}).`
+      )
+    }
+  }
+
+  return {
+    action,
+    memoryMB: options.memoryMB ?? undefined,
+    cpuCount: options.cpuCount ?? undefined,
   }
 }

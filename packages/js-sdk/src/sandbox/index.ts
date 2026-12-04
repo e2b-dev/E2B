@@ -3,13 +3,14 @@ import { createConnectTransport } from '@connectrpc/connect-web'
 import {
   ConnectionConfig,
   ConnectionOpts,
-  DEFAULT_SANDBOX_TIMEOUT_MS,
   defaultUsername,
   Username,
 } from '../connectionConfig'
 import { EnvdApiClient, handleEnvdApiError } from '../envd/api'
+import { rejectProxyUnavailableResponse } from '../envd/rpc'
 import { createEnvdFetch, createEnvdRpcFetch } from '../envd/http2'
 import { createRpcLogger } from '../logs'
+import { createClientStreamingTransport } from '../envd/streamingTransport'
 import { Commands, Pty } from './commands'
 import { CommandExitError } from './commands/commandHandle'
 import { Filesystem } from './filesystem'
@@ -75,7 +76,6 @@ export interface SandboxUrlOpts {
 export class Sandbox extends SandboxApi {
   protected static readonly defaultTemplate: string = 'base'
   protected static readonly defaultMcpTemplate: string = 'mcp-gateway'
-  protected static readonly defaultSandboxTimeoutMs = DEFAULT_SANDBOX_TIMEOUT_MS
 
   /**
    * Module for interacting with the sandbox filesystem
@@ -163,41 +163,51 @@ export class Sandbox extends SandboxApi {
       'E2b-Sandbox-Id': this.sandboxId,
       'E2b-Sandbox-Port': this.envdPort.toString(),
     }
-    const envdFetch = createEnvdFetch(this.connectionConfig.proxy)
-    const envdRpcFetch = createEnvdRpcFetch(this.connectionConfig.proxy)
+    const envdFetch = createEnvdFetch(this.connectionConfig)
+    const envdRpcFetch = createEnvdRpcFetch(this.connectionConfig)
+    const interceptors = opts?.logger
+      ? [createRpcLogger(opts.logger)]
+      : undefined
+
+    const rpcFetch: typeof fetch = (url, options) => {
+      // Patch fetch to always use redirect: "follow"
+      // connect-web doesn't allow to configure redirect option - https://github.com/connectrpc/connect-es/pull/1082
+      // connect-web package uses redirect: "error" which is not supported in edge runtimes
+      // E2B endpoints should be safe to use with redirect: "follow" https://github.com/e2b-dev/E2B/issues/531#issuecomment-2779492867
+
+      const headers = new Headers({
+        'User-Agent': this.connectionConfig.headers?.['User-Agent'] ?? '',
+      })
+      new Headers(options?.headers).forEach((value, key) =>
+        headers.append(key, value)
+      )
+      new Headers(sandboxHeaders).forEach((value, key) =>
+        headers.append(key, value)
+      )
+
+      if (this.envdAccessToken) {
+        headers.append('X-Access-Token', this.envdAccessToken)
+      }
+
+      options = {
+        ...(options ?? {}),
+        headers: headers,
+        redirect: 'follow',
+      }
+
+      return envdRpcFetch(url, options).then(rejectProxyUnavailableResponse)
+    }
 
     const rpcTransport = createConnectTransport({
       baseUrl: this.envdApiUrl,
       useBinaryFormat: false,
-      interceptors: opts?.logger ? [createRpcLogger(opts.logger)] : undefined,
-      fetch: (url, options) => {
-        // Patch fetch to always use redirect: "follow"
-        // connect-web doesn't allow to configure redirect option - https://github.com/connectrpc/connect-es/pull/1082
-        // connect-web package uses redirect: "error" which is not supported in edge runtimes
-        // E2B endpoints should be safe to use with redirect: "follow" https://github.com/e2b-dev/E2B/issues/531#issuecomment-2779492867
-
-        const headers = new Headers({
-          'User-Agent': this.connectionConfig.headers?.['User-Agent'] ?? '',
-        })
-        new Headers(options?.headers).forEach((value, key) =>
-          headers.append(key, value)
-        )
-        new Headers(sandboxHeaders).forEach((value, key) =>
-          headers.append(key, value)
-        )
-
-        if (this.envdAccessToken) {
-          headers.append('X-Access-Token', this.envdAccessToken)
-        }
-
-        options = {
-          ...(options ?? {}),
-          headers: headers,
-          redirect: 'follow',
-        }
-
-        return envdRpcFetch(url, options)
-      },
+      interceptors,
+      fetch: rpcFetch,
+    })
+    const rpcStreamingTransport = createClientStreamingTransport({
+      baseUrl: this.envdApiUrl,
+      fetch: rpcFetch,
+      interceptors,
     })
 
     this.envdApi = new EnvdApiClient(
@@ -223,9 +233,15 @@ export class Sandbox extends SandboxApi {
     this.commands = new Commands(
       rpcTransport,
       this.envdApi,
-      this.connectionConfig
+      this.connectionConfig,
+      rpcStreamingTransport
     )
-    this.pty = new Pty(rpcTransport, this.envdApi, this.connectionConfig)
+    this.pty = new Pty(
+      rpcTransport,
+      this.envdApi,
+      this.connectionConfig,
+      rpcStreamingTransport
+    )
     this.git = new Git(this.commands)
   }
 
@@ -318,7 +334,7 @@ export class Sandbox extends SandboxApi {
 
     const sandboxInfo = await this.createSandbox(
       template,
-      apiOpts?.timeoutMs ?? this.defaultSandboxTimeoutMs,
+      apiOpts?.timeoutMs,
       apiOpts
     )
 
@@ -358,6 +374,9 @@ export class Sandbox extends SandboxApi {
    * @param opts connection options.
    *
    * @returns A running sandbox instance
+   *
+   * @throws {@link GuestUnresponsiveError} when the paused sandbox's snapshot was taken
+   * while its guest agent was not responding (`envdUnresponsiveAtPause`); connect with `onResume: 'reboot'`.
    *
    * @example
    * ```ts
@@ -434,8 +453,8 @@ export class Sandbox extends SandboxApi {
 
     const results = await this.forkSandbox(
       sandboxId,
-      apiOpts?.timeoutMs ?? this.defaultSandboxTimeoutMs,
-      apiOpts?.count ?? 1,
+      apiOpts?.timeoutMs,
+      apiOpts?.count,
       apiOpts
     )
 
@@ -456,10 +475,13 @@ export class Sandbox extends SandboxApi {
    *
    * @returns A running sandbox instance
    *
+   * @throws {@link GuestUnresponsiveError} when the paused sandbox's snapshot was taken
+   * while its guest agent was not responding (`envdUnresponsiveAtPause`); connect with `onResume: 'reboot'`.
+   *
    * @example
    * ```ts
    * const sandbox = await Sandbox.create()
-   * await sandbox.betaPause()
+   * await sandbox.pause()
    *
    * // Connect to the same sandbox.
    * const sameSandbox = await sandbox.connect()
@@ -600,6 +622,43 @@ export class Sandbox extends SandboxApi {
   }
 
   /**
+   * Set how long the sandbox may stay paused and unused before it is deleted,
+   * replacing the retention set on create or by an earlier call.
+   *
+   * For a paused sandbox the clock restarts: it is deleted `retentionMs` after
+   * this call, or never when the retention is removed. A running sandbox keeps
+   * the new retention for when its current run ends.
+   *
+   * @param retentionMs paused retention in **milliseconds**, a whole number of
+   * seconds from 1 hour (`3_600_000`) to 100 years (`3_153_600_000_000`), or
+   * `null` to remove it.
+   * @param opts connection options.
+   *
+   * @example
+   * ```ts
+   * await sandbox.setPausedRetention(24 * 3600_000) // delete after a day paused
+   * await sandbox.setPausedRetention(null) // keep it until deleted explicitly
+   * ```
+   */
+  async setPausedRetention(
+    retentionMs: number | null,
+    opts?: Pick<SandboxOpts, 'requestTimeoutMs' | 'signal'>
+  ) {
+    // SandboxApi.setPausedRetention validates the value first and only then
+    // skips the request in debug mode, so a bad value throws either way. Only
+    // the per-call timeout and signal are passed on: any other field in `opts`
+    // (such as `debug`) would override the sandbox's own connection settings.
+    await SandboxApi.setPausedRetention(
+      this.sandboxId,
+      retentionMs,
+      this.resolveApiOpts({
+        requestTimeoutMs: opts?.requestTimeoutMs,
+        signal: opts?.signal,
+      })
+    )
+  }
+
+  /**
    * Update the network configuration of the sandbox.
    *
    * Replaces the current egress configuration atomically — fields that are
@@ -640,13 +699,17 @@ export class Sandbox extends SandboxApi {
   /**
    * Pause a sandbox by its ID.
    *
-   * @param opts connection options, plus `keepMemory` to control the snapshot
-   * kind. When `opts.keepMemory` is `false`, the in-memory state is dropped and
-   * only the filesystem is persisted (a filesystem-only snapshot); resuming such
-   * a sandbox cold-boots (reboots) it from disk, losing running processes and
-   * open connections. Defaults to `true` (full memory snapshot).
+   * @param opts connection options, plus `mode` to control the snapshot kind.
+   * With `mode: 'filesystem'`, the in-memory state is dropped and only the
+   * filesystem is persisted; resuming such a sandbox cold-boots (reboots) it
+   * from disk, losing running processes and open connections. Defaults to
+   * `'full'` (memory and filesystem). Pass `strict: true` to refuse the pause
+   * when the sandbox's guest agent does not respond.
    *
    * @returns `true` if the sandbox got paused, `false` if the sandbox was already paused.
+   *
+   * @throws {@link ServiceBusyError} when `strict` is set and the sandbox's
+   * guest agent does not respond; the sandbox keeps running.
    *
    * @example
    * ```ts
@@ -654,7 +717,10 @@ export class Sandbox extends SandboxApi {
    * await sandbox.pause()
    *
    * // filesystem-only snapshot (resume reboots the sandbox)
-   * await sandbox.pause({ keepMemory: false })
+   * await sandbox.pause({ mode: 'filesystem' })
+   *
+   * // refuse the pause if the guest agent is unresponsive
+   * await sandbox.pause({ strict: true })
    * ```
    */
   async pause(opts?: SandboxPauseOpts): Promise<boolean> {
@@ -677,9 +743,18 @@ export class Sandbox extends SandboxApi {
    *
    * Use the returned `snapshotId` with `Sandbox.create(snapshotId)` to create a new sandbox from the snapshot.
    *
-   * @param opts snapshot creation options including optional name and connection options.
+   * @param opts snapshot creation options including optional name, `mode`
+   * (`'filesystem'` takes a filesystem-only snapshot; sandboxes created from it
+   * cold-boot instead of restoring memory), and connection options.
    *
    * @returns snapshot information including the snapshot ID.
+   *
+   * @throws {@link SandboxError} with `statusCode` 400 when `mode: 'filesystem'`
+   * is requested but the feature is not enabled for the team
+   * (`snapshot_filesystem_only_disabled`), and with `statusCode` 409 when the
+   * sandbox's node runs an orchestrator that predates the option
+   * (`snapshot_filesystem_only_unsupported_node`). A full memory snapshot
+   * still works in both cases; for 409, pause and resume the sandbox and retry.
    *
    * @example
    * ```ts
@@ -691,12 +766,16 @@ export class Sandbox extends SandboxApi {
    *
    * // Create a new sandbox from the snapshot
    * const newSandbox = await Sandbox.create(snapshot.snapshotId)
+   *
+   * // Filesystem-only snapshot: sandboxes created from it start fresh from disk
+   * const fsSnapshot = await sandbox.createSnapshot({ mode: 'filesystem' })
    * ```
    */
   async createSnapshot(opts?: CreateSnapshotOpts): Promise<SnapshotInfo> {
     return await SandboxApi.createSnapshot(this.sandboxId, {
       ...this.resolveApiOpts(opts),
       name: opts?.name,
+      mode: opts?.mode,
     })
   }
 

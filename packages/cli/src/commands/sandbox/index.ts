@@ -1,4 +1,4 @@
-import * as commander from 'commander'
+import * as commander from '@commander-js/extra-typings'
 
 import { connectCommand } from './connect'
 import { infoCommand } from './info'
@@ -11,6 +11,8 @@ import { logsCommand } from './logs'
 import { metricsCommand } from './metrics'
 import { execCommand } from './exec'
 import { snapshotCommand } from './snapshot'
+import { forkCommand } from './fork'
+import { portForwardCommand } from './port_forward'
 
 export const sandboxCommand = new commander.Command('sandbox')
   .description('work with sandboxes')
@@ -28,3 +30,5 @@ export const sandboxCommand = new commander.Command('sandbox')
   .addCommand(metricsCommand)
   .addCommand(execCommand)
   .addCommand(snapshotCommand)
+  .addCommand(forkCommand)
+  .addCommand(portForwardCommand)

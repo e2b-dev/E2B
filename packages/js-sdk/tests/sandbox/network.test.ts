@@ -1,7 +1,13 @@
 import { assert, expect, describe } from 'vitest'
 
 import { CommandExitError, Sandbox } from '../../src'
-import { sandboxTest, isDebug, template, waitForHttpStatus } from '../setup.js'
+import {
+  sandboxTest,
+  isDebug,
+  template,
+  corsHttpServerCmd,
+  waitForHttpStatus,
+} from '../setup.js'
 import { httpbinTemplate } from '../template.js'
 
 describe('allow only 1.1.1.1', () => {
@@ -138,7 +144,7 @@ describe('allowPublicTraffic=false', () => {
 
       // Start a simple HTTP server in the sandbox
       const port = 8080
-      sandbox.commands.run(`python3 -m http.server ${port}`, {
+      sandbox.commands.run(corsHttpServerCmd(port), {
         background: true,
       })
 
@@ -150,8 +156,10 @@ describe('allowPublicTraffic=false', () => {
 
       // Test 2: Request with valid traffic access token should succeed
       await waitForHttpStatus(sandboxUrl, 200, {
-        headers: {
-          'e2b-traffic-access-token': sandbox.trafficAccessToken,
+        init: {
+          headers: {
+            'e2b-traffic-access-token': sandbox.trafficAccessToken,
+          },
         },
       })
     },
@@ -173,7 +181,7 @@ describe('allowPublicTraffic=true', () => {
     async ({ sandbox }) => {
       // Start a simple HTTP server in the sandbox
       const port = 8080
-      sandbox.commands.run(`python3 -m http.server ${port}`, {
+      sandbox.commands.run(corsHttpServerCmd(port), {
         background: true,
       })
 
@@ -313,6 +321,160 @@ describe('updateNetwork clears existing rules when fields are omitted', () => {
   )
 })
 
+// Sends one DNS query for example.com to `server` over UDP. Fails if no reply comes back.
+const dnsProbeCmd = (server: string) => `python3 -c "
+import socket
+q = bytes.fromhex('abcd01000001000000000000076578616d706c6503636f6d0000010001')
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.settimeout(3)
+s.sendto(q, ('${server}', 53))
+s.recv(512)
+"`
+
+// These tests need an API that supports dnsServers. Call this on a sandbox
+// created with dnsServers set: if getInfo doesn't report them back, skip.
+async function skipUnlessDnsServersSupported(
+  sandbox: Sandbox,
+  skip: () => void
+) {
+  const info = await sandbox.getInfo()
+  if (info.network?.dnsServers === undefined) skip()
+}
+
+describe('dnsServers: [] allows no DNS server for a domain allowlist', () => {
+  sandboxTest.override({
+    sandboxOpts: {
+      network: {
+        allowOut: ['example.com'],
+        denyOut: ({ allTraffic }) => [allTraffic],
+        dnsServers: [],
+      },
+    },
+  })
+
+  sandboxTest.skipIf(isDebug)(
+    'blocks 8.8.8.8 and keeps the allowed domain reachable',
+    async ({ sandbox, skip }) => {
+      await skipUnlessDnsServersSupported(sandbox, skip)
+
+      await expect(
+        sandbox.commands.run(dnsProbeCmd('8.8.8.8'))
+      ).rejects.toBeInstanceOf(CommandExitError)
+      await expect(
+        sandbox.commands.run(
+          'curl --connect-timeout 3 --max-time 5 -Is https://8.8.8.8'
+        )
+      ).rejects.toBeInstanceOf(CommandExitError)
+
+      // Allowed domains are matched by name, not by IP, so any public IP in
+      // /etc/hosts works.
+      await sandbox.commands.run("echo '1.1.1.1 example.com' >> /etc/hosts", {
+        user: 'root',
+      })
+      const result = await sandbox.commands.run(
+        "curl -s -o /dev/null -w '%{http_code}' https://example.com"
+      )
+      assert.equal(result.stdout.trim(), '200')
+
+      const info = await sandbox.getInfo()
+      assert.deepEqual(info.network?.dnsServers, [])
+    },
+    60_000
+  )
+})
+
+describe('dnsServers allows the listed servers instead of 8.8.8.8', () => {
+  sandboxTest.override({
+    sandboxOpts: {
+      network: {
+        allowOut: ['example.com'],
+        denyOut: ({ allTraffic }) => [allTraffic],
+        dnsServers: ['1.1.1.1'],
+      },
+    },
+  })
+
+  sandboxTest.skipIf(isDebug)(
+    'reaches 1.1.1.1 and blocks 8.8.8.8',
+    async ({ sandbox, skip }) => {
+      await skipUnlessDnsServersSupported(sandbox, skip)
+
+      const result = await sandbox.commands.run(dnsProbeCmd('1.1.1.1'))
+      assert.equal(result.exitCode, 0)
+      await expect(
+        sandbox.commands.run(dnsProbeCmd('8.8.8.8'))
+      ).rejects.toBeInstanceOf(CommandExitError)
+
+      const info = await sandbox.getInfo()
+      assert.deepEqual(info.network?.dnsServers, ['1.1.1.1'])
+    },
+    60_000
+  )
+})
+
+describe('updateNetwork resets dnsServers when omitted', () => {
+  sandboxTest.override({
+    sandboxOpts: {
+      network: {
+        allowOut: ['example.com'],
+        denyOut: ({ allTraffic }) => [allTraffic],
+        dnsServers: [],
+      },
+    },
+  })
+
+  sandboxTest.skipIf(isDebug)(
+    'goes back to 8.8.8.8 when the field is left out',
+    async ({ sandbox, skip }) => {
+      await skipUnlessDnsServersSupported(sandbox, skip)
+
+      const network = {
+        allowOut: ['example.com'],
+        denyOut: ['0.0.0.0/0'],
+      }
+
+      // Left out, so it goes back to the default (8.8.8.8).
+      await sandbox.updateNetwork(network)
+      const reset = await sandbox.commands.run(dnsProbeCmd('8.8.8.8'))
+      assert.equal(reset.exitCode, 0)
+      const info = await sandbox.getInfo()
+      assert.isUndefined(info.network?.dnsServers)
+
+      await sandbox.updateNetwork({ ...network, dnsServers: [] })
+      await expect(
+        sandbox.commands.run(dnsProbeCmd('8.8.8.8'))
+      ).rejects.toBeInstanceOf(CommandExitError)
+
+      await sandbox.updateNetwork({ ...network, dnsServers: ['8.8.8.8'] })
+      const reopened = await sandbox.commands.run(dnsProbeCmd('8.8.8.8'))
+      assert.equal(reopened.exitCode, 0)
+    },
+    60_000
+  )
+})
+
+describe('a domain allowlist allows 8.8.8.8 by default', () => {
+  sandboxTest.override({
+    sandboxOpts: {
+      network: {
+        allowOut: ['example.com'],
+        denyOut: ({ allTraffic }) => [allTraffic],
+      },
+    },
+  })
+
+  sandboxTest.skipIf(isDebug)(
+    'resolves names through 8.8.8.8',
+    async ({ sandbox }) => {
+      const result = await sandbox.commands.run(dnsProbeCmd('8.8.8.8'))
+      assert.equal(result.exitCode, 0)
+
+      const info = await sandbox.getInfo()
+      assert.isUndefined(info.network?.dnsServers)
+    }
+  )
+})
+
 describe('httpsPorts option', () => {
   const port = 8443
 
@@ -340,6 +502,9 @@ import http.server, ssl
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
+        # Opt into cross-origin reads so the browser leg can read the body
+        # (see corsHttpServerCmd in tests/setup.ts).
+        self.send_header('Access-Control-Allow-Origin', '*')
         self.end_headers()
         self.wfile.write(b'https backend')
     def log_message(self, *a): pass
@@ -389,6 +554,9 @@ class H(http.server.BaseHTTPRequestHandler):
             for k, v in self.headers.items():
                 f.write(k + ': ' + v + chr(10))
         self.send_response(200)
+        # Opt into cross-origin reads so the browser leg can see the status
+        # (see corsHttpServerCmd in tests/setup.ts).
+        self.send_header('Access-Control-Allow-Origin', '*')
         self.end_headers()
     def log_message(self, *a): pass
 http.server.HTTPServer(('', ${port}), H).handle_request()

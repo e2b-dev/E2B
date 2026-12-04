@@ -1,11 +1,17 @@
 import { afterAll, beforeAll, beforeEach, describe, expect } from 'vitest'
-import { setupServer } from 'msw/node'
+import { http, HttpResponse } from 'msw'
 
-import { VolumeError, VolumeFileType, VolumePathNotFoundError } from '../../src'
-import { volumeTest } from '../setup'
+import {
+  RateLimitError,
+  VolumeError,
+  VolumeFileType,
+  VolumePathNotFoundError,
+} from '../../src'
+import { apiUrl, volumeTest } from '../setup'
+import { setupMockApi } from '../mockApi'
 import { createMockVolumeApi } from './mockVolumeContent'
 
-const server = setupServer()
+const server = setupMockApi()
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
@@ -15,6 +21,30 @@ beforeEach(() => server.resetHandlers(...createMockVolumeApi()))
 
 describe('Volume File Operations', () => {
   describe('writeFile and readFile', () => {
+    volumeTest(
+      'does not retry a buffered upload after rate limiting',
+      async ({ volume }) => {
+        let attempts = 0
+        server.use(
+          http.put(apiUrl('/volumecontent/:volumeID/file'), () => {
+            attempts++
+            return HttpResponse.json(
+              { message: 'rate limited' },
+              {
+                status: 429,
+                headers: { 'Retry-After': '0' },
+              }
+            )
+          })
+        )
+
+        await expect(
+          volume.writeFile('/retry.txt', 'retry')
+        ).rejects.toBeInstanceOf(RateLimitError)
+        expect(attempts).toBe(1)
+      }
+    )
+
     volumeTest('should write and read a text file', async ({ volume }) => {
       const path = '/test.txt'
       const content = 'Hello, World!'
@@ -47,12 +77,12 @@ describe('Volume File Operations', () => {
 
     volumeTest('should write and read binary data', async ({ volume }) => {
       const path = '/binary.bin'
-      const binaryData = new Uint8Array([0, 1, 2, 3, 4])
+      const binaryData = new Uint8Array([9, 0, 1, 2, 3, 4, 9]).subarray(1, 6)
 
-      await volume.writeFile(path, binaryData.buffer)
+      await volume.writeFile(path, binaryData)
       const readBytes = await volume.readFile(path, { format: 'bytes' })
 
-      expect(readBytes).toEqual(binaryData)
+      expect(readBytes).toEqual(new Uint8Array([0, 1, 2, 3, 4]))
     })
 
     volumeTest(

@@ -1,7 +1,7 @@
 import asyncio
 import os
 from types import TracebackType
-from typing import Callable, Optional, List, Union
+from typing import Callable, Dict, Optional, List, Union
 
 import httpx
 from pyqwest import HTTPTransport
@@ -15,6 +15,8 @@ from e2b.api.client.api.templates import (
     post_v_2_templates_template_id_builds_build_id,
     get_templates_template_id_builds_build_id_status,
     get_templates_aliases_alias,
+    get_v_2_templates_template_id,
+    delete_templates_template_id,
 )
 from e2b.api.client.api.tags import (
     post_templates_tags,
@@ -28,38 +30,53 @@ from e2b.api.client.models import (
     TemplateBuildFileUpload,
     Error,
     AssignTemplateTagsRequest,
+    AssignedTemplateTags,
     DeleteTemplateTagsRequest,
 )
 from e2b.api.client.types import UNSET, Unset
-from e2b.exceptions import BuildException, FileUploadException, TemplateException
+from e2b.exceptions import (
+    BuildException,
+    FileUploadException,
+    TemplateException,
+    TemplateNotFoundException,
+)
 from e2b.template.logger import LogEntry
 from e2b.template.types import (
     TemplateType,
     BuildStatusReason,
     TemplateBuildStatus,
     TemplateBuildStatusResponse,
+    TemplateDetail,
     TemplateTag,
     TemplateTagInfo,
 )
 from e2b.template.consts import FILE_UPLOAD_TIMEOUT_SECONDS
-from e2b.template.utils import get_build_step_index, tar_file_stream
+from e2b.template.utils import (
+    get_build_step_index,
+    is_template_not_found,
+    tar_file_stream,
+)
 
 
 async def request_build(
     client: AuthenticatedClient,
     name: str,
     tags: Optional[List[str]],
-    cpu_count: int,
-    memory_mb: int,
+    cpu_count: Optional[int],
+    memory_mb: Optional[int],
     min_free_disk_mb: Optional[int],
+    max_cpu_count: Optional[int] = None,
+    max_memory_mb: Optional[int] = None,
 ):
     res = await post_v3_templates.asyncio_detailed(
         client=client,
         body=TemplateBuildRequestV3(
             name=name,
             tags=tags if tags else UNSET,
-            cpu_count=cpu_count,
-            memory_mb=memory_mb,
+            cpu_count=cpu_count if cpu_count is not None else UNSET,
+            max_cpu_count=max_cpu_count if max_cpu_count is not None else UNSET,
+            max_memory_mb=max_memory_mb if max_memory_mb is not None else UNSET,
+            memory_mb=memory_mb if memory_mb is not None else UNSET,
             min_free_disk_mb=(
                 min_free_disk_mb if min_free_disk_mb is not None else UNSET
             ),
@@ -115,6 +132,8 @@ async def upload_file(
     resolve_symlinks: bool,
     gzip: bool,
     stack_trace: Optional[TracebackType],
+    *,
+    headers: Optional[Dict[str, str]] = None,
     request_timeout: Optional[float] = None,
 ):
     # Uploading a large build-context archive can take far longer than the 60s
@@ -152,14 +171,18 @@ async def upload_file(
                     )
                 ),
             ) as client:
-                # Stream the archive from disk via an async iterator. The
-                # explicit Content-Length suppresses chunked transfer
-                # encoding, which S3 presigned URLs reject; reqwest keeps the
-                # Content-Length framing for the streamed body.
+                # API-returned headers applied as given, but Content-Length stays ours — explicit so S3 presigned URLs see no chunked encoding.
                 response = await client.put(
                     url,
                     content=aiter_io_chunks(tar_file),
-                    headers={"Content-Length": str(size)},
+                    headers={
+                        **{
+                            k: v
+                            for k, v in (headers or {}).items()
+                            if k.lower() != "content-length"
+                        },
+                        "Content-Length": str(size),
+                    },
                 )
             response.raise_for_status()
         finally:
@@ -228,13 +251,16 @@ def _map_build_status_reason(reason) -> Optional[BuildStatusReason]:
 
 
 async def get_build_status(
-    client: AuthenticatedClient, template_id: str, build_id: str, logs_offset: int
+    client: AuthenticatedClient,
+    template_id: str,
+    build_id: str,
+    logs_offset: Optional[int] = None,
 ) -> TemplateBuildStatusResponse:
     res = await get_templates_template_id_builds_build_id_status.asyncio_detailed(
         template_id=encode_path_param(template_id),
         build_id=build_id,
         client=client,
-        logs_offset=logs_offset,
+        logs_offset=logs_offset if logs_offset is not None else UNSET,
     )
 
     if res.status_code >= 300:
@@ -303,7 +329,7 @@ async def wait_for_build_finish(
                 step_index = get_build_step_index(
                     build_status.reason.step, len(stack_traces)
                 )
-                if step_index < len(stack_traces):
+                if step_index is not None:
                     traceback = stack_traces[step_index]
 
             raise BuildException(
@@ -376,7 +402,7 @@ async def assign_tags(
     if isinstance(res.parsed, Error):
         raise TemplateException(f"API error: {res.parsed.message}")
 
-    if res.parsed is None:
+    if not isinstance(res.parsed, AssignedTemplateTags):
         raise TemplateException("Failed to assign tags")
 
     return TemplateTagInfo(
@@ -438,3 +464,60 @@ async def get_template_tags(
         )
         for item in res.parsed
     ]
+
+
+async def get_template_info(
+    client: AuthenticatedClient, template_id_or_name: str
+) -> TemplateDetail:
+    """
+    Get a template with its default build.
+
+    Args:
+        client: Authenticated API client
+        template_id_or_name: Template ID or name (a name may be namespaced)
+    """
+    res = await get_v_2_templates_template_id.asyncio_detailed(
+        template_id=encode_path_param(template_id_or_name),
+        client=client,
+    )
+
+    if is_template_not_found(res.parsed):
+        raise TemplateNotFoundException(f"Template '{template_id_or_name}' not found")
+
+    if res.status_code >= 300:
+        raise handle_api_exception(res, TemplateException)
+
+    if isinstance(res.parsed, Error):
+        raise TemplateException(f"API error: {res.parsed.message}")
+
+    if res.parsed is None:
+        raise TemplateException("Failed to get template info")
+
+    return TemplateDetail._from_model(res.parsed)
+
+
+async def delete_template(
+    client: AuthenticatedClient, template_id_or_name: str
+) -> bool:
+    """
+    Delete a template or snapshot.
+
+    Args:
+        client: Authenticated API client
+        template_id_or_name: Template or snapshot ID or name (a name may be namespaced)
+
+    Returns:
+        True if the template was deleted, False if it was not found
+    """
+    res = await delete_templates_template_id.asyncio_detailed(
+        template_id=encode_path_param(template_id_or_name),
+        client=client,
+    )
+
+    if res.status_code == 404:
+        return False
+
+    if res.status_code >= 300:
+        raise handle_api_exception(res, TemplateException)
+
+    return True

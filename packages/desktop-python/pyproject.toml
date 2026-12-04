@@ -1,15 +1,13 @@
 [project]
 name = "e2b-desktop"
-version = "2.5.0"
+version = "2.7.2"
 description = "E2B Desktop Sandbox - Desktop sandbox in cloud powered by E2B"
 authors = [{ name = "e2b", email = "hello@e2b.dev" }]
 license = "MIT"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "e2b>=2.44.0,<3.0.0",
-    "requests>=2.32.3,<3",
-    "pillow>=12.0.0,<13",
 ]
 
 [project.urls]
@@ -24,11 +22,12 @@ dev = [
     "pytest-dotenv>=0.5.2,<0.6",
     "pytest-xdist>=3.6.1,<4",
     "ruff>=0.11.12,<0.12",
-    "ty>=0.0.15,<0.0.16",
+    "ty>=1.0.0,<1.1",
+    "pillow>=13.0.0,<14",
 ]
 
 [build-system]
-requires = ["uv_build>=0.10.0,<0.11.0"]
+requires = ["uv_build>=0.13.4,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -45,4 +44,4 @@ members = ["../python-sdk"]
 ignore = ["F401", "F403"]
 
 [tool.ty.rules]
-invalid-method-override = "ignore"
+incompatible-method-override = "ignore"

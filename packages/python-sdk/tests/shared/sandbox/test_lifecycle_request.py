@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from e2b import AsyncSandbox, Sandbox
-from e2b.api.client.api.sandboxes import post_sandboxes
+from e2b.api.client.api.sandboxes import post_v2_sandboxes
 from e2b.api.client.models import Sandbox as SandboxModel
 from e2b.exceptions import InvalidArgumentException
 
@@ -24,7 +24,7 @@ def _created_sandbox():
 
 def _sync_request_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
     request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_sandboxes, "sync_detailed", request)
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
 
     Sandbox.create(api_key=api_key, lifecycle=lifecycle)
 
@@ -33,7 +33,7 @@ def _sync_request_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
 
 async def _async_request_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
     request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_sandboxes, "asyncio_detailed", request)
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
 
     await AsyncSandbox.create(api_key=api_key, lifecycle=lifecycle)
 
@@ -80,7 +80,7 @@ async def test_async_create_sends_auto_pause_only_when_configured(
     assert "autoPauseMemory" not in body
 
 
-def test_create_omits_auto_pause_memory_when_pause_omits_keep_memory(
+def test_create_omits_auto_pause_memory_when_pause_omits_mode(
     monkeypatch, test_api_key
 ):
     body = _sync_request_body(
@@ -99,7 +99,7 @@ def test_create_sends_the_pause_snapshot_kind_alongside_auto_pause(
     body = _sync_request_body(
         monkeypatch,
         test_api_key,
-        {"on_timeout": {"action": "pause", "keep_memory": False}},
+        {"on_timeout": {"action": "pause", "mode": "filesystem"}},
     )
 
     assert body["autoPause"] is True
@@ -108,11 +108,22 @@ def test_create_sends_the_pause_snapshot_kind_alongside_auto_pause(
     body = _sync_request_body(
         monkeypatch,
         test_api_key,
-        {"on_timeout": {"action": "pause", "keep_memory": True}},
+        {"on_timeout": {"action": "pause", "mode": "full"}},
     )
 
     assert body["autoPause"] is True
     assert body["autoPauseMemory"] is True
+
+
+def test_create_still_sends_the_deprecated_keep_memory(monkeypatch, test_api_key):
+    body = _sync_request_body(
+        monkeypatch,
+        test_api_key,
+        {"on_timeout": {"action": "pause", "keep_memory": False}},
+    )
+
+    assert body["autoPause"] is True
+    assert body["autoPauseMemory"] is False
 
 
 @pytest.mark.parametrize(
@@ -145,6 +156,61 @@ async def test_async_create_rejects_auto_resume_without_a_timeout_action(
 ):
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.create(api_key=test_api_key, lifecycle=lifecycle)
+
+
+INVALID_LIFECYCLES = [
+    # A filesystem-only auto-pause snapshot can only be resumed explicitly.
+    pytest.param(
+        {"on_timeout": {"action": "pause", "mode": "filesystem"}, "auto_resume": True},
+        id="filesystem-only-pause-with-auto-resume",
+    ),
+    pytest.param(
+        {"on_timeout": {"action": "pause", "keep_memory": False}, "auto_resume": True},
+        id="keep-memory-false-pause-with-auto-resume",
+    ),
+    # The discriminated union forbids this at type-check time; the runtime
+    # guard covers callers that bypass the type.
+    pytest.param(
+        cast(Any, {"on_timeout": {"action": "kill", "mode": "filesystem"}}),
+        id="mode-with-kill",
+    ),
+    pytest.param(
+        cast(Any, {"on_timeout": {"action": "kill", "keep_memory": False}}),
+        id="keep-memory-with-kill",
+    ),
+    pytest.param(
+        cast(Any, {"on_timeout": {"action": "pause", "mode": "memory"}}),
+        id="unknown-mode",
+    ),
+    pytest.param(
+        {"on_timeout": {"action": "pause", "mode": "full", "keep_memory": True}},
+        id="mode-with-keep-memory",
+    ),
+]
+
+
+@pytest.mark.parametrize("lifecycle", INVALID_LIFECYCLES)
+def test_create_rejects_an_invalid_lifecycle(monkeypatch, test_api_key, lifecycle):
+    request = Mock(return_value=_created_sandbox())
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+
+    with pytest.raises(InvalidArgumentException):
+        Sandbox.create(api_key=test_api_key, lifecycle=lifecycle)
+
+    request.assert_not_called()
+
+
+@pytest.mark.parametrize("lifecycle", INVALID_LIFECYCLES)
+async def test_async_create_rejects_an_invalid_lifecycle(
+    monkeypatch, test_api_key, lifecycle
+):
+    request = AsyncMock(return_value=_created_sandbox())
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+
+    with pytest.raises(InvalidArgumentException):
+        await AsyncSandbox.create(api_key=test_api_key, lifecycle=lifecycle)
+
+    request.assert_not_called()
 
 
 # `None` expects autoResume to be absent from the payload: an unconfigured
@@ -214,7 +280,7 @@ def test_create_rejects_an_unrecognized_on_timeout(
     monkeypatch, test_api_key, on_timeout
 ):
     request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_sandboxes, "sync_detailed", request)
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
 
     with pytest.raises(InvalidArgumentException):
         Sandbox.create(
@@ -229,7 +295,7 @@ async def test_async_create_rejects_an_unrecognized_on_timeout(
     monkeypatch, test_api_key, on_timeout
 ):
     request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_sandboxes, "asyncio_detailed", request)
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
 
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.create(
@@ -251,7 +317,7 @@ def test_the_error_names_the_field_the_caller_wrote(
     monkeypatch, test_api_key, on_timeout, expected_field
 ):
     request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_sandboxes, "sync_detailed", request)
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
 
     with pytest.raises(InvalidArgumentException) as excinfo:
         Sandbox.create(

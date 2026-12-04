@@ -1,5 +1,5 @@
 import type { Interceptor } from '@connectrpc/connect'
-import type { Middleware } from 'openapi-fetch'
+import type { Middleware } from './http/types'
 
 /**
  * Logger interface compatible with {@link console} used for logging Sandbox messages.
@@ -58,25 +58,14 @@ export function createRpcLogger(logger: Logger): Interceptor {
   }
 }
 
-export function createApiLogger(
-  logger: Logger,
-  includeDiagnostics = false
-): Middleware {
+export function createApiLogger(logger: Logger): Middleware {
   return {
-    async onRequest({ request }) {
+    onRequest({ request }) {
       logger.info?.(`Request ${request.method} ${request.url}`)
     },
-    async onResponse({ response }) {
+    onResponse({ response }) {
       if (response.status >= 400) {
-        const traceId = includeDiagnostics
-          ? response.headers.get('X-E2B-Trace-ID')
-          : null
-        logger.error?.(
-          'Response:',
-          response.status,
-          response.statusText,
-          ...(traceId ? [`trace_id=${traceId}`] : [])
-        )
+        logger.error?.('Response:', response.status, response.statusText)
       } else {
         logger.info?.('Response:', response.status, response.statusText)
       }

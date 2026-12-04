@@ -102,9 +102,8 @@ export function foreignReadableStream(
 /**
  * Two sibling `Request` classes, both extending the native one. An instance of
  * either is a fully functional `Request` that the *other* class disowns — which
- * is what `@hono/node-server` and friends produce once a client (openapi-fetch
- * captures `globalThis.Request` when the client is created) outlives a swap of
- * the global.
+ * is what `@hono/node-server` and friends produce once a client that captured
+ * `globalThis.Request` outlives a swap of the global.
  */
 export function foreignRequestClasses(): {
   MintingRequest: typeof Request

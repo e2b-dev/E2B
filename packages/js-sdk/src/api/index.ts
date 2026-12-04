@@ -1,5 +1,3 @@
-import createClient, { FetchResponse } from 'openapi-fetch'
-
 import type { components, paths } from './schema.gen'
 import { defaultHeaders } from './metadata'
 import { createApiFetch } from './http2'
@@ -9,7 +7,11 @@ import {
   RateLimitError,
   ServiceBusyError,
   SandboxError,
+  GuestUnresponsiveError,
 } from '../errors'
+import { createHttpClient } from '../http/client'
+import type { ApiResponse, HttpClient } from '../http/types'
+import { withRetry } from '../retry'
 import { createApiLogger } from '../logs'
 
 /**
@@ -52,20 +54,26 @@ export function apiErrorFromCode(
 }
 
 export function handleApiError(
-  response: FetchResponse<any, any, any>,
+  response: ApiResponse<unknown, any>,
   errorClass: new (
     message: string,
     stackTrace?: string
   ) => Error = SandboxError,
   stackTrace?: string
 ): Error | undefined {
-  // openapi-fetch leaves `error` undefined for non-2xx responses with
-  // Content-Length: 0, so check the status instead
+  // `error` is undefined for non-2xx responses without a body, so check the
+  // status instead
   if (response.response.ok) {
     return
   }
 
   const status = response.response.status
+  if (response.error?.error_code === GuestUnresponsiveError.code) {
+    return new GuestUnresponsiveError(
+      `${response.error.message}. Resume the sandbox with \`onResume: 'reboot'\`.`
+    )
+  }
+
   if (status === 401 || status === 429 || status === 503) {
     return apiErrorFromCode(
       status,
@@ -87,7 +95,7 @@ export function handleApiError(
  * Client for interacting with the E2B API.
  */
 class ApiClient {
-  readonly api: ReturnType<typeof createClient<paths>>
+  readonly api: HttpClient<paths>
 
   constructor(
     config: ConnectionConfig,
@@ -95,7 +103,12 @@ class ApiClient {
       requireApiKey?: boolean
     } = {}
   ) {
-    if ((opts.requireApiKey ?? true) && !config.apiKey) {
+    // An `Authorization` header (e.g. an OAuth access token passed through
+    // `apiHeaders`) authenticates the request in place of an API key.
+    const hasAuthorization = Object.keys(config.headers ?? {}).some(
+      (name) => name.toLowerCase() === 'authorization'
+    )
+    if ((opts.requireApiKey ?? true) && !config.apiKey && !hasAuthorization) {
       throw new AuthenticationError(
         'API key is required, please visit the API Keys tab at https://e2b.dev/dashboard?tab=keys to get your API key. ' +
           'You can either set the environment variable `E2B_API_KEY` ' +
@@ -103,9 +116,13 @@ class ApiClient {
       )
     }
 
-    this.api = createClient<paths>({
+    this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
-      fetch: createApiFetch(config.proxy),
+      fetch: withRetry(
+        createApiFetch(config),
+        config.retries,
+        config.requestTimeoutMs
+      ),
       // In HTTP 1.1, all connections are considered persistent unless declared otherwise
       // keepalive: true,
       headers: {
@@ -113,21 +130,13 @@ class ApiClient {
         ...(config.apiKey && { 'X-API-KEY': config.apiKey }),
         ...config.headers,
       },
-      querySerializer: {
-        array: {
-          style: 'form',
-          explode: false,
-        },
-      },
+      // The control-plane spec uses comma-separated arrays (`explode: false`)
+      // except where a request overrides it.
+      querySerializer: { array: { explode: false } },
     })
 
-    if (config.logger || config.requestSource === 'ci') {
-      this.api.use(
-        createApiLogger(
-          config.logger ?? { error: (...args) => console.error(...args) },
-          config.requestSource === 'ci'
-        )
-      )
+    if (config.logger) {
+      this.api.use(createApiLogger(config.logger))
     }
   }
 }

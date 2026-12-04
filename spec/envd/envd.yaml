@@ -67,7 +67,10 @@ paths:
                 timestamp:
                   type: string
                   format: date-time
-                  description: The current timestamp in RFC3339 format
+                  description: >-
+                    The current timestamp in RFC3339 format. envd adds its own time from reading
+                    the request body to its clock gates, reported on
+                    X-Envd-Init-Clock-Correction, and applies its clock rules to the result.
                 defaultUser:
                   type: string
                   description: The default user to use for operations
@@ -77,10 +80,89 @@ paths:
                 caBundle:
                   type: string
                   description: PEM-encoded CA certificates to install into the system trust store (may contain multiple concatenated PEM blocks)
+                cpuCount:
+                  type: integer
+                  minimum: 1
+                  description: >-
+                    Number of guest CPUs that should be online. envd attempts to bring
+                    the set of requested CPUs online asynchronously; the outcome is
+                    reported on the X-Envd-Cpus header and on /metrics.
+                thaw:
+                  type: string
+                  enum: [inline, skip]
+                  description: >-
+                    Whether this call thaws the workload cgroups a pre-pause freeze left
+                    frozen. Absent or "inline": it thaws them before it answers, as every envd
+                    before this field did, unless a freeze came after the call entered, which
+                    the call then leaves in place. "skip": it thaws nothing and answers X-Envd-Thaw:
+                    skip, leaving the workload frozen; only for a resume whose VM is discarded
+                    after the call, such as one that records which pages the resume touches. A
+                    value this envd does not know reads as inline, the side on which a guest
+                    is never left frozen.
+                exposeLocalhostPorts:
+                  type: boolean
+                  x-go-type-skip-optional-pointer: false
+                  description: >-
+                    Whether services listening only on loopback (127.0.0.1, localhost, ::1)
+                    are forwarded onto the sandbox's network interface, making them reachable
+                    through sandbox URLs. false kills every running forward and forwards
+                    nothing new; true forwards again from the next port scan. Absent keeps the
+                    current setting. A freshly booted guest forwards nothing until its first
+                    /init, then forwards unless told otherwise; an envd that restarts in the same
+                    boot keeps the setting.
 
       responses:
         "204":
           description: Env vars set, the time and metadata is synced with the host
+          headers:
+            X-Envd-Thaw:
+              description: >-
+                Present, with the value "skip", when the call carried thaw: "skip" and so
+                thawed nothing; an authorized call that asked to skip and then failed carries
+                it on its error response too. Absent on every other call, including one
+                whose thaw a later freeze withheld, and on an envd predating the thaw field.
+              schema:
+                type: string
+                enum: [skip]
+            X-Envd-Init-Clock-Correction:
+              description: >-
+                The time, in whole milliseconds, truncated, that envd added to the request's
+                timestamp: its own time from reading the request body to its clock gates.
+                Present on every 204 to a request that carried a timestamp, whether or not the
+                clock was then stepped; absent on an envd predating it.
+              schema:
+                type: integer
+                minimum: 0
+            X-Envd-Memory:
+              description: >-
+                JSON report of guest memory, on every response. The top-level request, low,
+                floor and partial fields are the memory protection on envd's cgroup chain.
+                A 204 also carries limit (mem_total: the guest memory in bytes the applied
+                limit was computed from; applied: the memory.max and memory.high envd last
+                wrote to the user and PTY cgroups; pending: true when applied is not computed
+                from the guest memory envd last observed, or the last recompute failed;
+                error: that failure, truncated) and, once envd has read it, layout (policy:
+                memory_hotplug.online_policy; auto_online: auto_online_blocks; movable and
+                kernel: bytes managed in ZONE_MOVABLE and in the other zones). The report is
+                envd's last recompute, run on memory events, on every /init (this call's
+                recompute is not waited on) and every 30 seconds, so it can lag a change by
+                one of those; after resizing guest memory the host calls /init once more and
+                compares mem_total with the memory it plugged. Fields a reader does not know
+                are to be ignored.
+              schema:
+                type: string
+            X-Envd-Init-Unobserved:
+              description: >-
+                How many /init handlers ran their thaw and finished with their request
+                context already done since the last 204 that carried this header or the last
+                freeze, whichever came later: thaws that ran with no caller left to observe
+                them. Present, zero included, on every 204 whose client was still connected
+                when its headers were decided; absent on an error response and on an envd
+                predating it. A handler that asked to skip the thaw, or whose thaw was
+                withheld because a freeze came after it entered, is never counted.
+              schema:
+                type: integer
+                minimum: 0
 
   /freeze:
     post:
@@ -166,7 +248,7 @@ paths:
 
   /unfreeze:
     post:
-      summary: Unfreeze user/pty cgroups. Intended ONLY for the orchestrator's pause-failure rollback path; the normal resume thaw happens via /init's deferred unfreeze, not here.
+      summary: Unfreeze user/pty cgroups. Intended for the orchestrator's pause-failure rollback path and the thaw after an in-place checkpoint; the normal resume thaw happens inside /init, not here.
       x-internal: true
       security:
         - AccessTokenAuth: []
@@ -521,7 +603,22 @@ components:
           description: Unix timestamp in UTC for current sandbox time
         cpu_count:
           type: integer
-          description: Number of CPU cores
+          description: Number of CPU cores online
+        cpu_possible:
+          type: integer
+          description: Number of CPUs the guest can bring online
+        cpu_target:
+          type: integer
+          description: Online count last requested, 0 when none was
+        cpu_target_attempts:
+          type: integer
+          description: Attempts at reaching cpu_target since it was set
+        cpu_write_pending_ms:
+          type: integer
+          format: int64
+          description: >-
+            How long a CPU online or offline write has been running in the guest kernel,
+            0 when none is. A value that keeps growing means CPU hotplug is stuck.
         cpu_used_pct:
           type: number
           format: float
@@ -535,18 +632,54 @@ components:
         mem_cache:
           type: integer
           description: Cached memory (page cache) in bytes
-        mem_total_mib:
+        mem_limit:
           type: integer
-          description: Total virtual memory in MiB
-        mem_used_mib:
+          format: int64
+          description: >-
+            Memory limit envd last applied to the user and PTY cgroups in bytes,
+            recomputed whenever the guest's memory size changes; 0 when envd has
+            applied none. A limit changed from inside the guest is not reflected.
+        mem_movable:
           type: integer
-          description: Used virtual memory in MiB
+          format: int64
+          description: >-
+            Memory managed in the guest's movable zone in bytes, the part a later
+            memory unplug can reliably take back.
+        mem_kernel:
+          type: integer
+          format: int64
+          description: Memory managed in the guest's other zones in bytes
+        mem_online_policy:
+          type: string
+          description: >-
+            The guest kernel's memory_hotplug.online_policy, empty when the kernel
+            has no such parameter.
         disk_used:
           type: integer
           description: Used disk space in bytes
         disk_total:
           type: integer
           description: Total disk space in bytes
+        oom_kills:
+          type: array
+          description: The latest 32 out-of-memory kills since the guest booted, oldest first. Reading does not consume them. Empty when there are none. Omitted when not known (while envd is still reading the kernel log, when it can't be read or envd stopped reading it, and outside Firecracker).
+          x-go-type-skip-optional-pointer: false
+          items:
+            $ref: "#/components/schemas/OOMKill"
+    OOMKill:
+      type: object
+      description: A process the guest kernel killed for running out of memory
+      required:
+        - seq
+        - process
+      properties:
+        seq:
+          type: integer
+          format: int64
+          description: Kernel log sequence number of the kill record. It only grows, across pauses and envd restarts.
+        process:
+          type: string
+          description: Name of the killed process, or Unknown if the record doesn't show it
     FreezeResult:
       type: object
       description: Per-call statistics from a pre-pause workload freeze

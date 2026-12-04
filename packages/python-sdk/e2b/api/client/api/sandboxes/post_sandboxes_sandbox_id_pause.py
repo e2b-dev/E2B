@@ -36,6 +36,10 @@ def _parse_response(
     if response.status_code == 204:
         response_204 = cast(Any, None)
         return response_204
+    if response.status_code == 400:
+        response_400 = Error.from_dict(response.json())
+
+        return response_400
     if response.status_code == 401:
         response_401 = Error.from_dict(response.json())
 
@@ -48,6 +52,10 @@ def _parse_response(
         response_409 = Error.from_dict(response.json())
 
         return response_409
+    if response.status_code == 429:
+        response_429 = Error.from_dict(response.json())
+
+        return response_429
     if response.status_code == 500:
         response_500 = Error.from_dict(response.json())
 
@@ -81,7 +89,9 @@ def sync_detailed(
 ) -> Response[Union[Any, Error]]:
     """Pause sandbox
 
-     Pause the sandbox
+     Pause the sandbox. Answers 503 and leaves the sandbox running when it cannot be paused right now:
+    its node is busy, it is being snapshotted, or `requireHealthyGuest` was set and the sandbox guest
+    agent is not responding; retry later.
 
     Args:
         sandbox_id (str):
@@ -115,7 +125,9 @@ def sync(
 ) -> Optional[Union[Any, Error]]:
     """Pause sandbox
 
-     Pause the sandbox
+     Pause the sandbox. Answers 503 and leaves the sandbox running when it cannot be paused right now:
+    its node is busy, it is being snapshotted, or `requireHealthyGuest` was set and the sandbox guest
+    agent is not responding; retry later.
 
     Args:
         sandbox_id (str):
@@ -144,7 +156,9 @@ async def asyncio_detailed(
 ) -> Response[Union[Any, Error]]:
     """Pause sandbox
 
-     Pause the sandbox
+     Pause the sandbox. Answers 503 and leaves the sandbox running when it cannot be paused right now:
+    its node is busy, it is being snapshotted, or `requireHealthyGuest` was set and the sandbox guest
+    agent is not responding; retry later.
 
     Args:
         sandbox_id (str):
@@ -176,7 +190,9 @@ async def asyncio(
 ) -> Optional[Union[Any, Error]]:
     """Pause sandbox
 
-     Pause the sandbox
+     Pause the sandbox. Answers 503 and leaves the sandbox running when it cannot be paused right now:
+    its node is busy, it is being snapshotted, or `requireHealthyGuest` was set and the sandbox guest
+    agent is not responding; retry later.
 
     Args:
         sandbox_id (str):
