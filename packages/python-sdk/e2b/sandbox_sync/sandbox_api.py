@@ -2,7 +2,7 @@ import datetime
 import logging
 from typing import Any, Dict, List, Optional, Union, Unpack, cast
 
-from packaging.version import Version
+from e2b.envd.versions import Version
 from e2b.api import (
     SandboxCreateResponse,
     api_exception_from_code,
