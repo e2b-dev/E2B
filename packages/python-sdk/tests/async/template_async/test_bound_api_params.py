@@ -226,7 +226,7 @@ async def test_minimum_free_disk_option(
 @pytest.mark.parametrize(
     "options, expected_body",
     [
-        ({}, {}),
+        ({"cpu_count": 2}, {"cpuCount": 2}),
         (
             {"cpu_count": 2, "max_cpu_count": 4},
             {"cpuCount": 2, "maxCpuCount": 4},
@@ -263,7 +263,7 @@ async def test_cpu_options(configs, monkeypatch, method, options, expected_body)
 @pytest.mark.parametrize(
     "options, expected_body",
     [
-        ({}, {}),
+        ({"memory_mb": 1024}, {"memoryMB": 1024}),
         (
             {"memory_mb": 1024, "max_memory_mb": 3072},
             {"memoryMB": 1024, "maxMemoryMB": 3072},

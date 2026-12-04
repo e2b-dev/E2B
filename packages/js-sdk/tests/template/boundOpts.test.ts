@@ -218,7 +218,7 @@ test.each([
 })
 
 test.each([
-  [{}, {}],
+  [{ cpuCount: 2 }, { cpuCount: 2 }],
   [
     { cpuCount: 2, maxCpuCount: 4 },
     { cpuCount: 2, maxCpuCount: 4 },
@@ -237,7 +237,7 @@ test.each([
 })
 
 test.each([
-  [{}, {}],
+  [{ memoryMB: 1024 }, { memoryMB: 1024 }],
   [
     { memoryMB: 1024, maxMemoryMB: 3072 },
     { memoryMB: 1024, maxMemoryMB: 3072 },

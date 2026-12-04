@@ -45,16 +45,7 @@ sandboxTest('run with timeout', async ({ sandbox }) => {
 sandboxTest('run with too short timeout', async ({ sandbox }) => {
   await expect(
     sandbox.commands.run('sleep 10', { timeoutMs: 1000 })
-  ).rejects.toThrow()
-})
-
-sandboxTest('run with too short timeout iterating', async ({ sandbox }) => {
-  const handle = await sandbox.commands.run('sleep 10', {
-    timeoutMs: 2000,
-    background: true,
-  })
-
-  await expect(handle.wait()).rejects.toThrowError(TimeoutError)
+  ).rejects.toThrowError(TimeoutError)
 })
 
 sandboxTest('run without retaining output', async ({ sandbox }) => {

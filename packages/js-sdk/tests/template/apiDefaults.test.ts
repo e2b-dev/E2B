@@ -50,37 +50,3 @@ test('template build request sends explicit cpuCount and memoryMB', async () => 
   expect(lastBuildBody?.cpuCount).toBe(1)
   expect(lastBuildBody?.memoryMB).toBe(512)
 })
-
-test('template build request omits maxCpuCount when unset', async () => {
-  await requestBuild(client(), { name: 'test-template', cpuCount: 2 })
-
-  expect(lastBuildBody).not.toHaveProperty('maxCpuCount')
-})
-
-test('template build request sends explicit maxCpuCount', async () => {
-  await requestBuild(client(), {
-    name: 'test-template',
-    cpuCount: 2,
-    maxCpuCount: 4,
-  })
-
-  expect(lastBuildBody?.cpuCount).toBe(2)
-  expect(lastBuildBody?.maxCpuCount).toBe(4)
-})
-
-test('template build request omits maxMemoryMB when unset', async () => {
-  await requestBuild(client(), { name: 'test-template', memoryMB: 1024 })
-
-  expect(lastBuildBody).not.toHaveProperty('maxMemoryMB')
-})
-
-test('template build request sends explicit maxMemoryMB', async () => {
-  await requestBuild(client(), {
-    name: 'test-template',
-    memoryMB: 1024,
-    maxMemoryMB: 3072,
-  })
-
-  expect(lastBuildBody?.memoryMB).toBe(1024)
-  expect(lastBuildBody?.maxMemoryMB).toBe(3072)
-})

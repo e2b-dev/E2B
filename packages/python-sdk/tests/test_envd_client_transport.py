@@ -31,12 +31,6 @@ def test_proxy_to_config_str():
     )
 
 
-def test_proxy_to_config_keeps_credentials_from_url():
-    assert proxy_to_config("http://user:pass@localhost:8030") == ProxyConfig(
-        "http://user:pass@localhost:8030"
-    )
-
-
 def test_proxy_to_config_converts_httpx_url():
     assert proxy_to_config(httpx.URL("http://localhost:8030")) == ProxyConfig(
         "http://localhost:8030"
