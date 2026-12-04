@@ -221,14 +221,15 @@ def _glob(pattern: str, root_dir: str) -> List[str]:
         pattern = normalize_path(os.path.relpath(pattern, root_dir))
     if not pattern:
         return []
-    # Like glob, don't let `missing/..` resolve to an existing path
-    literal_segments = []
+    # Like glob, don't let `missing/..` resolve to an existing path. Each
+    # prefix is checked, as Windows drops `missing\..` before looking it up.
+    literal_path = root_dir
     for segment in pattern.split("/"):
         if _WILDCARD_CHARS.search(segment):
             break
-        literal_segments.append(segment)
-    if not os.path.lexists(os.path.join(root_dir, *literal_segments)):
-        return []
+        literal_path = os.path.join(literal_path, segment)
+        if not os.path.lexists(literal_path):
+            return []
     pattern = posixpath.normpath(pattern)
     base = ""
     while pattern == ".." or pattern.startswith("../"):
