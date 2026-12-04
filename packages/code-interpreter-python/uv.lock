@@ -332,7 +332,6 @@ name = "e2b-code-interpreter"
 version = "2.11.14"
 source = { editable = "." }
 dependencies = [
-    { name = "attrs" },
     { name = "e2b" },
     { name = "httpx" },
 ]
@@ -351,7 +350,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "attrs", specifier = ">=21.3.0" },
     { name = "e2b", editable = "../python-sdk" },
     { name = "httpx", specifier = ">=0.20.0,<1.0.0" },
 ]

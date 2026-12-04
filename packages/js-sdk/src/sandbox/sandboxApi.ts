@@ -623,12 +623,13 @@ export type SandboxLifecycle = {
   /**
    * Action to take when sandbox timeout is reached. Accepts either `'pause'` /
    * `'kill'`, or `{ action, mode }` to also control the pause snapshot kind.
-   * Omitted from the create request when unset, leaving the API's default
-   * (currently `kill`) in effect.
+   * Omitted from the create request when unset, and the API then kills the
+   * sandbox.
    *
+   * @default 'kill'
    * @throws {@link InvalidArgumentError} if the action is outside the two literals.
    */
-  onTimeout: SandboxOnTimeout
+  onTimeout?: SandboxOnTimeout
 
   /**
    * Auto-resume enabled flag.
@@ -1640,7 +1641,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       return false
     }
 
@@ -1677,7 +1678,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -1795,7 +1796,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -1851,7 +1852,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -1922,7 +1923,7 @@ export class SandboxApi extends ClientFactory {
       }
     )
 
-    // Checked on the status: openapi-fetch leaves `error` unset for a
+    // Checked on the status: the API client leaves `error` unset for a
     // non-2xx response with an empty body.
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
@@ -1963,7 +1964,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -2003,11 +2004,11 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
-    if (res.error?.code === 409) {
+    if (res.response.status === 409) {
       // Sandbox is already paused
       return false
     }
@@ -2071,7 +2072,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
     }
 
@@ -2281,7 +2282,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    // check the status, not the parsed error body — openapi-fetch leaves
+    // check the status, not the parsed error body — the API client leaves
     // `error` unset for non-2xx responses with an empty body
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(
@@ -2349,7 +2350,7 @@ export class SandboxApi extends ClientFactory {
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
 
-    if (res.error?.code === 404) {
+    if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Paused sandbox ${sandboxId} not found`)
     }
 

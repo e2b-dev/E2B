@@ -1,8 +1,7 @@
-import createClient from 'openapi-fetch'
-
 import type { paths } from './schema.gen'
 import { ConnectionConfig } from '../connectionConfig'
-import { createApiLogger } from '../logs'
+import { createHttpClient } from '../http/client'
+import type { HttpClient } from '../http/types'
 import {
   SandboxError,
   InvalidArgumentError,
@@ -21,6 +20,7 @@ import {
   SandboxHealthCheck,
 } from './rpc'
 import { isNetworkError } from '../retry'
+import { createApiLogger } from '../logs'
 
 type ApiError = { message?: string } | string
 
@@ -51,7 +51,7 @@ export async function checkSandboxHealth(
   })
 
   if (res.response.status === 502) {
-    const err = formatSandboxUnavailableError(await getEnvdApiErrorMessage(res))
+    const err = formatSandboxUnavailableError(getEnvdApiErrorMessage(res))
     if (err instanceof SandboxNotRunningError) {
       return false
     }
@@ -104,23 +104,11 @@ export async function handleEnvdApiFetchError(
  * Extracts the error message of a non-2xx envd API response: the `message` of its
  * JSON body, else its text body, else its status text.
  */
-async function getEnvdApiErrorMessage(res: {
+function getEnvdApiErrorMessage(res: {
   error?: ApiError
   response: Response
-}): Promise<string> {
-  let message =
-    (typeof res.error === 'string' ? res.error : res.error?.message) ?? ''
-
-  // openapi-fetch consumes the body when parsing the error, except for
-  // responses without content
-  if (!message && !res.response.bodyUsed) {
-    try {
-      message = await res.response.text()
-    } catch {
-      // ignore unreadable bodies
-    }
-  }
-
+}): string {
+  const message = typeof res.error === 'string' ? res.error : res.error?.message
   return message || res.response.statusText
 }
 
@@ -138,14 +126,13 @@ export async function handleEnvdApiError(
   },
   errorMap?: Record<number, (message: string) => Error>
 ) {
-  // openapi-fetch leaves `error` empty for non-2xx responses without content
-  // (undefined for Content-Length: 0, '' for an empty body without the
-  // header), so check the status instead
+  // `error` is undefined for non-2xx responses without content, so check the
+  // status instead
   if (res.response.ok) {
     return
   }
 
-  const message = await getEnvdApiErrorMessage(res)
+  const message = getEnvdApiErrorMessage(res)
 
   // Check if a custom error mapping is provided for this error code
   if (errorMap && res.response.status in errorMap) {
@@ -188,7 +175,7 @@ export async function handleWatchDirStartEvent(
 }
 
 class EnvdApiClient {
-  readonly api: ReturnType<typeof createClient<paths>>
+  readonly api: HttpClient<paths>
   readonly version: string
 
   constructor(
@@ -204,7 +191,7 @@ class EnvdApiClient {
       version: string
     }
   ) {
-    this.api = createClient({
+    this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       fetch: config?.fetch,
       headers: {
@@ -213,8 +200,6 @@ class EnvdApiClient {
           'X-Access-Token': config.envdAccessToken,
         }),
       },
-      // In HTTP 1.1, all connections are considered persistent unless declared otherwise
-      // keepalive: true,
     })
     this.version = metadata.version
 
