@@ -11,7 +11,7 @@ import contextlib
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tuple
+from typing import Generator, Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 API_KEY = "e2b_" + "0" * 40
 
@@ -41,11 +41,11 @@ class LocalApiServer:
 @contextlib.contextmanager
 def local_api_server(
     respond: Callable[[str, str], Reply],
-) -> Iterator[LocalApiServer]:
+) -> Generator[LocalApiServer, None, None]:
     requests: List[RecordedRequest] = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):  # silence the default stderr log
+        def log_message(self, format, *args):  # silence the default stderr log
             pass
 
         def _handle(self):
@@ -89,13 +89,13 @@ def create_sandbox_reply(method: str, path: str) -> Reply:
 
 
 @contextlib.contextmanager
-def connect_recording_proxy() -> Iterator[Tuple[str, List[str]]]:
+def connect_recording_proxy() -> Generator[Tuple[str, List[str]], None, None]:
     """HTTP proxy that records each CONNECT target (``host:port``) and refuses
     the tunnel with 502, so tests can see which host an HTTPS request was for."""
     targets: List[str] = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):  # silence the default stderr log
+        def log_message(self, format, *args):  # silence the default stderr log
             pass
 
         def do_CONNECT(self):

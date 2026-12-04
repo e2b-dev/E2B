@@ -49,7 +49,7 @@ def fake_api():
     api = FakeApi()
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def _handle(self):

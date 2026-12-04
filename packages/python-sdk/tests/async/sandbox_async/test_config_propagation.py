@@ -32,7 +32,7 @@ class _FakeApiHandler(BaseHTTPRequestHandler):
     requests: List[Tuple[str, str, Dict[str, str]]] = []
     delay = 0.0
 
-    def log_message(self, *args):  # noqa: A003 - silence the default stderr log
+    def log_message(self, format, *args):  # noqa: A003 - silence the default stderr log
         pass
 
     def do_POST(self):
@@ -162,7 +162,7 @@ class _FakeEnvdHandler(BaseHTTPRequestHandler):
 
     headers_seen: List[Dict[str, str]] = []
 
-    def log_message(self, *args):  # noqa: A003 - silence the default stderr log
+    def log_message(self, format, *args):  # noqa: A003 - silence the default stderr log
         pass
 
     def do_GET(self):

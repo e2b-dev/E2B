@@ -18,6 +18,8 @@ def _listed_sandbox(sandbox_id: str) -> dict:
         "diskSizeMB": 1024,
         "state": "running",
         "envdVersion": "0.2.0",
+        "pausedRetentionSeconds": None,
+        "expiresAt": None,
     }
 
 

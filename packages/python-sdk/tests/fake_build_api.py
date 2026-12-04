@@ -12,16 +12,16 @@ import json
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Callable, Iterator, Optional
+from typing import Generator, Callable, Optional
 from uuid import uuid4
 
 
 @contextlib.contextmanager
 def failing_build_api(
     failed_step: Callable[[str], Optional[int]],
-) -> Iterator[str]:
+) -> Generator[str, None, None]:
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):  # silence the default stderr log
+        def log_message(self, format, *args):  # silence the default stderr log
             pass
 
         def _reply(self, status: int, body=None):

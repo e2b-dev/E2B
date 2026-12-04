@@ -60,7 +60,7 @@ class _FakeEnvdHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     requests: List[Tuple[str, Dict[str, str], List[dict]]] = []
 
-    def log_message(self, *args):  # noqa: A003 - silence the default stderr log
+    def log_message(self, format, *args):  # noqa: A003 - silence the default stderr log
         pass
 
     def _read_chunked(self) -> bytes:
