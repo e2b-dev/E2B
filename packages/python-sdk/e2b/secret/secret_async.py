@@ -94,6 +94,7 @@ class AsyncSecret(SecretBase):
         name: str,
         value: str,
         metadata: Optional[Dict[str, str]] = None,
+        randomized_placeholder: bool = False,
         **opts: Unpack[ApiParams],
     ) -> SecretInfo:
         """
@@ -102,6 +103,10 @@ class AsyncSecret(SecretBase):
         :param name: Name of the secret, unique within the project.
         :param value: Secret value. Write-only — never returned by the API.
         :param metadata: Customer metadata to store with the secret.
+        :param randomized_placeholder: Give the secret a randomized
+            placeholder instead of its name reference. The secret resolves
+            only through that placeholder, which updates cannot change.
+            Retrieve it with ``get_info`` and ``include_placeholder=True``.
 
         :return: The secret's ID, name, current version (`1` for a new
             secret), metadata, and creation and update times.
@@ -114,6 +119,7 @@ class AsyncSecret(SecretBase):
                 name=name,
                 value=value,
                 metadata=_metadata_model(metadata) if metadata is not None else UNSET,
+                randomized_placeholder=randomized_placeholder or UNSET,
             ),
         )
 
@@ -173,20 +179,30 @@ class AsyncSecret(SecretBase):
         return SecretInfo._from_model(res.parsed)
 
     @classmethod
-    async def get_info(cls, secret: str, **opts: Unpack[ApiParams]) -> SecretInfo:
+    async def get_info(
+        cls,
+        secret: str,
+        include_placeholder: bool = False,
+        **opts: Unpack[ApiParams],
+    ) -> SecretInfo:
         """
         Get a secret's metadata.
 
-        :param secret: Secret ID or name.
+        :param secret: Secret ID or name. Use the ID with ``include_placeholder``.
+        :param include_placeholder: Include the secret's placeholder in the
+            result. Requires a secret ID (not a name) and write access to the
+            project.
 
         :return: The secret's ID, name, current version, metadata, and
-            creation and update times.
+            creation and update times, plus its placeholder when
+            ``include_placeholder`` is set.
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
         api_client = get_api_client(config)
         res = await get_secrets_secret_id.asyncio_detailed(
             secret,
             client=api_client,
+            include_placeholder=include_placeholder or UNSET,
         )
 
         if res.status_code == 404:

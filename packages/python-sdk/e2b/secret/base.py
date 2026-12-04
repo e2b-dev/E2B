@@ -34,27 +34,44 @@ class SecretBase(ClientFactory):
     """
 
     @staticmethod
-    def fill(secret: str) -> str:
+    def fill(secret: SecretInfo) -> str:
         """
-        Format a placeholder that the runtime resolves to the secret's
-        current value.
+        Get the placeholder that the runtime resolves to the secret's current
+        value.
 
-        This is a local formatting helper and makes no network call — it does
-        not check whether the named secret exists. An unknown reference fails
-        server-side when the placeholder is resolved.
+        Uses ``secret.placeholder`` when present. Otherwise falls back to the
+        secret's name reference, ``${e2b.secrets.<name>}``, which a secret
+        with a randomized placeholder does not resolve through — fetch that
+        secret with ``Secret.get_info(secret_id, include_placeholder=True)``
+        first.
 
-        :param secret: Secret name.
+        This makes no network call.
+
+        :param secret: Secret info returned by ``create``, ``update``,
+            ``get_info`` or ``list``.
 
         :return: Placeholder string resolving to the secret's value.
 
         Example:
         ```python
-        Secret.fill("openai-api-key")
-        # '${e2b.secrets.openai-api-key}'
+        secret = Secret.create("openai-api-key", "sk-...", randomized_placeholder=True)
+        info = Secret.get_info(secret.secret_id, include_placeholder=True)
+        Secret.fill(info)
+        # '${e2b.secrets.v2.<random>}'
         ```
         """
-        _validate_secret_name(secret)
-        return f"${{e2b.secrets.{secret}}}"
+        if secret.placeholder:
+            return secret.placeholder
+
+        if secret.randomized_placeholder:
+            raise InvalidArgumentException(
+                f"secret {secret.name!r} uses a randomized placeholder, which "
+                "this SecretInfo does not carry. Get it with "
+                f"Secret.get_info({secret.secret_id!r}, include_placeholder=True)."
+            )
+
+        _validate_secret_name(secret.name)
+        return f"${{e2b.secrets.{secret.name}}}"
 
     @staticmethod
     def iam_token(*, audience: str, token_type: SandboxIamTokenType) -> SandboxIamToken:

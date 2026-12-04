@@ -1,7 +1,12 @@
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest'
 import { http, HttpResponse } from 'msw'
 
-import { InvalidArgumentError, Secret, SecretNotFoundError } from '../../src'
+import {
+  InvalidArgumentError,
+  Secret,
+  SecretInfo,
+  SecretNotFoundError,
+} from '../../src'
 import { apiUrl } from '../setup'
 import { setupMockApi } from '../mockApi'
 
@@ -12,6 +17,8 @@ interface MockSecret {
   metadata: Record<string, string>
   createdAt: string
   updatedAt: string
+  randomizedPlaceholder: boolean
+  placeholder?: string
 }
 
 // In-memory store for mock secrets, keyed by both ID and name
@@ -24,12 +31,19 @@ function findSecret(selector: string): MockSecret | undefined {
   )
 }
 
+function withoutPlaceholder(secret: MockSecret): MockSecret {
+  return { ...secret, placeholder: undefined }
+}
+
 const restHandlers = [
   http.post(apiUrl('/secrets'), async ({ request }) => {
-    const { name, metadata } = (await request.clone().json()) as {
+    const { name, metadata, randomizedPlaceholder } = (await request
+      .clone()
+      .json()) as {
       name: string
       value: string
       metadata?: Record<string, string>
+      randomizedPlaceholder?: boolean
     }
     const now = new Date().toISOString()
     const secret: MockSecret = {
@@ -39,9 +53,13 @@ const restHandlers = [
       metadata: metadata ?? {},
       createdAt: now,
       updatedAt: now,
+      randomizedPlaceholder: randomizedPlaceholder ?? false,
+      placeholder: randomizedPlaceholder
+        ? `\${e2b.secrets.v2.${crypto.randomUUID()}}`
+        : undefined,
     }
     secrets.set(secret.secretID, secret)
-    return HttpResponse.json(secret, { status: 201 })
+    return HttpResponse.json(withoutPlaceholder(secret), { status: 201 })
   }),
 
   http.get(apiUrl('/secrets'), ({ request }) => {
@@ -56,19 +74,30 @@ const restHandlers = [
     if (start + limit < all.length) {
       headers['x-next-token'] = String(start + limit)
     }
-    return HttpResponse.json(page, { headers })
+    return HttpResponse.json(page.map(withoutPlaceholder), { headers })
   }),
 
-  http.get<{ secretID: string }>(apiUrl('/secrets/:secretID'), ({ params }) => {
-    const secret = findSecret(params.secretID)
-    if (!secret) {
-      return HttpResponse.json(
-        { code: 404, message: 'Not found' },
-        { status: 404 }
-      )
+  http.get<{ secretID: string }>(
+    apiUrl('/secrets/:secretID'),
+    ({ params, request }) => {
+      const secret = findSecret(params.secretID)
+      if (!secret) {
+        return HttpResponse.json(
+          { code: 404, message: 'Not found' },
+          { status: 404 }
+        )
+      }
+      const includePlaceholder =
+        new URL(request.url).searchParams.get('includePlaceholder') === 'true'
+      if (!includePlaceholder) {
+        return HttpResponse.json(withoutPlaceholder(secret))
+      }
+      return HttpResponse.json({
+        ...secret,
+        placeholder: secret.placeholder ?? `\${e2b.secrets.${secret.name}}`,
+      })
     }
-    return HttpResponse.json(secret)
-  }),
+  ),
 
   http.post<{ secretID: string }>(
     apiUrl('/secrets/:secretID'),
@@ -89,7 +118,7 @@ const restHandlers = [
         secret.metadata = metadata
       }
       secret.updatedAt = new Date().toISOString()
-      return HttpResponse.json(secret)
+      return HttpResponse.json(withoutPlaceholder(secret))
     }
   ),
 
@@ -196,14 +225,48 @@ describe('Secret CRUD', () => {
 })
 
 describe('Secret.fill', () => {
-  it('should format a placeholder', () => {
-    expect(Secret.fill('openai-api-key')).toBe('${e2b.secrets.openai-api-key}')
+  it('should return the name reference of a secret without a placeholder', async () => {
+    const info = await Secret.create('openai-api-key', 'sk-test')
+
+    expect(info.placeholder).toBeUndefined()
+    expect(Secret.fill(info)).toBe('${e2b.secrets.openai-api-key}')
+  })
+
+  it('should return the randomized placeholder from getInfo', async () => {
+    const created = await Secret.create('random-key', 'value', {
+      randomizedPlaceholder: true,
+    })
+    expect(created.randomizedPlaceholder).toBe(true)
+    expect(created.placeholder).toBeUndefined()
+
+    const info = await Secret.getInfo(created.secretId, {
+      includePlaceholder: true,
+    })
+
+    expect(info.placeholder).toMatch(/^\$\{e2b\.secrets\.v2\..+\}$/)
+    expect(Secret.fill(info)).toBe(info.placeholder)
+  })
+
+  it('should throw when a randomized placeholder is missing', async () => {
+    const created = await Secret.create('random-key', 'value', {
+      randomizedPlaceholder: true,
+    })
+
+    expect(() => Secret.fill(created)).toThrow(InvalidArgumentError)
   })
 
   it.each(['', '{name', 'name}', 'name\n', 'name\x00'])(
     'should throw InvalidArgumentError for invalid name %j',
     (name) => {
-      expect(() => Secret.fill(name)).toThrow(InvalidArgumentError)
+      const info: SecretInfo = {
+        secretId: 'sec_1',
+        name,
+        version: 1,
+        metadata: {},
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }
+      expect(() => Secret.fill(info)).toThrow(InvalidArgumentError)
     }
   )
 })

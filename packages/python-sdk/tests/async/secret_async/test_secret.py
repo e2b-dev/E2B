@@ -1,10 +1,11 @@
+import copy
 from datetime import datetime, timezone
 from http import HTTPStatus
 from uuid import uuid4
 
 import pytest
 
-from e2b import AsyncSecret
+from e2b import AsyncSecret, SecretInfo
 from e2b.api.client.models.secret import Secret as SecretModel
 from e2b.api.client.models.secret_metadata import SecretMetadata
 from e2b.api.client.types import UNSET, Response
@@ -17,6 +18,7 @@ import e2b.api.client.api.secrets.post_secrets_secret_id as update_secret_mod
 
 # In-memory store for mock secrets
 _secrets: dict[str, SecretModel] = {}
+_placeholders: dict[str, str] = {}
 
 
 def _find_secret(selector: str):
@@ -39,6 +41,7 @@ def _not_found():
 def mock_secret_api(monkeypatch, test_api_key):
     monkeypatch.setenv("E2B_API_KEY", test_api_key)
     _secrets.clear()
+    _placeholders.clear()
 
     async def mock_post_secrets(*, client, body):
         now = datetime.now(timezone.utc)
@@ -52,8 +55,14 @@ def mock_secret_api(monkeypatch, test_api_key):
             metadata=metadata,
             created_at=now,
             updated_at=now,
+            randomized_placeholder=body.randomized_placeholder is True,
         )
         _secrets[secret.secret_id] = secret
+        _placeholders[secret.secret_id] = (
+            f"${{e2b.secrets.v2.{uuid4()}}}"
+            if body.randomized_placeholder is True
+            else f"${{e2b.secrets.{secret.name}}}"
+        )
         return Response(
             status_code=HTTPStatus(201),
             content=b"",
@@ -76,10 +85,13 @@ def mock_secret_api(monkeypatch, test_api_key):
             parsed=page,
         )
 
-    async def mock_get_secret(secret_id, *, client):
+    async def mock_get_secret(secret_id, *, client, include_placeholder=UNSET):
         secret = _find_secret(secret_id)
         if secret is None:
             return _not_found()
+        if include_placeholder is True:
+            secret = copy.copy(secret)
+            secret.placeholder = _placeholders[secret.secret_id]
         return Response(
             status_code=HTTPStatus(200),
             content=b"",
@@ -196,11 +208,46 @@ async def test_destroy_nonexistent_secret():
     assert await AsyncSecret.destroy("missing") is False
 
 
-def test_fill():
-    assert AsyncSecret.fill("openai-api-key") == "${e2b.secrets.openai-api-key}"
+async def test_fill_name_reference():
+    info = await AsyncSecret.create("openai-api-key", "sk-test")
+
+    assert info.placeholder is None
+    assert AsyncSecret.fill(info) == "${e2b.secrets.openai-api-key}"
+
+
+async def test_fill_randomized_placeholder():
+    created = await AsyncSecret.create(
+        "random-key", "value", randomized_placeholder=True
+    )
+    assert created.randomized_placeholder is True
+    assert created.placeholder is None
+
+    info = await AsyncSecret.get_info(created.secret_id, include_placeholder=True)
+
+    assert info.placeholder is not None
+    assert info.placeholder.startswith("${e2b.secrets.v2.")
+    assert AsyncSecret.fill(info) == info.placeholder
+
+
+async def test_fill_missing_randomized_placeholder_raises():
+    created = await AsyncSecret.create(
+        "random-key", "value", randomized_placeholder=True
+    )
+
+    with pytest.raises(InvalidArgumentException):
+        AsyncSecret.fill(created)
 
 
 @pytest.mark.parametrize("name", ["", "{name", "name}", "name\n", "name\x00"])
 def test_fill_invalid_name_raises(name):
+    now = datetime.now(timezone.utc)
+    info = SecretInfo(
+        secret_id="sec_1",
+        name=name,
+        version=1,
+        metadata={},
+        created_at=now,
+        updated_at=now,
+    )
     with pytest.raises(InvalidArgumentException):
-        AsyncSecret.fill(name)
+        AsyncSecret.fill(info)

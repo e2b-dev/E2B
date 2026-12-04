@@ -7,15 +7,24 @@ from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.error import Error
 from ...models.secret import Secret
-from ...types import Response
+from ...types import UNSET, Response, Unset
 
 
 def _get_kwargs(
     secret_id: str,
+    *,
+    include_placeholder: Union[Unset, bool] = False,
 ) -> dict[str, Any]:
+    params: dict[str, Any] = {}
+
+    params["includePlaceholder"] = include_placeholder
+
+    params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
+
     _kwargs: dict[str, Any] = {
         "method": "get",
         "url": f"/secrets/{secret_id}",
+        "params": params,
     }
 
     return _kwargs
@@ -85,14 +94,17 @@ def sync_detailed(
     secret_id: str,
     *,
     client: AuthenticatedClient,
+    include_placeholder: Union[Unset, bool] = False,
 ) -> Response[Union[Error, Secret]]:
     """Get a secret
 
-     Get one secret's metadata, selected by identifier or name.
+     Get one secret's metadata by ID or name. To retrieve its placeholder, use the ID returned at
+    creation.
 
     Args:
         secret_id (str): Identifier of the secret (sec_ prefixed), or its canonical lower-case
             name
+        include_placeholder (Union[Unset, bool]):  Default: False.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -104,6 +116,7 @@ def sync_detailed(
 
     kwargs = _get_kwargs(
         secret_id=secret_id,
+        include_placeholder=include_placeholder,
     )
 
     response = client.get_httpx_client().request(
@@ -117,14 +130,17 @@ def sync(
     secret_id: str,
     *,
     client: AuthenticatedClient,
+    include_placeholder: Union[Unset, bool] = False,
 ) -> Optional[Union[Error, Secret]]:
     """Get a secret
 
-     Get one secret's metadata, selected by identifier or name.
+     Get one secret's metadata by ID or name. To retrieve its placeholder, use the ID returned at
+    creation.
 
     Args:
         secret_id (str): Identifier of the secret (sec_ prefixed), or its canonical lower-case
             name
+        include_placeholder (Union[Unset, bool]):  Default: False.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -137,6 +153,7 @@ def sync(
     return sync_detailed(
         secret_id=secret_id,
         client=client,
+        include_placeholder=include_placeholder,
     ).parsed
 
 
@@ -144,14 +161,17 @@ async def asyncio_detailed(
     secret_id: str,
     *,
     client: AuthenticatedClient,
+    include_placeholder: Union[Unset, bool] = False,
 ) -> Response[Union[Error, Secret]]:
     """Get a secret
 
-     Get one secret's metadata, selected by identifier or name.
+     Get one secret's metadata by ID or name. To retrieve its placeholder, use the ID returned at
+    creation.
 
     Args:
         secret_id (str): Identifier of the secret (sec_ prefixed), or its canonical lower-case
             name
+        include_placeholder (Union[Unset, bool]):  Default: False.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -163,6 +183,7 @@ async def asyncio_detailed(
 
     kwargs = _get_kwargs(
         secret_id=secret_id,
+        include_placeholder=include_placeholder,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -174,14 +195,17 @@ async def asyncio(
     secret_id: str,
     *,
     client: AuthenticatedClient,
+    include_placeholder: Union[Unset, bool] = False,
 ) -> Optional[Union[Error, Secret]]:
     """Get a secret
 
-     Get one secret's metadata, selected by identifier or name.
+     Get one secret's metadata by ID or name. To retrieve its placeholder, use the ID returned at
+    creation.
 
     Args:
         secret_id (str): Identifier of the secret (sec_ prefixed), or its canonical lower-case
             name
+        include_placeholder (Union[Unset, bool]):  Default: False.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -195,5 +219,6 @@ async def asyncio(
         await asyncio_detailed(
             secret_id=secret_id,
             client=client,
+            include_placeholder=include_placeholder,
         )
     ).parsed
