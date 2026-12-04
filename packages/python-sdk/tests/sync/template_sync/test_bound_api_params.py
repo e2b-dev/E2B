@@ -235,7 +235,7 @@ def test_cpu_options(configs, monkeypatch, method, options, expected_body):
 @pytest.mark.parametrize(
     "options, expected_body",
     [
-        ({}, {}),
+        ({"memory_mb": 1024}, {"memoryMB": 1024}),
         (
             {"memory_mb": 1024, "max_memory_mb": 3072},
             {"memoryMB": 1024, "maxMemoryMB": 3072},

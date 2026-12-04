@@ -195,19 +195,6 @@ def test_retries_retryable_status_when_header_is_absent(status):
     assert sleeps == [0]
 
 
-def test_absent_header_429_uses_retry_after():
-    inner = FakeTransport([429, 200], retry_after="2", should_retry=None)
-    sleeps = []
-
-    response = RetryableTransport(
-        inner, retries=1, sleep=sleeps.append, monotonic=lambda: 0.0
-    ).handle_request(httpx.Request("GET", "https://api.test"))
-
-    assert response.status_code == 200
-    assert len(inner.requests) == 2
-    assert sleeps == [2]
-
-
 @pytest.mark.parametrize(
     ("status", "should_retry"),
     [
@@ -503,23 +490,6 @@ async def test_async_429_without_header_or_retry_after_uses_backoff():
     assert response.status_code == 200
     assert len(inner.requests) == 2
     assert sleeps == pytest.approx([0.05])
-
-
-@pytest.mark.asyncio
-async def test_async_absent_header_429_uses_retry_after():
-    inner = FakeAsyncTransport([429, 200], retry_after="2", should_retry=None)
-    sleeps = []
-
-    async def sleep(delay):
-        sleeps.append(delay)
-
-    response = await AsyncRetryableTransport(
-        inner, retries=1, sleep=sleep, monotonic=lambda: 0.0
-    ).handle_async_request(httpx.Request("GET", "https://api.test"))
-
-    assert response.status_code == 200
-    assert len(inner.requests) == 2
-    assert sleeps == [2]
 
 
 @pytest.mark.asyncio

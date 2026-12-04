@@ -207,8 +207,8 @@ def test_to_upload_body_streams_an_iterable_of_bytes():
 def test_to_upload_body_rejects_non_bytes_chunks_and_async_iterables():
     with pytest.raises(InvalidArgumentException, match="bytes chunks"):
         b"".join(
-            to_upload_body(iter([b"ok", "text"]))
-        )  # ty: ignore[invalid-argument-type]
+            to_upload_body(iter([b"ok", "text"]))  # ty: ignore[invalid-argument-type]
+        )
 
     async def source():
         yield b"hello"

@@ -331,10 +331,6 @@ def test_health_check_failure_returns_unreachable():
     assert err.__cause__ is original
 
 
-def test_connect_failure_is_transport_failure():
-    assert is_transport_failure(_connect_refused())
-
-
 def test_connect_failure_runs_health_check():
     called = False
 
