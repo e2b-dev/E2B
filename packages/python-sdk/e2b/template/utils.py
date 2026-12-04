@@ -5,7 +5,6 @@ import tarfile
 import tempfile
 import json
 import stat
-from wcmatch import glob
 import re
 import inspect
 from types import TracebackType, FrameType
@@ -203,6 +202,88 @@ def _normalize_ignore_pattern(pattern: str, context_path: str) -> str:
     return ("!" if negated else "") + pattern
 
 
+_CASE_SENSITIVE = os.path.normcase("A") != os.path.normcase("a")
+_WILDCARD_CHARS = re.compile(r"[*?\[\\]")
+
+
+def _glob(pattern: str, root_dir: str) -> List[str]:
+    """
+    Match `pattern` against the tree under `root_dir`, returning paths relative to it.
+
+    Uses the `.dockerignore` matcher: `*`, `?` and `[...]` match within one
+    path segment, dotfiles included, and `**` matches zero or more directories.
+    `**` doesn't follow symlinked directories, and a trailing `/` matches only
+    directories. A matched directory is returned without walking into it.
+    """
+    pattern = normalize_path(pattern)
+    dirs_only = pattern.endswith("/")
+    if os.path.isabs(pattern):
+        pattern = normalize_path(os.path.relpath(pattern, root_dir))
+    if not pattern:
+        return []
+    # Like glob, don't let `missing/..` resolve to an existing path. Each
+    # prefix is checked, as Windows drops `missing\..` before looking it up.
+    literal_path = root_dir
+    for segment in pattern.split("/"):
+        if _WILDCARD_CHARS.search(segment):
+            break
+        literal_path = os.path.join(literal_path, segment)
+        if not os.path.lexists(literal_path):
+            return []
+    pattern = posixpath.normpath(pattern)
+    base = ""
+    while pattern == ".." or pattern.startswith("../"):
+        base = posixpath.join(base, "..")
+        pattern = pattern[3:]
+    if pattern in ("", "."):
+        return [base or "."]
+
+    # `.dockerignore` negates classes only with `[^...]`, globs also with `[!...]`
+    pattern = pattern.replace("[!", "[^")
+    segments = pattern.split("/")
+    if not _CASE_SENSITIVE:
+        pattern = pattern.lower()
+    patterns = [pattern]
+    dir_patterns = []
+    if len(segments) > 1 and segments[-1] == "**":
+        # A trailing `**` also matches zero directories
+        dir_patterns.append(pattern[: -len("/**")])
+    try:
+        matcher = PatternMatcher(patterns)
+        dir_matcher = PatternMatcher(dir_patterns)
+        reach = PatternMatcher(["!" + p for p in patterns + dir_patterns])
+    except ValueError as e:
+        raise TemplateException(str(e)) from e
+    found = []
+
+    def visit(dir_path: str, dir_relative_path: str) -> None:
+        try:
+            with os.scandir(dir_path) as it:
+                entries = list(it)
+        except OSError:
+            return
+        for entry in entries:
+            relative_path = posixpath.join(dir_relative_path, entry.name)
+            match_path = relative_path if _CASE_SENSITIVE else relative_path.lower()
+            if matcher.matches(match_path):
+                if not dirs_only or entry.is_dir():
+                    found.append(posixpath.join(base, relative_path))
+                continue
+            if dir_matcher.matches(match_path):
+                if entry.is_dir():
+                    found.append(posixpath.join(base, relative_path))
+                continue
+            depth = relative_path.count("/") + 1
+            follow_symlinks = "**" not in segments[:depth]
+            if entry.is_dir(follow_symlinks=follow_symlinks) and reach.may_match_under(
+                match_path
+            ):
+                visit(entry.path, relative_path)
+
+    visit(os.path.join(root_dir, base), "")
+    return found
+
+
 def get_all_files_in_path(
     src: str,
     context_path: str,
@@ -251,11 +332,7 @@ def get_all_files_in_path(
                     walk(entry.path, relative_path)
 
     # Use glob to find all files/directories matching the pattern under context_path
-    files_glob = glob.glob(
-        src,
-        flags=glob.GLOBSTAR | glob.DOTMATCH,
-        root_dir=abs_context_path,
-    )
+    files_glob = _glob(src, abs_context_path)
 
     matches = []
     for file in files_glob:
@@ -283,13 +360,17 @@ def get_all_files_in_path(
     for file_path, relative_path in matches:
         if is_under_walked_dir(relative_path):
             continue
-        if relative_path != "." and matcher.matches(relative_path):
+        is_dir = os.path.isdir(file_path) and not os.path.islink(file_path)
+        ignored = relative_path != "." and matcher.matches(relative_path)
+        # An ignored directory is still walked when a `!` pattern re-includes
+        # a path under it
+        if ignored and not (is_dir and matcher.may_match_under(relative_path)):
             continue
 
         # Symlinks are not followed, the link itself is copied
-        if os.path.isdir(file_path) and not os.path.islink(file_path):
+        if is_dir:
             # If it's a directory, add the directory and all entries recursively
-            if include_directories:
+            if include_directories and not ignored:
                 files.add(file_path)
             walk(file_path, relative_path)
             walked_dirs.add(relative_path)
