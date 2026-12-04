@@ -1,4 +1,5 @@
 import inspect
+import json
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import (
@@ -145,6 +146,21 @@ GitHubMcpServer = Dict[str, Union[GitHubMcpServerConfig, Any]]
 
 # Union type that combines base MCP servers with GitHub-based servers
 McpServer = Union[BaseMcpServer, GitHubMcpServer]
+
+_GITHUB_MCP_WIRE_KEYS = {"run_cmd": "runCmd", "install_cmd": "installCmd"}
+
+
+def serialize_mcp_config(mcp: McpServer) -> str:
+    """Serialize the MCP config to the JSON the sandbox `mcp-gateway` expects."""
+    config = {
+        name: (
+            {_GITHUB_MCP_WIRE_KEYS.get(k, k): v for k, v in server.items()}
+            if name.startswith("github/") and isinstance(server, dict)
+            else server
+        )
+        for name, server in mcp.items()
+    }
+    return json.dumps(config)
 
 
 class SandboxNetworkTransform(TypedDict):

@@ -1,5 +1,4 @@
 import datetime
-import json
 import logging
 import shlex
 import uuid
@@ -30,6 +29,7 @@ from e2b.sandbox.sandbox_api import (
     SandboxOnResumeOptions,
     SnapshotInfo,
     SnapshotMode,
+    serialize_mcp_config,
 )
 from e2b.sandbox.utils import class_method_variant
 from e2b.sandbox_sync.commands.command import Commands
@@ -252,7 +252,7 @@ class Sandbox(SandboxApi):
 
             try:
                 sandbox.commands.run(
-                    f"mcp-gateway --config {shlex.quote(json.dumps(mcp))}",
+                    f"mcp-gateway --config {shlex.quote(serialize_mcp_config(mcp))}",
                     user="root",
                     envs={"GATEWAY_ACCESS_TOKEN": token},
                 )
