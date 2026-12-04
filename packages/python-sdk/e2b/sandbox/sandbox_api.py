@@ -736,8 +736,8 @@ discriminated union on `action`: `mode` is only accepted alongside
 class SandboxLifecycle(TypedDict):
     """
     Sandbox lifecycle configuration; defines post-timeout behavior and auto-resume
-    settings. An omitted `on_timeout` defaults to `"kill"`; an omitted
-    `auto_resume` leaves the choice to the API.
+    settings. An omitted ``on_timeout`` defaults to ``"kill"``; an omitted
+    ``auto_resume`` leaves the choice to the API.
     """
 
     on_timeout: NotRequired[SandboxOnTimeout]
@@ -746,7 +746,7 @@ class SandboxLifecycle(TypedDict):
     the sandbox; `"pause"` pauses it for later resume. Accepts either the bare
     action or an object `{"action": "pause", "mode": ...}` /
     `{"action": "kill"}` to also control the pause snapshot kind. A value outside
-    the two actions raises `InvalidArgumentException`. Defaults to `"kill"`:
+    the two actions raises :class:`InvalidArgumentException`. Defaults to ``"kill"``:
     omitted from the create request when unset, and the API then kills the
     sandbox.
     """
