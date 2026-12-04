@@ -87,7 +87,15 @@ export interface SecretUpdateOpts extends ConnectionOpts {
   metadata?: Record<string, string>
 }
 
-export type SecretGetInfoOpts = ConnectionOpts
+export interface SecretGetInfoOpts extends ConnectionOpts {
+  /**
+   * Whether to include the secret's placeholder. When omitted, the API
+   * includes it for a caller with write access. `false` returns metadata
+   * only. `true` requires write access and fails when the placeholder is
+   * unavailable.
+   */
+  includePlaceholder?: boolean
+}
 
 export type SecretExistsOpts = ConnectionOpts
 
@@ -269,7 +277,7 @@ export class Secret extends ClientFactory {
    * Get a secret's metadata.
    *
    * @param secret secret ID or name.
-   * @param opts connection options.
+   * @param opts connection options and `includePlaceholder`.
    *
    * @returns the secret's ID, name, current version, metadata, and creation
    * and update times, plus its placeholder for a caller with write access.
@@ -286,6 +294,9 @@ export class Secret extends ClientFactory {
       params: {
         path: {
           secretID: secret,
+        },
+        query: {
+          includePlaceholder: opts?.includePlaceholder,
         },
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
@@ -331,7 +342,7 @@ export class Secret extends ClientFactory {
    * Check whether a secret exists.
    *
    * @param secret secret ID or name.
-   * @param opts connection options.
+   * @param opts connection options and `includePlaceholder`.
    *
    * @returns `true` if the secret exists, `false` otherwise.
    */
@@ -354,7 +365,7 @@ export class Secret extends ClientFactory {
    * Destroy a secret, making all its versions inaccessible.
    *
    * @param secret secret ID or name.
-   * @param opts connection options.
+   * @param opts connection options and `includePlaceholder`.
    *
    * @returns `true` if the secret was destroyed, `false` if it was not found.
    */

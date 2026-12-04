@@ -171,6 +171,16 @@ def test_get_secret_info():
     assert by_name.placeholder == "${e2b.secrets.lookup-key}"
 
 
+def test_get_info_include_placeholder():
+    created = Secret.create("lookup-key", "value")
+
+    without_placeholder = Secret.get_info(created.secret_id, include_placeholder=False)
+    assert without_placeholder.placeholder is None
+
+    with_placeholder = Secret.get_info(created.secret_id, include_placeholder=True)
+    assert with_placeholder.placeholder == "${e2b.secrets.lookup-key}"
+
+
 def test_get_info_nonexistent_secret():
     with pytest.raises(SecretNotFoundException):
         Secret.get_info("missing")

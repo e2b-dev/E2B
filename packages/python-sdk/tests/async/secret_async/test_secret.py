@@ -173,6 +173,20 @@ async def test_get_secret_info():
     assert by_name.placeholder == "${e2b.secrets.lookup-key}"
 
 
+async def test_get_info_include_placeholder():
+    created = await AsyncSecret.create("lookup-key", "value")
+
+    without_placeholder = await AsyncSecret.get_info(
+        created.secret_id, include_placeholder=False
+    )
+    assert without_placeholder.placeholder is None
+
+    with_placeholder = await AsyncSecret.get_info(
+        created.secret_id, include_placeholder=True
+    )
+    assert with_placeholder.placeholder == "${e2b.secrets.lookup-key}"
+
+
 async def test_get_info_nonexistent_secret():
     with pytest.raises(SecretNotFoundException):
         await AsyncSecret.get_info("missing")

@@ -183,6 +183,20 @@ describe('Secret CRUD', () => {
     expect(byName.placeholder).toBe('${e2b.secrets.lookup-key}')
   })
 
+  it('should pass includePlaceholder to the API', async () => {
+    const created = await Secret.create('lookup-key', 'value')
+
+    const withoutPlaceholder = await Secret.getInfo(created.secretId, {
+      includePlaceholder: false,
+    })
+    expect(withoutPlaceholder.placeholder).toBeUndefined()
+
+    const withPlaceholder = await Secret.getInfo(created.secretId, {
+      includePlaceholder: true,
+    })
+    expect(withPlaceholder.placeholder).toBe('${e2b.secrets.lookup-key}')
+  })
+
   it('should throw when getting a non-existent secret', async () => {
     await expect(Secret.getInfo('missing')).rejects.toThrow(SecretNotFoundError)
   })

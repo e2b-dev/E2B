@@ -179,11 +179,20 @@ class AsyncSecret(SecretBase):
         return SecretInfo._from_model(res.parsed)
 
     @classmethod
-    async def get_info(cls, secret: str, **opts: Unpack[ApiParams]) -> SecretInfo:
+    async def get_info(
+        cls,
+        secret: str,
+        include_placeholder: Optional[bool] = None,
+        **opts: Unpack[ApiParams],
+    ) -> SecretInfo:
         """
         Get a secret's metadata.
 
         :param secret: Secret ID or name.
+        :param include_placeholder: Whether to include the secret's
+            placeholder. When ``None``, the API includes it for a caller with
+            write access. ``False`` returns metadata only. ``True`` requires
+            write access and fails when the placeholder is unavailable.
 
         :return: The secret's ID, name, current version, metadata, and
             creation and update times, plus its placeholder for a caller
@@ -194,6 +203,9 @@ class AsyncSecret(SecretBase):
         res = await get_secrets_secret_id.asyncio_detailed(
             secret,
             client=api_client,
+            include_placeholder=UNSET
+            if include_placeholder is None
+            else include_placeholder,
         )
 
         if res.status_code == 404:
