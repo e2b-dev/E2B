@@ -103,11 +103,11 @@ test('Sandbox.create still sends the deprecated keepMemory', async () => {
 })
 
 test('Sandbox.create omits autoPause for a lifecycle without onTimeout', async () => {
-  // Untyped callers can build the lifecycle conditionally and leave
-  // onTimeout out, or pass it as null; neither selects an action.
+  // Leaving onTimeout out, or an untyped caller passing null, selects no
+  // action; the API then applies its default, kill.
   await Sandbox.create('base', {
     apiKey: TEST_API_KEY,
-    lifecycle: { autoResume: false } as never,
+    lifecycle: { autoResume: false },
   })
 
   expect(lastCreateBody).toBeDefined()
@@ -130,7 +130,7 @@ test('Sandbox.create rejects autoResume without a timeout action', async () => {
   await expect(
     Sandbox.create('base', {
       apiKey: TEST_API_KEY,
-      lifecycle: { autoResume: true } as never,
+      lifecycle: { autoResume: true },
     })
   ).rejects.toThrowError(InvalidArgumentError)
 
