@@ -930,7 +930,7 @@ export interface paths {
         put?: never;
         /**
          * Create a secret
-         * @description Create a secret by storing a runtime marker as its first version. The response carries metadata only. The value is not part of the Idempotency-Key comparison: reusing a key with a different value replays the first result.
+         * @description Create a secret by storing a runtime marker as its first version. The response carries the secret's metadata and its placeholder, never the value. The value is not part of the Idempotency-Key comparison: reusing a key with a different value replays the first result unchanged.
          */
         post: {
             parameters: {
@@ -1090,11 +1090,14 @@ export interface paths {
         };
         /**
          * Get a secret
-         * @description Get one secret's metadata, selected by identifier or name.
+         * @description Get one secret by ID or name. A caller with write access also receives the placeholder unless includePlaceholder is false. A read-only caller receives metadata only.
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Whether to include the placeholder. When omitted, the placeholder is included for a caller with write access. false returns metadata only. true requires write access and fails when the backend does not report the placeholder. */
+                    includePlaceholder?: boolean;
+                };
                 header?: never;
                 path: {
                     secretID: components["parameters"]["secretID"];
@@ -3558,6 +3561,8 @@ export interface components {
             metadata?: components["schemas"]["SecretMetadata"];
             /** @description Name of the secret, unique within the project. Names are lower-cased before storage and returned in that canonical form; the sec_ prefix is reserved for secret identifiers. */
             name: string;
+            /** @description Give the secret a randomized placeholder instead of its name reference. The secret keeps it until it is deleted, and updates cannot change it. Omitted or false keeps the name reference. */
+            randomizedPlaceholder?: boolean;
             /**
              * Format: password
              * @description Runtime marker stored as the secret's first version. The runtime resolves it to a value at sandbox egress.
@@ -3854,7 +3859,7 @@ export interface components {
         };
         /** @description Transformations applied to matching egress requests before forwarding. */
         SandboxNetworkTransform: {
-            /** @description HTTP headers to inject or override in matching requests. An existing header with the same name is replaced. Values are plain strings; secret resolution happens client-side before sending to the API. */
+            /** @description HTTP headers to inject or override in matching requests. An existing header with the same name is replaced. A value may contain secret placeholders, which the egress proxy resolves when it forwards the request. A value that contains a randomized placeholder (${e2b.secrets.v2.<random>}) is applied only to a request that sends this header with exactly the configured value, and the header is removed from any other request. The API trims spaces and tabs from the ends of the configured value before matching. The value must not reference a workload identity token, and its header name must not repeat in the domain's rules in any letter case. The API stores the complete value and sends it to the sandbox's node, which compares it with the header of the request. Sandbox details omit the header. */
             headers?: {
                 [key: string]: string;
             };
@@ -3960,7 +3965,7 @@ export interface components {
             /** @description Path of the volume */
             path: string;
         };
-        /** @description Metadata of a secret. It never carries the secret value. */
+        /** @description Secret metadata. A create and a single-secret read by a caller with write access also return the placeholder. The secret value is never returned. */
         Secret: {
             /**
              * Format: date-time
@@ -3975,6 +3980,10 @@ export interface components {
             metadata: components["schemas"]["SecretMetadata"];
             /** @description Name of the secret, unique within the project */
             name: string;
+            /** @description String that stands for the secret in sandbox environment variables and in network rule headers. A secret created without randomizedPlaceholder returns its name reference, ${e2b.secrets.<name>}. A secret created with it returns its randomized placeholder, ${e2b.secrets.v2.<random>}, and resolves only through it, never through its name. Treat a randomized placeholder like a credential. Returned by a create and by a single-secret read for a caller with write access unless includePlaceholder is false. Lists and updates never return it. A read omits it when the backend does not report it. */
+            placeholder?: string;
+            /** @description Whether the secret uses a randomized placeholder. Omitted when the mode is unavailable. */
+            randomizedPlaceholder?: boolean;
             /** @description Identifier of the secret */
             secretID: string;
             /**

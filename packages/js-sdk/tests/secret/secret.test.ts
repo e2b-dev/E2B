@@ -1,7 +1,12 @@
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest'
 import { http, HttpResponse } from 'msw'
 
-import { InvalidArgumentError, Secret, SecretNotFoundError } from '../../src'
+import {
+  InvalidArgumentError,
+  Secret,
+  SecretInfo,
+  SecretNotFoundError,
+} from '../../src'
 import { apiUrl } from '../setup'
 import { setupMockApi } from '../mockApi'
 
@@ -12,6 +17,8 @@ interface MockSecret {
   metadata: Record<string, string>
   createdAt: string
   updatedAt: string
+  randomizedPlaceholder: boolean
+  placeholder?: string
 }
 
 // In-memory store for mock secrets, keyed by both ID and name
@@ -24,12 +31,19 @@ function findSecret(selector: string): MockSecret | undefined {
   )
 }
 
+function withoutPlaceholder(secret: MockSecret): MockSecret {
+  return { ...secret, placeholder: undefined }
+}
+
 const restHandlers = [
   http.post(apiUrl('/secrets'), async ({ request }) => {
-    const { name, metadata } = (await request.clone().json()) as {
+    const { name, metadata, randomizedPlaceholder } = (await request
+      .clone()
+      .json()) as {
       name: string
       value: string
       metadata?: Record<string, string>
+      randomizedPlaceholder?: boolean
     }
     const now = new Date().toISOString()
     const secret: MockSecret = {
@@ -39,6 +53,10 @@ const restHandlers = [
       metadata: metadata ?? {},
       createdAt: now,
       updatedAt: now,
+      randomizedPlaceholder: randomizedPlaceholder ?? false,
+      placeholder: randomizedPlaceholder
+        ? `\${e2b.secrets.v2.${crypto.randomUUID()}}`
+        : `\${e2b.secrets.${name.toLowerCase()}}`,
     }
     secrets.set(secret.secretID, secret)
     return HttpResponse.json(secret, { status: 201 })
@@ -56,19 +74,26 @@ const restHandlers = [
     if (start + limit < all.length) {
       headers['x-next-token'] = String(start + limit)
     }
-    return HttpResponse.json(page, { headers })
+    return HttpResponse.json(page.map(withoutPlaceholder), { headers })
   }),
 
-  http.get<{ secretID: string }>(apiUrl('/secrets/:secretID'), ({ params }) => {
-    const secret = findSecret(params.secretID)
-    if (!secret) {
+  http.get<{ secretID: string }>(
+    apiUrl('/secrets/:secretID'),
+    ({ params, request }) => {
+      const secret = findSecret(params.secretID)
+      if (!secret) {
+        return HttpResponse.json(
+          { code: 404, message: 'Not found' },
+          { status: 404 }
+        )
+      }
+      const includePlaceholder =
+        new URL(request.url).searchParams.get('includePlaceholder') !== 'false'
       return HttpResponse.json(
-        { code: 404, message: 'Not found' },
-        { status: 404 }
+        includePlaceholder ? secret : withoutPlaceholder(secret)
       )
     }
-    return HttpResponse.json(secret)
-  }),
+  ),
 
   http.post<{ secretID: string }>(
     apiUrl('/secrets/:secretID'),
@@ -89,7 +114,7 @@ const restHandlers = [
         secret.metadata = metadata
       }
       secret.updatedAt = new Date().toISOString()
-      return HttpResponse.json(secret)
+      return HttpResponse.json(withoutPlaceholder(secret))
     }
   ),
 
@@ -155,6 +180,21 @@ describe('Secret CRUD', () => {
 
     const byName = await Secret.getInfo('lookup-key')
     expect(byName.secretId).toBe(created.secretId)
+    expect(byName.placeholder).toBe('${e2b.secrets.lookup-key}')
+  })
+
+  it('should pass includePlaceholder to the API', async () => {
+    const created = await Secret.create('lookup-key', 'value')
+
+    const withoutPlaceholder = await Secret.getInfo(created.secretId, {
+      includePlaceholder: false,
+    })
+    expect(withoutPlaceholder.placeholder).toBeUndefined()
+
+    const withPlaceholder = await Secret.getInfo(created.secretId, {
+      includePlaceholder: true,
+    })
+    expect(withPlaceholder.placeholder).toBe('${e2b.secrets.lookup-key}')
   })
 
   it('should throw when getting a non-existent secret', async () => {
@@ -196,13 +236,58 @@ describe('Secret CRUD', () => {
 })
 
 describe('Secret.fill', () => {
-  it('should format a placeholder', () => {
+  it('should return the name reference of a secret', async () => {
+    const created = await Secret.create('openai-api-key', 'sk-test')
+
+    expect(created.placeholder).toBe('${e2b.secrets.openai-api-key}')
+    expect(Secret.fill(created)).toBe('${e2b.secrets.openai-api-key}')
+  })
+
+  it('should fall back to the name reference without a placeholder', async () => {
+    await Secret.create('openai-api-key', 'sk-test')
+    const [listed] = await Secret.list().nextItems()
+
+    expect(listed.placeholder).toBeUndefined()
+    expect(Secret.fill(listed)).toBe('${e2b.secrets.openai-api-key}')
+  })
+
+  it('should return the name reference of a secret name', () => {
     expect(Secret.fill('openai-api-key')).toBe('${e2b.secrets.openai-api-key}')
+  })
+
+  it('should return the randomized placeholder', async () => {
+    const created = await Secret.create('random-key', 'value', {
+      randomizedPlaceholder: true,
+    })
+    expect(created.randomizedPlaceholder).toBe(true)
+    expect(created.placeholder).toMatch(/^\$\{e2b\.secrets\.v2\..+\}$/)
+    expect(Secret.fill(created)).toBe(created.placeholder)
+
+    const info = await Secret.getInfo('random-key')
+    expect(Secret.fill(info)).toBe(created.placeholder)
+  })
+
+  it('should throw when a randomized placeholder is missing', async () => {
+    await Secret.create('random-key', 'value', {
+      randomizedPlaceholder: true,
+    })
+    const [listed] = await Secret.list().nextItems()
+
+    expect(() => Secret.fill(listed)).toThrow(InvalidArgumentError)
   })
 
   it.each(['', '{name', 'name}', 'name\n', 'name\x00'])(
     'should throw InvalidArgumentError for invalid name %j',
     (name) => {
+      const info: SecretInfo = {
+        secretId: 'sec_1',
+        name,
+        version: 1,
+        metadata: {},
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }
+      expect(() => Secret.fill(info)).toThrow(InvalidArgumentError)
       expect(() => Secret.fill(name)).toThrow(InvalidArgumentError)
     }
   )
