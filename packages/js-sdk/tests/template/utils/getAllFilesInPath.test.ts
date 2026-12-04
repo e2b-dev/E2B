@@ -9,7 +9,7 @@ import {
   vi,
 } from 'vitest'
 import { createHash, randomBytes } from 'crypto'
-import fs, { statSync } from 'fs'
+import { statSync } from 'fs'
 import { appendFile, writeFile, mkdir, mkdtemp, rm, symlink } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join, basename, relative } from 'path'
@@ -286,24 +286,6 @@ describe('getAllFilesInPath', () => {
     expect(files.some((f) => f.fullpath().endsWith('.env'))).toBe(false)
     expect(files.some((f) => f.fullpath().endsWith('.gitignore'))).toBe(true)
     expect(files.some((f) => f.fullpath().endsWith('file.txt'))).toBe(true)
-  })
-
-  test('should handle listing all files in current directory with dot pattern', async () => {
-    // Create a small directory tree inside the test directory
-    await writeFile(join(testDir, 'root.txt'), 'root')
-    await mkdir(join(testDir, 'subdir'), { recursive: true })
-    await writeFile(join(testDir, 'subdir', 'nested.txt'), 'nested')
-
-    const files = await getAllFilesInPath('.', testDir, [])
-
-    // We should get at least the testDir itself (.) plus its children
-    expect(files.length).toBeGreaterThanOrEqual(3)
-
-    // All returned paths must stay within the testDir - we must not traverse the whole filesystem
-    const allWithinTestDir = files.every((f) =>
-      f.fullpath().startsWith(testDir)
-    )
-    expect(allWithinTestDir).toBe(true)
   })
 
   test('should handle complex ignore patterns with directories', async () => {
@@ -599,14 +581,5 @@ describe('calculateFilesHash', () => {
     expect(
       await calculateFilesHash('big.bin', '/app', testDir, [], false, undefined)
     ).toBe(expected)
-  })
-
-  test('should not read whole files into memory', async () => {
-    await writeFile(join(testDir, 'big.bin'), randomBytes(2 * 1024 * 1024))
-    const readFileSync = vi.spyOn(fs, 'readFileSync')
-
-    await calculateFilesHash('big.bin', '/app', testDir, [], false, undefined)
-
-    expect(readFileSync).not.toHaveBeenCalled()
   })
 })

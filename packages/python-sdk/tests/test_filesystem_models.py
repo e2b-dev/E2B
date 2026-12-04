@@ -205,8 +205,10 @@ def test_to_upload_body_streams_an_iterable_of_bytes():
 
 
 def test_to_upload_body_rejects_non_bytes_chunks_and_async_iterables():
-    with pytest.raises(InvalidArgumentException):
-        b"".join(to_upload_body(iter(["text"])))  # ty: ignore[invalid-argument-type]
+    with pytest.raises(InvalidArgumentException, match="bytes chunks"):
+        b"".join(
+            to_upload_body(iter([b"ok", "text"]))  # ty: ignore[invalid-argument-type]
+        )
 
     async def source():
         yield b"hello"
@@ -278,13 +280,6 @@ def test_file_like_wrappers_are_read_as_files():
         assert multipart_body_is_streamed(files)
         chunks = list(cast(Iterator[bytes], to_upload_body(f)))
         assert [len(c) for c in chunks] == [IO_CHUNK_SIZE, 1]
-
-
-def test_non_bytes_chunk_raises_invalid_argument():
-    with pytest.raises(InvalidArgumentException, match="bytes chunks"):
-        b"".join(
-            to_upload_body(iter([b"ok", "text"]))  # ty: ignore[invalid-argument-type]
-        )
 
 
 async def test_async_readers_are_not_file_like():

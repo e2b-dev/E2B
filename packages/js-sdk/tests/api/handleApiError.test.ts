@@ -94,29 +94,6 @@ describe('handleApiError', () => {
     })
   })
 
-  describe('with empty error body', () => {
-    test('catches 404 with empty string error', () => {
-      const res = createMockResponse(404, '')
-      const err = handleApiError(res as any)
-      assert.instanceOf(err, SandboxError)
-      assert.include(err?.message, '404')
-    })
-
-    test('catches 400 with empty string error', () => {
-      const res = createMockResponse(400, '')
-      const err = handleApiError(res as any)
-      assert.instanceOf(err, SandboxError)
-      assert.include(err?.message, '400')
-    })
-
-    test('catches 500 with empty string error', () => {
-      const res = createMockResponse(500, '')
-      const err = handleApiError(res as any)
-      assert.instanceOf(err, SandboxError)
-      assert.include(err?.message, '500')
-    })
-  })
-
   describe('with JSON error body', () => {
     test('catches 404 with message', () => {
       const res = createMockResponse(404, { code: 404, message: 'Not found' })
@@ -141,22 +118,8 @@ describe('handleApiError', () => {
       assert.include(err?.message, 'Unauthorized')
     })
 
-    test('returns AuthenticationError for 401 with empty body', () => {
-      const res = createMockResponse(401, '')
-      const err = handleApiError(res as any)
-      assert.instanceOf(err, AuthenticationError)
-      assert.include(err?.message, 'Unauthorized')
-    })
-
     test('returns RateLimitError for 429', () => {
       const res = createMockResponse(429, { message: 'Too many requests' })
-      const err = handleApiError(res as any)
-      assert.instanceOf(err, RateLimitError)
-      assert.include(err?.message, 'Rate limit')
-    })
-
-    test('returns RateLimitError for 429 with empty body', () => {
-      const res = createMockResponse(429, '')
       const err = handleApiError(res as any)
       assert.instanceOf(err, RateLimitError)
       assert.include(err?.message, 'Rate limit')

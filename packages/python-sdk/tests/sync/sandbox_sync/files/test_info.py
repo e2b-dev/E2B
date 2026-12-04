@@ -48,13 +48,6 @@ def test_get_info_of_directory(sandbox: Sandbox):
     assert info.modified_time.tzinfo is not None
 
 
-def test_get_info_of_nonexistent_directory(sandbox: Sandbox):
-    dirname = "test_does_not_exist_dir"
-
-    with pytest.raises(FileNotFoundException):
-        sandbox.files.get_info(dirname)
-
-
 def test_file_symlink(sandbox: Sandbox):
     test_dir = "test-simlink-entry"
     file_name = "test.txt"

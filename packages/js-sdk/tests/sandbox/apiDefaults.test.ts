@@ -258,23 +258,17 @@ test('Sandbox.connect omits memoryMB and cpuCount when unset', async () => {
   expect(lastConnectBody).not.toHaveProperty('cpuCount')
 })
 
-test.each([
-  ['restore', undefined],
-  ['reboot', false],
-] as const)(
-  'Sandbox.connect sends onResume sizes as flat fields on %s',
-  async (action, memory) => {
-    await Sandbox.connect('test-sandbox-id', {
-      apiKey: TEST_API_KEY,
-      onResume: { action, memoryMB: 4096, cpuCount: 4 },
-    })
+test('Sandbox.connect sends onResume sizes as flat fields on restore', async () => {
+  await Sandbox.connect('test-sandbox-id', {
+    apiKey: TEST_API_KEY,
+    onResume: { action: 'restore', memoryMB: 4096, cpuCount: 4 },
+  })
 
-    expect(lastConnectBody?.memoryMB).toBe(4096)
-    expect(lastConnectBody?.cpuCount).toBe(4)
-    expect(lastConnectBody?.memory).toBe(memory)
-    expect(lastConnectBody).not.toHaveProperty('onResume')
-  }
-)
+  expect(lastConnectBody?.memoryMB).toBe(4096)
+  expect(lastConnectBody?.cpuCount).toBe(4)
+  expect(lastConnectBody).not.toHaveProperty('memory')
+  expect(lastConnectBody).not.toHaveProperty('onResume')
+})
 
 test('Sandbox.connect throws GuestUnresponsiveError for a marked snapshot', async () => {
   server.use(

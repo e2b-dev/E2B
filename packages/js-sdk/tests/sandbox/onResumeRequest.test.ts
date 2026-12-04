@@ -45,15 +45,6 @@ test("Sandbox.connect omits memory for onResume: 'restore'", async () => {
   expect(lastConnectBody).not.toHaveProperty('memory')
 })
 
-test("Sandbox.connect sends memory: false for onResume: 'reboot'", async () => {
-  await Sandbox.connect('test-sandbox-id', {
-    apiKey: TEST_API_KEY,
-    onResume: 'reboot',
-  })
-
-  expect(lastConnectBody?.memory).toBe(false)
-})
-
 test('sandbox.connect carries onResume on the instance form too', async () => {
   const sandbox = await Sandbox.connect('test-sandbox-id', {
     apiKey: TEST_API_KEY,

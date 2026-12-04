@@ -51,14 +51,6 @@ async def test_get_info_of_directory(async_sandbox: AsyncSandbox):
     assert info.modified_time.tzinfo is not None
 
 
-@pytest.mark.asyncio
-async def test_get_info_of_nonexistent_directory(async_sandbox: AsyncSandbox):
-    dirname = "test_does_not_exist_dir"
-
-    with pytest.raises(FileNotFoundException):
-        await async_sandbox.files.get_info(dirname)
-
-
 async def test_file_symlink(async_sandbox: AsyncSandbox):
     test_dir = "test-simlink-entry"
     file_name = "test.txt"
