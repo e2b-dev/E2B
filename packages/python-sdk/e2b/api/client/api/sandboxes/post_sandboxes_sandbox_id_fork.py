@@ -34,6 +34,8 @@ def _get_kwargs(
 def _parse_response(
     *, client: Union[AuthenticatedClient, Client], response: httpx.Response
 ) -> Optional[Union[Error, list["SandboxForkResult"]]]:
+    if response.status_code in {401, 404, 409, 429, 500, 503} and not response.content:
+        return None
     if response.status_code == 201:
         response_201 = []
         _response_201 = response.json()

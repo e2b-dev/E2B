@@ -33,6 +33,8 @@ def _get_kwargs(
 def _parse_response(
     *, client: Union[AuthenticatedClient, Client], response: httpx.Response
 ) -> Optional[Union[Any, Error, File]]:
+    if response.status_code in {413, 500} and not response.content:
+        return None
     if response.status_code == 200:
         response_200 = File(payload=BytesIO(response.content))
 

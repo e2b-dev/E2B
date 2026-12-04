@@ -36,6 +36,11 @@ def _get_kwargs(
 def _parse_response(
     *, client: Union[AuthenticatedClient, Client], response: httpx.Response
 ) -> Optional[Union[Error, TemplateRequestResponseV3]]:
+    if (
+        response.status_code in {400, 401, 403, 409, 422, 429, 500, 503}
+        and not response.content
+    ):
+        return None
     if response.status_code == 202:
         response_202 = TemplateRequestResponseV3.from_dict(response.json())
 
