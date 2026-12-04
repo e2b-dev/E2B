@@ -89,6 +89,15 @@ const restHandlers = [
       }
       const includePlaceholder =
         new URL(request.url).searchParams.get('includePlaceholder') === 'true'
+      if (includePlaceholder && !params.secretID.startsWith('sec_')) {
+        return HttpResponse.json(
+          {
+            code: 400,
+            message: 'secret placeholder request requires a secret ID',
+          },
+          { status: 400 }
+        )
+      }
       if (!includePlaceholder) {
         return HttpResponse.json(withoutPlaceholder(secret))
       }
@@ -184,6 +193,7 @@ describe('Secret CRUD', () => {
 
     const byName = await Secret.getInfo('lookup-key')
     expect(byName.secretId).toBe(created.secretId)
+    expect(byName.placeholder).toBeUndefined()
   })
 
   it('should throw when getting a non-existent secret', async () => {
@@ -239,9 +249,7 @@ describe('Secret.fill', () => {
     expect(created.randomizedPlaceholder).toBe(true)
     expect(created.placeholder).toBeUndefined()
 
-    const info = await Secret.getInfo(created.secretId, {
-      includePlaceholder: true,
-    })
+    const info = await Secret.getInfo(created.secretId)
 
     expect(info.placeholder).toMatch(/^\$\{e2b\.secrets\.v2\..+\}$/)
     expect(Secret.fill(info)).toBe(info.placeholder)

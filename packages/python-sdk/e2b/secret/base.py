@@ -12,7 +12,12 @@ class SecretPaginatorBase(PaginatorBase[SecretInfo, ApiParams]):
     pass
 
 
+SECRET_ID_PREFIX = "sec_"
 INVALID_SECRET_NAME_CHARS = re.compile(r"[{}\x00-\x1f\x7f-\x9f]")
+
+
+def _is_secret_id(selector: str) -> bool:
+    return selector.strip().lower().startswith(SECRET_ID_PREFIX)
 
 
 def _validate_secret_name(name: str) -> None:
@@ -42,8 +47,7 @@ class SecretBase(ClientFactory):
         Uses ``secret.placeholder`` when present. Otherwise falls back to the
         secret's name reference, ``${e2b.secrets.<name>}``, which a secret
         with a randomized placeholder does not resolve through — fetch that
-        secret with ``Secret.get_info(secret_id, include_placeholder=True)``
-        first.
+        secret with ``Secret.get_info(secret_id)`` first.
 
         This makes no network call.
 
@@ -55,7 +59,7 @@ class SecretBase(ClientFactory):
         Example:
         ```python
         secret = Secret.create("openai-api-key", "sk-...", randomized_placeholder=True)
-        info = Secret.get_info(secret.secret_id, include_placeholder=True)
+        info = Secret.get_info(secret.secret_id)
         Secret.fill(info)
         # '${e2b.secrets.v2.<random>}'
         ```
@@ -67,7 +71,7 @@ class SecretBase(ClientFactory):
             raise InvalidArgumentException(
                 f"secret {secret.name!r} uses a randomized placeholder, which "
                 "this SecretInfo does not carry. Get it with "
-                f"Secret.get_info({secret.secret_id!r}, include_placeholder=True)."
+                f"Secret.get_info({secret.secret_id!r})."
             )
 
         _validate_secret_name(secret.name)

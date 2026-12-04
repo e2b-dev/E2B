@@ -89,6 +89,13 @@ def mock_secret_api(monkeypatch, test_api_key):
         secret = _find_secret(secret_id)
         if secret is None:
             return _not_found()
+        if include_placeholder is True and not secret_id.startswith("sec_"):
+            return Response(
+                status_code=HTTPStatus(400),
+                content=b"",
+                headers={},
+                parsed=None,
+            )
         if include_placeholder is True:
             secret = copy.copy(secret)
             secret.placeholder = _placeholders[secret.secret_id]
@@ -168,6 +175,7 @@ async def test_get_secret_info():
 
     by_name = await AsyncSecret.get_info("lookup-key")
     assert by_name.secret_id == created.secret_id
+    assert by_name.placeholder is None
 
 
 async def test_get_info_nonexistent_secret():
@@ -222,7 +230,7 @@ async def test_fill_randomized_placeholder():
     assert created.randomized_placeholder is True
     assert created.placeholder is None
 
-    info = await AsyncSecret.get_info(created.secret_id, include_placeholder=True)
+    info = await AsyncSecret.get_info(created.secret_id)
 
     assert info.placeholder is not None
     assert info.placeholder.startswith("${e2b.secrets.v2.")

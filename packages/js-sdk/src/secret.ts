@@ -12,7 +12,12 @@ import {
 import { Paginator } from './paginator'
 import type { SandboxIamToken } from './sandbox/sandboxApi'
 
+const SECRET_ID_PREFIX = 'sec_'
 const INVALID_SECRET_NAME_CHARS = /[{}\p{Cc}]/u
+
+function isSecretId(selector: string): boolean {
+  return selector.trim().toLowerCase().startsWith(SECRET_ID_PREFIX)
+}
 
 function validateSecretName(name: string): void {
   if (name.length === 0 || INVALID_SECRET_NAME_CHARS.test(name)) {
@@ -57,8 +62,8 @@ export interface SecretInfo {
   randomizedPlaceholder?: boolean
   /**
    * String that stands for the secret in sandbox environment variables and
-   * network rule headers. Returned only by {@link Secret.getInfo} with
-   * `includePlaceholder: true` and a secret ID. Treat a randomized
+   * network rule headers. Returned only by {@link Secret.getInfo} called
+   * with a secret ID. Treat a randomized
    * placeholder like a credential.
    */
   placeholder?: string
@@ -72,7 +77,7 @@ export interface SecretCreateOpts extends ConnectionOpts {
   /**
    * Give the secret a randomized placeholder instead of its name reference.
    * The secret resolves only through that placeholder, which updates cannot
-   * change. Retrieve it with {@link Secret.getInfo} and `includePlaceholder`.
+   * change. Retrieve it with {@link Secret.getInfo} and the secret's ID.
    *
    * @default false
    */
@@ -87,15 +92,7 @@ export interface SecretUpdateOpts extends ConnectionOpts {
   metadata?: Record<string, string>
 }
 
-export interface SecretGetInfoOpts extends ConnectionOpts {
-  /**
-   * Include the secret's placeholder in the result. Requires a secret ID (not
-   * a name) and write access to the project.
-   *
-   * @default false
-   */
-  includePlaceholder?: boolean
-}
+export type SecretGetInfoOpts = ConnectionOpts
 
 export type SecretExistsOpts = ConnectionOpts
 
@@ -276,11 +273,12 @@ export class Secret extends ClientFactory {
   /**
    * Get a secret's metadata.
    *
-   * @param secret secret ID or name. Use the ID with `includePlaceholder`.
+   * @param secret secret ID or name. Only a lookup by ID returns the
+   * placeholder, and it requires write access to the project.
    * @param opts connection options.
    *
    * @returns the secret's ID, name, current version, metadata, and creation
-   * and update times, plus its placeholder when `includePlaceholder` is set.
+   * and update times, plus its placeholder when looked up by ID.
    */
   static async getInfo(
     secret: string,
@@ -296,7 +294,7 @@ export class Secret extends ClientFactory {
           secretID: secret,
         },
         query: {
-          includePlaceholder: apiOpts?.includePlaceholder,
+          includePlaceholder: isSecretId(secret) || undefined,
         },
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
@@ -405,7 +403,7 @@ export class Secret extends ClientFactory {
    * Uses `secret.placeholder` when present. Otherwise falls back to the
    * secret's name reference, `${e2b.secrets.<name>}`, which a secret with a
    * randomized placeholder does not resolve through — fetch that secret with
-   * `Secret.getInfo(secretId, { includePlaceholder: true })` first.
+   * `Secret.getInfo(secretId)` first.
    *
    * This makes no network call.
    *
@@ -419,9 +417,7 @@ export class Secret extends ClientFactory {
    * const secret = await Secret.create('openai-api-key', 'sk-...', {
    *   randomizedPlaceholder: true,
    * })
-   * const info = await Secret.getInfo(secret.secretId, {
-   *   includePlaceholder: true,
-   * })
+   * const info = await Secret.getInfo(secret.secretId)
    * Secret.fill(info)
    * // '${e2b.secrets.v2.<random>}'
    * ```
@@ -433,7 +429,7 @@ export class Secret extends ClientFactory {
 
     if (secret.randomizedPlaceholder) {
       throw new InvalidArgumentError(
-        `secret ${JSON.stringify(secret.name)} uses a randomized placeholder, which this SecretInfo does not carry. Get it with Secret.getInfo(${JSON.stringify(secret.secretId)}, { includePlaceholder: true }).`
+        `secret ${JSON.stringify(secret.name)} uses a randomized placeholder, which this SecretInfo does not carry. Get it with Secret.getInfo(${JSON.stringify(secret.secretId)}).`
       )
     }
 

@@ -18,7 +18,7 @@ from e2b.api.client.types import UNSET
 from e2b.api.client_async import get_api_client
 from e2b.connection_config import ApiParams, ConnectionConfig, merge_api_params
 from e2b.exceptions import SecretException, SecretNotFoundException
-from e2b.secret.base import SecretBase, SecretPaginatorBase
+from e2b.secret.base import SecretBase, SecretPaginatorBase, _is_secret_id
 from e2b.secret.types import SecretInfo
 
 
@@ -106,7 +106,7 @@ class AsyncSecret(SecretBase):
         :param randomized_placeholder: Give the secret a randomized
             placeholder instead of its name reference. The secret resolves
             only through that placeholder, which updates cannot change.
-            Retrieve it with ``get_info`` and ``include_placeholder=True``.
+            Retrieve it with ``get_info`` and the secret's ID.
 
         :return: The secret's ID, name, current version (`1` for a new
             secret), metadata, and creation and update times.
@@ -179,30 +179,23 @@ class AsyncSecret(SecretBase):
         return SecretInfo._from_model(res.parsed)
 
     @classmethod
-    async def get_info(
-        cls,
-        secret: str,
-        include_placeholder: bool = False,
-        **opts: Unpack[ApiParams],
-    ) -> SecretInfo:
+    async def get_info(cls, secret: str, **opts: Unpack[ApiParams]) -> SecretInfo:
         """
         Get a secret's metadata.
 
-        :param secret: Secret ID or name. Use the ID with ``include_placeholder``.
-        :param include_placeholder: Include the secret's placeholder in the
-            result. Requires a secret ID (not a name) and write access to the
-            project.
+        :param secret: Secret ID or name. Only a lookup by ID returns the
+            placeholder, and it requires write access to the project.
 
         :return: The secret's ID, name, current version, metadata, and
-            creation and update times, plus its placeholder when
-            ``include_placeholder`` is set.
+            creation and update times, plus its placeholder when looked up
+            by ID.
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
         api_client = get_api_client(config)
         res = await get_secrets_secret_id.asyncio_detailed(
             secret,
             client=api_client,
-            include_placeholder=include_placeholder or UNSET,
+            include_placeholder=_is_secret_id(secret) or UNSET,
         )
 
         if res.status_code == 404:
