@@ -1,7 +1,6 @@
-import platform from 'platform'
-
 import { InvalidArgumentError } from './errors'
 import { isAsyncIterable, isBlobLike, isReadableStreamLike } from './is'
+import { parseUserAgent, userAgent } from './platform'
 
 declare let window: any
 
@@ -40,11 +39,17 @@ function getRuntime(): { runtime: Runtime; version: string } {
   }
 
   if ((globalThis as any).process?.release?.name === 'node') {
-    return { runtime: 'node', version: platform.version || 'unknown' }
+    return {
+      runtime: 'node',
+      version: (globalThis as any).process.versions?.node || 'unknown',
+    }
   }
 
   if (typeof window !== 'undefined') {
-    return { runtime: 'browser', version: platform.version || 'unknown' }
+    return {
+      runtime: 'browser',
+      version: parseUserAgent(userAgent()).version || 'unknown',
+    }
   }
 
   return { runtime: 'unknown', version: 'unknown' }
