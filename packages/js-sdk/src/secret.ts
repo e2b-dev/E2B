@@ -400,15 +400,17 @@ export class Secret extends ClientFactory {
    * Get the placeholder that the runtime resolves to the secret's current
    * value.
    *
-   * Uses `secret.placeholder` when present. Otherwise falls back to the
-   * secret's name reference, `${e2b.secrets.<name>}`, which a secret with a
-   * randomized placeholder does not resolve through — fetch that secret with
-   * `Secret.getInfo(secretId)` first.
+   * Given a {@link SecretInfo}, uses its `placeholder` when present. Otherwise,
+   * or given a secret name, falls back to the name reference,
+   * `${e2b.secrets.<name>}`, which a secret with a randomized placeholder does
+   * not resolve through — fetch that secret with `Secret.getInfo(secretId)`
+   * first.
    *
    * This makes no network call.
    *
    * @param secret secret info returned by {@link Secret.create},
-   * {@link Secret.update}, {@link Secret.getInfo} or {@link Secret.list}.
+   * {@link Secret.update}, {@link Secret.getInfo} or {@link Secret.list}, or
+   * a secret name.
    *
    * @returns placeholder string resolving to the secret's value.
    *
@@ -422,7 +424,13 @@ export class Secret extends ClientFactory {
    * // '${e2b.secrets.v2.<random>}'
    * ```
    */
-  static fill(secret: SecretInfo): string {
+  static fill(secret: string | SecretInfo): string {
+    if (typeof secret === 'string') {
+      validateSecretName(secret)
+
+      return `\${e2b.secrets.${secret}}`
+    }
+
     if (secret.placeholder) {
       return secret.placeholder
     }

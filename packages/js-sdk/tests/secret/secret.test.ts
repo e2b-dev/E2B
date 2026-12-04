@@ -242,6 +242,10 @@ describe('Secret.fill', () => {
     expect(Secret.fill(info)).toBe('${e2b.secrets.openai-api-key}')
   })
 
+  it('should return the name reference of a secret name', () => {
+    expect(Secret.fill('openai-api-key')).toBe('${e2b.secrets.openai-api-key}')
+  })
+
   it('should return the randomized placeholder from getInfo', async () => {
     const created = await Secret.create('random-key', 'value', {
       randomizedPlaceholder: true,
@@ -275,6 +279,7 @@ describe('Secret.fill', () => {
         updatedAt: new Date(),
       }
       expect(() => Secret.fill(info)).toThrow(InvalidArgumentError)
+      expect(() => Secret.fill(name)).toThrow(InvalidArgumentError)
     }
   )
 })

@@ -1,4 +1,5 @@
 import re
+from typing import Union
 
 
 from e2b.connection_config import ApiParams, ClientFactory
@@ -39,20 +40,21 @@ class SecretBase(ClientFactory):
     """
 
     @staticmethod
-    def fill(secret: SecretInfo) -> str:
+    def fill(secret: Union[str, SecretInfo]) -> str:
         """
         Get the placeholder that the runtime resolves to the secret's current
         value.
 
-        Uses ``secret.placeholder`` when present. Otherwise falls back to the
-        secret's name reference, ``${e2b.secrets.<name>}``, which a secret
-        with a randomized placeholder does not resolve through — fetch that
-        secret with ``Secret.get_info(secret_id)`` first.
+        Given a ``SecretInfo``, uses its ``placeholder`` when present.
+        Otherwise, or given a secret name, falls back to the name reference,
+        ``${e2b.secrets.<name>}``, which a secret with a randomized
+        placeholder does not resolve through — fetch that secret with
+        ``Secret.get_info(secret_id)`` first.
 
         This makes no network call.
 
         :param secret: Secret info returned by ``create``, ``update``,
-            ``get_info`` or ``list``.
+            ``get_info`` or ``list``, or a secret name.
 
         :return: Placeholder string resolving to the secret's value.
 
@@ -64,6 +66,10 @@ class SecretBase(ClientFactory):
         # '${e2b.secrets.v2.<random>}'
         ```
         """
+        if isinstance(secret, str):
+            _validate_secret_name(secret)
+            return f"${{e2b.secrets.{secret}}}"
+
         if secret.placeholder:
             return secret.placeholder
 

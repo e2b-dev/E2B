@@ -246,6 +246,10 @@ async def test_fill_missing_randomized_placeholder_raises():
         AsyncSecret.fill(created)
 
 
+def test_fill_secret_name():
+    assert AsyncSecret.fill("openai-api-key") == "${e2b.secrets.openai-api-key}"
+
+
 @pytest.mark.parametrize("name", ["", "{name", "name}", "name\n", "name\x00"])
 def test_fill_invalid_name_raises(name):
     now = datetime.now(timezone.utc)
@@ -259,3 +263,5 @@ def test_fill_invalid_name_raises(name):
     )
     with pytest.raises(InvalidArgumentException):
         AsyncSecret.fill(info)
+    with pytest.raises(InvalidArgumentException):
+        AsyncSecret.fill(name)
