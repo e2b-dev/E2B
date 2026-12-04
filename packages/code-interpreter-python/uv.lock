@@ -268,7 +268,6 @@ dependencies = [
     { name = "protobuf-py" },
     { name = "pyqwest" },
     { name = "python-dateutil" },
-    { name = "rich" },
     { name = "typing-extensions" },
     { name = "wcmatch" },
 ]
@@ -303,7 +302,6 @@ requires-dist = [
     { name = "protobuf-py", specifier = ">=0.6.0,<0.7" },
     { name = "pyqwest", specifier = ">=0.15.0,<0.16" },
     { name = "python-dateutil", specifier = ">=2.8.2" },
-    { name = "rich", specifier = ">=14.0.0" },
     { name = "typing-extensions", specifier = ">=4.10.0" },
     { name = "wcmatch", specifier = ">=10.1,<13" },
 ]
