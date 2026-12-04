@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Dict
 
-from e2b.api.client.models import Secret as SecretModel
+from e2b.api.models import Secret as SecretModel
 
 
 @dataclass
@@ -28,7 +28,7 @@ class SecretInfo:
             secret_id=secret.secret_id,
             name=secret.name,
             version=secret.current_version,
-            metadata=dict(secret.metadata.additional_properties),
+            metadata=dict(secret.metadata),
             created_at=secret.created_at,
             updated_at=secret.updated_at,
         )

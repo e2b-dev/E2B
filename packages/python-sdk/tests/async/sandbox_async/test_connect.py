@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from e2b import AsyncSandbox
-from e2b.api.client.api.sandboxes import post_v_2_sandboxes_sandbox_id_connect
-from e2b.api.client.models import Sandbox as SandboxModel
+from e2b.api.endpoints import post_v2_sandboxes_sandbox_id_connect
+from e2b.api.models import Sandbox as SandboxModel
 import e2b.sandbox_async.main as sandbox_async_main
 
 
@@ -134,7 +134,7 @@ async def test_connect_normalizes_unset_tokens(monkeypatch, test_api_key):
         return_value=SimpleNamespace(status_code=200, parsed=model)
     )
     monkeypatch.setattr(
-        post_v_2_sandboxes_sandbox_id_connect, "asyncio_detailed", mock_request
+        post_v2_sandboxes_sandbox_id_connect, "asyncio_detailed", mock_request
     )
 
     sbx = await AsyncSandbox.connect("sbx-test", debug=False, api_key=test_api_key)

@@ -1,9 +1,10 @@
+from e2b.api.http import to_builtins, convert
 from typing import cast
 
 import pytest
 
 from e2b import SandboxNetworkOpts, SandboxNetworkUpdate
-from e2b.api.client.models import SandboxNetworkConfig
+from e2b.api.models import SandboxNetworkConfig
 from e2b.sandbox.sandbox_api import (
     build_network_config,
     build_network_update_body,
@@ -15,7 +16,7 @@ def _create_wire_body(network: SandboxNetworkOpts) -> dict:
     # Same construction the sync and async create paths use.
     body = build_network_config(network)
     assert body is not None
-    return SandboxNetworkConfig(**body).to_dict()
+    return to_builtins(SandboxNetworkConfig(**body))
 
 
 @pytest.mark.parametrize(
@@ -65,14 +66,16 @@ def test_update_sends_dns_servers(dns_servers):
         "dns_servers": dns_servers,
     }
 
-    assert build_network_update_body(network).to_dict() == {
+    assert to_builtins(build_network_update_body(network)) == {
         "allowOut": ["api.example.com"],
         "dnsServers": dns_servers,
     }
 
 
 def test_update_omits_dns_servers_when_not_provided():
-    assert build_network_update_body({"allow_out": ["api.example.com"]}).to_dict() == {
+    assert to_builtins(
+        build_network_update_body({"allow_out": ["api.example.com"]})
+    ) == {
         "allowOut": ["api.example.com"],
     }
 
@@ -82,7 +85,7 @@ def test_update_treats_none_as_not_set():
         SandboxNetworkUpdate, {"allow_out": ["api.example.com"], "dns_servers": None}
     )
 
-    assert build_network_update_body(network).to_dict() == {
+    assert to_builtins(build_network_update_body(network)) == {
         "allowOut": ["api.example.com"],
     }
 
@@ -90,8 +93,9 @@ def test_update_treats_none_as_not_set():
 @pytest.mark.parametrize("dns_servers", [[], ["1.1.1.1"]])
 def test_get_info_reports_dns_servers(dns_servers):
     info = from_client_network_config(
-        SandboxNetworkConfig.from_dict(
-            {"allowOut": ["api.example.com"], "dnsServers": dns_servers}
+        convert(
+            {"allowOut": ["api.example.com"], "dnsServers": dns_servers},
+            SandboxNetworkConfig,
         )
     )
 
@@ -101,7 +105,7 @@ def test_get_info_reports_dns_servers(dns_servers):
 
 def test_get_info_leaves_dns_servers_unset_when_the_api_omits_it():
     info = from_client_network_config(
-        SandboxNetworkConfig.from_dict({"allowOut": ["api.example.com"]})
+        convert({"allowOut": ["api.example.com"]}, SandboxNetworkConfig)
     )
 
     assert info is not None

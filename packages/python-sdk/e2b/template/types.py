@@ -13,11 +13,11 @@ from typing import (
     Union,
 )
 
-from e2b.api.client.models import Template as TemplateModel
-from e2b.api.client.models import TemplateBuild as TemplateBuildModel
-from e2b.api.client.models import TemplateBuildWithTags as TemplateBuildWithTagsModel
-from e2b.api.client.models import TemplateV2 as TemplateV2Model
-from e2b.api.client.types import Unset
+from e2b.api.models import Template as TemplateModel
+from e2b.api.models import TemplateBuild as TemplateBuildModel
+from e2b.api.models import TemplateBuildWithTags as TemplateBuildWithTagsModel
+from e2b.api.models import TemplateV2 as TemplateV2Model
+from e2b.api.http import Unset
 from e2b.template.logger import LogEntry
 
 

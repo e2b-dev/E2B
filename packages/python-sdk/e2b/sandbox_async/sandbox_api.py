@@ -8,12 +8,12 @@ from e2b.api import (
     api_exception_from_code,
     handle_api_exception,
 )
-from e2b.api.client.api.sandboxes import (
+from e2b.api.endpoints import (
     delete_sandboxes_sandbox_id,
     get_sandboxes_sandbox_id,
     get_sandboxes_sandbox_id_metrics,
     post_v2_sandboxes,
-    post_v_2_sandboxes_sandbox_id_connect,
+    post_v2_sandboxes_sandbox_id_connect,
     post_sandboxes_sandbox_id_fork,
     post_sandboxes_sandbox_id_pause,
     post_sandboxes_sandbox_id_snapshots,
@@ -21,7 +21,7 @@ from e2b.api.client.api.sandboxes import (
     put_sandboxes_sandbox_id_network,
     put_sandboxes_sandbox_id_paused_retention,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     ConnectSandboxV2,
     Error,
     NewSandboxV2,
@@ -33,7 +33,7 @@ from e2b.api.client.models import (
     SandboxPausedRetentionRequest,
     SandboxVolumeMount as SandboxVolumeMountAPI,
 )
-from e2b.api.client.types import UNSET, Unset
+from e2b.api.http import UNSET, Unset
 from e2b.api.client_async import get_api_client
 from e2b.connection_config import ApiParams, ConnectionConfig
 from e2b.exceptions import (
@@ -541,7 +541,7 @@ class SandboxApi(SandboxBase):
         config = ConnectionConfig(logger=logger, **cls._resolve_api_params(**opts))
 
         api_client = get_api_client(config)
-        res = await post_v_2_sandboxes_sandbox_id_connect.asyncio_detailed(
+        res = await post_v2_sandboxes_sandbox_id_connect.asyncio_detailed(
             sandbox_id,
             client=api_client,
             body=ConnectSandboxV2(

@@ -1,3 +1,4 @@
+from e2b.api.http import convert
 from http import HTTPStatus
 from uuid import uuid4
 
@@ -6,12 +7,12 @@ import pytest
 from e2b import Volume
 from e2b.connection_config import ConnectionConfig
 from e2b.exceptions import NotFoundException, VolumeNotFoundException
-from e2b.api.client.models.volume_and_token import VolumeAndToken
-from e2b.api.client.types import Response
-import e2b.api.client.api.volumes.post_volumes as post_volumes_mod
-import e2b.api.client.api.volumes.get_volumes as get_volumes_mod
-import e2b.api.client.api.volumes.get_volumes_volume_id as get_volume_mod
-import e2b.api.client.api.volumes.delete_volumes_volume_id as delete_volume_mod
+from e2b.api.models import VolumeAndToken
+from e2b.api.http import Response
+from e2b.api.endpoints import post_volumes as post_volumes_mod
+from e2b.api.endpoints import get_volumes as get_volumes_mod
+from e2b.api.endpoints import get_volumes_volume_id as get_volume_mod
+from e2b.api.endpoints import delete_volumes_volume_id as delete_volume_mod
 
 # In-memory store for mock volumes
 _volumes: dict[str, VolumeAndToken] = {}
@@ -159,13 +160,14 @@ def test_create_volume_uses_byoc_domain(monkeypatch):
 
     def mock_post(*, client, body):
         vol_id = str(uuid4())
-        vol = VolumeAndToken.from_dict(
+        vol = convert(
             {
                 "volumeID": vol_id,
                 "name": body.name,
                 "token": f"vol-token-{uuid4()}",
                 "domain": byoc_domain,
-            }
+            },
+            VolumeAndToken,
         )
         _volumes[vol_id] = vol
         return Response(

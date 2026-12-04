@@ -1,3 +1,4 @@
+from e2b.api.http import to_builtins
 from typing import Any, cast
 
 import pytest
@@ -44,7 +45,7 @@ def test_transform_callable_resolves_iam_token_placeholder():
     assert body["allow_out"] == ["api.internal.example.com"]
     # The SDK never resolves the placeholder — the egress proxy substitutes a
     # freshly minted token per request.
-    assert body["rules"].to_dict() == {
+    assert to_builtins(body["rules"]) == {
         "api.internal.example.com": [
             {
                 "transform": {
@@ -84,7 +85,7 @@ def test_transform_callable_sees_every_registered_iam_token():
 
     body = build_network_config(network, iam)
     assert body is not None
-    assert body["rules"].to_dict() == {
+    assert to_builtins(body["rules"]) == {
         "api.internal.example.com": [
             {
                 "transform": {
@@ -111,7 +112,7 @@ def test_static_transform_is_sent_unchanged():
 
     body = build_network_config(network)
     assert body is not None
-    assert body["rules"].to_dict() == {
+    assert to_builtins(body["rules"]) == {
         "api.openai.com": [
             {"transform": {"headers": {"Authorization": "Bearer static"}}},
         ],
@@ -262,7 +263,7 @@ def test_ordinary_iam_token_names_are_accepted():
         iam,
     )
     assert body is not None
-    assert body["rules"].to_dict() == {
+    assert to_builtins(body["rules"]) == {
         "api.internal.example.com": [
             {"transform": {"headers": {"A": "${e2b.identity.tokens.aws.prod-1_x}"}}},
         ],
@@ -291,7 +292,7 @@ def test_update_network_resolves_transform_callables_without_iam():
         }
     )
 
-    assert body.to_dict() == {
+    assert to_builtins(body) == {
         "allowOut": ["api.internal.example.com"],
         "rules": {
             "api.internal.example.com": [

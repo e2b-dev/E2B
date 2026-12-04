@@ -1,0 +1,229 @@
+import datetime
+import json
+from http import HTTPStatus
+
+import httpx
+
+from e2b.api.endpoints import (
+    get_v2_sandboxes,
+    post_sandboxes_sandbox_id_pause,
+    post_v2_sandboxes,
+)
+from e2b.api.http import UNSET, HttpClient, RawBody
+from e2b.api.models import (
+    Error,
+    NewSandboxV2,
+    SandboxNetworkConfig,
+    SandboxPauseRequest,
+    SandboxState,
+)
+from e2b.volume.endpoints import (
+    get_volumecontent_volume_id_path,
+    put_volumecontent_volume_id_file,
+)
+from e2b.volume.models import VolumeEntryStat
+
+CREATED = {
+    "clientID": "client-id",
+    "envdVersion": "0.2.4",
+    "sandboxID": "sbx-test",
+    "templateID": "template-id",
+}
+
+
+def _client(handler, requests):
+    def record(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return handler(request)
+
+    return HttpClient(
+        base_url="https://api.test",
+        token="key",
+        auth_header_name="X-API-Key",
+        prefix="",
+        httpx_args={"transport": httpx.MockTransport(record)},
+    )
+
+
+def _create_body():
+    return NewSandboxV2(
+        template_id="base", network=SandboxNetworkConfig(allow_public_traffic=None)
+    )
+
+
+def _assert_create(requests, res):
+    request = requests[0]
+    assert request.method == "POST"
+    assert request.url == "https://api.test/v2/sandboxes"
+    assert request.headers["X-API-Key"] == "key"
+    assert request.headers["Idempotency-Key"] == "idem"
+    assert request.headers["Content-Type"] == "application/json"
+    assert json.loads(request.content) == {
+        "templateID": "base",
+        "network": {"allowPublicTraffic": None},
+    }
+    assert res.status_code == HTTPStatus.CREATED
+    assert res.parsed is not None
+    assert res.parsed.sandbox_id == "sbx-test"
+    assert res.parsed.envd_version == "0.2.4"
+
+
+def test_sync_json_body_and_response():
+    requests = []
+    client = _client(lambda _: httpx.Response(201, json=CREATED), requests)
+
+    res = post_v2_sandboxes.sync_detailed(
+        client=client, body=_create_body(), idempotency_key="idem"
+    )
+
+    _assert_create(requests, res)
+
+
+async def test_async_json_body_and_response():
+    requests = []
+    client = _client(lambda _: httpx.Response(201, json=CREATED), requests)
+
+    res = await post_v2_sandboxes.asyncio_detailed(
+        client=client, body=_create_body(), idempotency_key="idem"
+    )
+
+    _assert_create(requests, res)
+
+
+def test_query_parameters_use_wire_names_and_skip_unset():
+    requests = []
+    client = _client(lambda _: httpx.Response(200, json=[]), requests)
+
+    res = get_v2_sandboxes.sync_detailed(
+        client=client,
+        state=[SandboxState.RUNNING, SandboxState.PAUSED],
+        started_after=datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc),
+        next_token="cursor",
+        limit=5,
+        metadata=UNSET,
+    )
+
+    assert dict(requests[0].url.params) == {
+        "state": "running,paused",
+        "startedAfter": "2026-01-02T00:00:00+00:00",
+        "nextToken": "cursor",
+        "limit": "5",
+    }
+    assert res.parsed == []
+
+
+def test_empty_bodies_do_not_fail_to_parse():
+    requests = []
+    responses = iter([httpx.Response(204), httpx.Response(409)])
+    client = _client(lambda _: next(responses), requests)
+
+    ok = post_sandboxes_sandbox_id_pause.sync_detailed(
+        "sbx-test", client=client, body=SandboxPauseRequest(memory=True)
+    )
+    conflict = post_sandboxes_sandbox_id_pause.sync_detailed(
+        "sbx-test", client=client, body=SandboxPauseRequest(memory=True)
+    )
+
+    assert requests[0].url.path == "/sandboxes/sbx-test/pause"
+    assert json.loads(requests[0].content) == {"memory": True}
+    assert (ok.status_code, ok.parsed) == (HTTPStatus.NO_CONTENT, None)
+    assert (conflict.status_code, conflict.parsed) == (HTTPStatus.CONFLICT, None)
+
+
+def test_error_body_is_parsed_and_invalid_one_is_kept_raw():
+    requests = []
+    responses = iter(
+        [
+            httpx.Response(404, json={"code": 404, "message": "not found"}),
+            httpx.Response(502, text="<html>bad gateway</html>"),
+        ]
+    )
+    client = _client(lambda _: next(responses), requests)
+
+    not_found = post_sandboxes_sandbox_id_pause.sync_detailed("a", client=client)
+    bad_gateway = post_sandboxes_sandbox_id_pause.sync_detailed("a", client=client)
+
+    assert not_found.parsed == Error(code=404, message="not found")
+    assert bad_gateway.parsed is None
+    assert bad_gateway.content == b"<html>bad gateway</html>"
+    assert "Content-Type" not in requests[0].headers
+
+
+STAT = {
+    "name": "a.txt",
+    "type": "file",
+    "path": "/a.txt",
+    "size": 2,
+    "mode": 420,
+    "uid": 0,
+    "gid": 0,
+    "atime": "2026-01-02T00:00:00Z",
+    "mtime": "2026-01-02T00:00:00Z",
+    "ctime": "2026-01-02T00:00:00Z",
+}
+
+
+async def test_raw_body_is_sent_as_is():
+    requests = []
+    client = _client(lambda _: httpx.Response(200, json=STAT), requests)
+
+    res = await put_volumecontent_volume_id_file.asyncio_detailed(
+        "vol-1",
+        client=client,
+        body=RawBody(payload=b"hi"),
+        path="/a.txt",
+        force=True,
+    )
+
+    request = requests[0]
+    assert request.url.path == "/volumecontent/vol-1/file"
+    assert dict(request.url.params) == {"path": "/a.txt", "force": "true"}
+    assert request.headers["Content-Type"] == "application/octet-stream"
+    assert request.content == b"hi"
+    assert isinstance(res.parsed, VolumeEntryStat)
+    assert res.parsed.size == 2
+    assert res.parsed.mtime == datetime.datetime(
+        2026, 1, 2, tzinfo=datetime.timezone.utc
+    )
+
+
+def test_null_for_a_non_nullable_optional_field_reads_as_unset():
+    requests = []
+    client = _client(
+        lambda _: httpx.Response(200, json={**STAT, "target": None}), requests
+    )
+
+    res = get_volumecontent_volume_id_path.sync_detailed(
+        "vol-1", client=client, path="/a.txt"
+    )
+
+    assert isinstance(res.parsed, VolumeEntryStat)
+    assert res.parsed.target is UNSET
+
+
+def test_nanosecond_timestamps_are_truncated_not_rounded():
+    sandbox = {
+        "alias": None,
+        "clientID": "client-id",
+        "cpuCount": 2,
+        "diskSizeMB": 512,
+        "endAt": "2026-12-02T21:08:03.0453609Z",
+        "envdVersion": "0.2.4",
+        "expiresAt": "2026-12-02T21:08:03Z",
+        "memoryMB": 512,
+        "metadata": {},
+        "pausedRetentionSeconds": 0,
+        "sandboxID": "sbx-test",
+        "startedAt": "2026-12-02T21:08:03.0453605Z",
+        "state": "running",
+        "templateID": "template-id",
+    }
+    client = _client(lambda _: httpx.Response(200, json=[sandbox]), [])
+
+    res = get_v2_sandboxes.sync_detailed(client=client)
+
+    assert isinstance(res.parsed, list)
+    assert res.parsed[0].started_at == datetime.datetime(
+        2026, 12, 2, 21, 8, 3, 45360, tzinfo=datetime.timezone.utc
+    )
+    assert res.parsed[0].end_at.microsecond == 45360

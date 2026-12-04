@@ -8,22 +8,22 @@ from pyqwest import SyncHTTPTransport
 from pyqwest.httpx import PyqwestTransport
 
 from e2b.api import encode_path_param, handle_api_exception, proxy_to_config
-from e2b.api.client.api.templates import (
+from e2b.api.endpoints import (
     post_v3_templates,
     get_templates_template_id_files_hash,
-    post_v_2_templates_template_id_builds_build_id,
+    post_v2_templates_template_id_builds_build_id,
     get_templates_template_id_builds_build_id_status,
     get_templates_aliases_alias,
-    get_v_2_templates_template_id,
+    get_v2_templates_template_id,
     delete_templates_template_id,
 )
-from e2b.api.client.api.tags import (
+from e2b.api.endpoints import (
     post_templates_tags,
     delete_templates_tags,
     get_templates_template_id_tags,
 )
-from e2b.api.client.client import AuthenticatedClient
-from e2b.api.client.models import (
+from e2b.api.http import HttpClient
+from e2b.api.models import (
     TemplateBuildRequestV3,
     TemplateBuildStartV2,
     TemplateBuildFileUpload,
@@ -32,7 +32,7 @@ from e2b.api.client.models import (
     AssignedTemplateTags,
     DeleteTemplateTagsRequest,
 )
-from e2b.api.client.types import UNSET, Unset
+from e2b.api.http import UNSET, Unset, convert
 from e2b.exceptions import (
     BuildException,
     FileUploadException,
@@ -58,7 +58,7 @@ from e2b.template.utils import (
 
 
 def request_build(
-    client: AuthenticatedClient,
+    client: HttpClient,
     name: str,
     tags: Optional[List[str]],
     cpu_count: Optional[int],
@@ -95,14 +95,14 @@ def request_build(
 
 
 def get_file_upload_link(
-    client: AuthenticatedClient,
+    client: HttpClient,
     template_id: str,
     files_hash: str,
     stack_trace: Optional[TracebackType] = None,
 ) -> TemplateBuildFileUpload:
     res = get_templates_template_id_files_hash.sync_detailed(
         template_id=encode_path_param(template_id),
-        hash_=files_hash,
+        hash=files_hash,
         client=client,
     )
 
@@ -123,7 +123,7 @@ def get_file_upload_link(
 
 
 def upload_file(
-    api_client: AuthenticatedClient,
+    api_client: HttpClient,
     file_name: str,
     context_path: str,
     url: str,
@@ -202,15 +202,14 @@ def upload_file(
 
 
 def trigger_build(
-    client: AuthenticatedClient,
+    client: HttpClient,
     template_id: str,
     build_id: str,
     template: TemplateType,
 ) -> None:
-    # Convert template dict to TemplateBuildStartV2 model using from_dict
-    template_data = TemplateBuildStartV2.from_dict(template)
+    template_data = convert(template, TemplateBuildStartV2)
 
-    res = post_v_2_templates_template_id_builds_build_id.sync_detailed(
+    res = post_v2_templates_template_id_builds_build_id.sync_detailed(
         template_id=encode_path_param(template_id),
         build_id=build_id,
         client=client,
@@ -249,7 +248,7 @@ def _map_build_status_reason(reason) -> Optional[BuildStatusReason]:
 
 
 def get_build_status(
-    client: AuthenticatedClient,
+    client: HttpClient,
     template_id: str,
     build_id: str,
     logs_offset: Optional[int] = None,
@@ -281,7 +280,7 @@ def get_build_status(
 
 
 def wait_for_build_finish(
-    client: AuthenticatedClient,
+    client: HttpClient,
     template_id: str,
     build_id: str,
     on_build_logs: Optional[Callable[[LogEntry], None]] = None,
@@ -338,7 +337,7 @@ def wait_for_build_finish(
     raise BuildException("Unknown build error occurred.")
 
 
-def check_alias_exists(client: AuthenticatedClient, alias: str) -> bool:
+def check_alias_exists(client: HttpClient, alias: str) -> bool:
     """
     Check if a template with the given alias exists.
 
@@ -371,7 +370,7 @@ def check_alias_exists(client: AuthenticatedClient, alias: str) -> bool:
 
 
 def assign_tags(
-    client: AuthenticatedClient, target_name: str, tags: List[str]
+    client: HttpClient, target_name: str, tags: List[str]
 ) -> TemplateTagInfo:
     """
     Assign tag(s) to an existing template build.
@@ -407,7 +406,7 @@ def assign_tags(
     )
 
 
-def remove_tags(client: AuthenticatedClient, name: str, tags: List[str]) -> None:
+def remove_tags(client: HttpClient, name: str, tags: List[str]) -> None:
     """
     Remove tag(s) from a template.
 
@@ -429,7 +428,7 @@ def remove_tags(client: AuthenticatedClient, name: str, tags: List[str]) -> None
 
 
 def get_template_tags(
-    client: AuthenticatedClient, template_id_or_name: str
+    client: HttpClient, template_id_or_name: str
 ) -> List[TemplateTag]:
     """
     Get all tags for a template.
@@ -462,9 +461,7 @@ def get_template_tags(
     ]
 
 
-def get_template_info(
-    client: AuthenticatedClient, template_id_or_name: str
-) -> TemplateDetail:
+def get_template_info(client: HttpClient, template_id_or_name: str) -> TemplateDetail:
     """
     Get a template with its default build.
 
@@ -472,7 +469,7 @@ def get_template_info(
         client: Authenticated API client
         template_id_or_name: Template ID or name (a name may be namespaced)
     """
-    res = get_v_2_templates_template_id.sync_detailed(
+    res = get_v2_templates_template_id.sync_detailed(
         template_id=encode_path_param(template_id_or_name),
         client=client,
     )
@@ -492,7 +489,7 @@ def get_template_info(
     return TemplateDetail._from_model(res.parsed)
 
 
-def delete_template(client: AuthenticatedClient, template_id_or_name: str) -> bool:
+def delete_template(client: HttpClient, template_id_or_name: str) -> bool:
     """
     Delete a template or snapshot.
 

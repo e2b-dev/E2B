@@ -1,3 +1,4 @@
+from e2b.api.http import to_builtins
 from types import SimpleNamespace
 from typing import Any, Dict, cast
 from unittest.mock import AsyncMock, Mock
@@ -5,8 +6,8 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from e2b import AsyncSandbox, Sandbox, Secret
-from e2b.api.client.api.sandboxes import post_v2_sandboxes
-from e2b.api.client.models import Sandbox as SandboxModel
+from e2b.api.endpoints import post_v2_sandboxes
+from e2b.api.models import Sandbox as SandboxModel
 from e2b.exceptions import InvalidArgumentException
 
 AWS_TOKEN_BODY = {
@@ -34,7 +35,7 @@ def _sync_create_body(monkeypatch, api_key: str, iam) -> Dict[str, Any]:
 
     Sandbox.create(api_key=api_key, iam=iam)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 IAM_TOKENS = [
@@ -62,7 +63,7 @@ async def test_async_create_sends_iam_tokens(monkeypatch, test_api_key, token):
 
     await AsyncSandbox.create(api_key=test_api_key, iam={"tokens": {"aws": token}})
 
-    assert request.call_args.kwargs["body"].to_dict()["iam"] == AWS_TOKEN_BODY
+    assert to_builtins(request.call_args.kwargs["body"])["iam"] == AWS_TOKEN_BODY
 
 
 EMPTY_IAM_CONFIGS = [
@@ -98,7 +99,7 @@ async def test_async_create_omits_an_empty_iam_config(monkeypatch, test_api_key,
 
     await AsyncSandbox.create(api_key=test_api_key, iam=iam)
 
-    assert "iam" not in request.call_args.kwargs["body"].to_dict()
+    assert "iam" not in to_builtins(request.call_args.kwargs["body"])
 
 
 @pytest.mark.parametrize("token", MALFORMED_IAM_TOKENS)

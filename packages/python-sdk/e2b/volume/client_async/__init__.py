@@ -8,7 +8,7 @@ from e2b.api import (
 from e2b.api.client_async import get_httpx_transport
 from e2b.api.metadata import default_headers
 from e2b.exceptions import AuthenticationException
-from e2b.volume.client.client import AuthenticatedClient as AsyncVolumeApiClient
+from e2b.api.http import HttpClient as AsyncVolumeApiClient
 from e2b.volume.connection_config import READ_TIMEOUT, VolumeConnectionConfig
 
 

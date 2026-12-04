@@ -1,8 +1,8 @@
 from datetime import datetime
 from typing import Callable, List, Optional, Union, Unpack
 
-from e2b.api.client.client import AuthenticatedClient
-from e2b.api.client.types import Unset
+from e2b.api.http import HttpClient
+from e2b.api.http import Unset
 from e2b.connection_config import ApiParams, ConnectionConfig
 
 from e2b.api.client_sync import get_api_client
@@ -49,7 +49,7 @@ class Template(TemplateBase):
 
     @staticmethod
     def _build(
-        api_client: AuthenticatedClient,
+        api_client: HttpClient,
         template: TemplateClass,
         name: str,
         tags: Optional[List[str]] = None,
@@ -160,7 +160,7 @@ class Template(TemplateBase):
                     gzip,
                     stack_trace,
                     headers=(
-                        file_info.headers.to_dict()
+                        dict(file_info.headers)
                         if not isinstance(file_info.headers, Unset)
                         else None
                     ),
