@@ -202,6 +202,10 @@ def _normalize_ignore_pattern(pattern: str, context_path: str) -> str:
     return ("!" if negated else "") + pattern
 
 
+_CASE_SENSITIVE = os.path.normcase("A") != os.path.normcase("a")
+_WILDCARD_CHARS = re.compile(r"[*?\[\\]")
+
+
 def _glob(pattern: str, root_dir: str) -> List[str]:
     """
     Match `pattern` against the tree under `root_dir`, returning paths relative to it.
@@ -215,6 +219,16 @@ def _glob(pattern: str, root_dir: str) -> List[str]:
     dirs_only = pattern.endswith("/")
     if os.path.isabs(pattern):
         pattern = normalize_path(os.path.relpath(pattern, root_dir))
+    if not pattern:
+        return []
+    # Like glob, don't let `missing/..` resolve to an existing path
+    literal_segments = []
+    for segment in pattern.split("/"):
+        if _WILDCARD_CHARS.search(segment):
+            break
+        literal_segments.append(segment)
+    if not os.path.lexists(os.path.join(root_dir, *literal_segments)):
+        return []
     pattern = posixpath.normpath(pattern)
     base = ""
     while pattern == ".." or pattern.startswith("../"):
@@ -226,13 +240,17 @@ def _glob(pattern: str, root_dir: str) -> List[str]:
     # `.dockerignore` negates classes only with `[^...]`, globs also with `[!...]`
     pattern = pattern.replace("[!", "[^")
     segments = pattern.split("/")
+    if not _CASE_SENSITIVE:
+        pattern = pattern.lower()
     patterns = [pattern]
+    dir_patterns = []
     if len(segments) > 1 and segments[-1] == "**":
         # A trailing `**` also matches zero directories
-        patterns.append("/".join(segments[:-1]))
+        dir_patterns.append(pattern[: -len("/**")])
     try:
         matcher = PatternMatcher(patterns)
-        reach = PatternMatcher(["!" + p for p in patterns])
+        dir_matcher = PatternMatcher(dir_patterns)
+        reach = PatternMatcher(["!" + p for p in patterns + dir_patterns])
     except ValueError as e:
         raise TemplateException(str(e)) from e
     found = []
@@ -245,14 +263,19 @@ def _glob(pattern: str, root_dir: str) -> List[str]:
             return
         for entry in entries:
             relative_path = posixpath.join(dir_relative_path, entry.name)
-            if matcher.matches(relative_path):
+            match_path = relative_path if _CASE_SENSITIVE else relative_path.lower()
+            if matcher.matches(match_path):
                 if not dirs_only or entry.is_dir():
+                    found.append(posixpath.join(base, relative_path))
+                continue
+            if dir_matcher.matches(match_path):
+                if entry.is_dir():
                     found.append(posixpath.join(base, relative_path))
                 continue
             depth = relative_path.count("/") + 1
             follow_symlinks = "**" not in segments[:depth]
             if entry.is_dir(follow_symlinks=follow_symlinks) and reach.may_match_under(
-                relative_path
+                match_path
             ):
                 visit(entry.path, relative_path)
 

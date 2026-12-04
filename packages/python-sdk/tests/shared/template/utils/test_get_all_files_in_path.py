@@ -599,6 +599,33 @@ class TestDockerignoreSemantics:
                 f.write("x")
         assert files_hash() == before
 
+    @pytest.mark.parametrize("src", ["", "missing/..", "missing/../*.txt"])
+    def test_should_not_match_the_context_through_a_missing_path(self, test_dir, src):
+        with open(os.path.join(test_dir, "a.txt"), "w") as f:
+            f.write("x")
+        assert self.relative_paths(src, test_dir, []) == []
+
+    def test_should_match_only_directories_for_a_trailing_globstar(self, test_dir):
+        os.makedirs(os.path.join(test_dir, "assets-new"))
+        for name in ["assets-new/a.txt", "assets-old.zip"]:
+            with open(os.path.join(test_dir, name), "w") as f:
+                f.write("x")
+        assert self.relative_paths("assets-*/**", test_dir, []) == [
+            "assets-new",
+            "assets-new/a.txt",
+        ]
+
+    def test_should_match_case_insensitively_on_case_insensitive_platforms(
+        self, test_dir, monkeypatch
+    ):
+        monkeypatch.setattr(template_utils, "_CASE_SENSITIVE", False)
+        os.makedirs(os.path.join(test_dir, "Photos"))
+        with open(os.path.join(test_dir, "Photos", "PHOTO.JPG"), "w") as f:
+            f.write("x")
+        assert self.relative_paths("photo[s]/*.jpg", test_dir, []) == [
+            "Photos/PHOTO.JPG"
+        ]
+
     def test_should_not_expand_braces(self, test_dir):
         for name in ["a.txt", "b.{txt,md}"]:
             with open(os.path.join(test_dir, name), "w") as f:
