@@ -2,4 +2,4 @@
 "@e2b/python-sdk": patch
 ---
 
-Use `runCmd` and `installCmd` in the Python GitHub MCP server configuration type to match the MCP gateway wire format and JavaScript SDK. Replace the previously documented `run_cmd` and `install_cmd` keys in custom GitHub MCP configurations.
+Fix custom GitHub MCP servers in the Python SDK being ignored by the MCP gateway: `run_cmd` and `install_cmd` are now converted to the gateway's `runCmd` / `installCmd` wire keys when the sandbox starts the gateway.
