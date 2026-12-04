@@ -7,19 +7,19 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 
+import e2b.sandbox_async.paginator as async_paginator
 import e2b.sandbox_async.sandbox_api as async_sandbox_api
+import e2b.sandbox_sync.paginator as sync_paginator
 import e2b.sandbox_sync.sandbox_api as sync_sandbox_api
 from e2b import AsyncSandbox, Sandbox
 from e2b.api import ApiClient, AsyncApiClient
 from e2b.api.client.api.sandboxes import post_v2_sandboxes
-from e2b.api.client.models import ListedSandbox, SandboxDetail
 from e2b.api.client.models import Sandbox as SandboxModel
 from e2b.exceptions import (
     InvalidArgumentException,
     SandboxException,
     SandboxNotFoundException,
 )
-from e2b.sandbox.sandbox_api import SandboxInfo
 
 SANDBOX_ID = "sbx-test"
 DAY = 24 * 3600
@@ -67,16 +67,20 @@ def _mock_api(monkeypatch, status: int = 204, body=None) -> List[httpx.Request]:
         return httpx.Response(status, json=body)
 
     transport = httpx.MockTransport(handler)
-    monkeypatch.setattr(
-        sync_sandbox_api,
-        "get_api_client",
-        lambda config, **kwargs: ApiClient(config, transport=transport, **kwargs),
-    )
-    monkeypatch.setattr(
-        async_sandbox_api,
-        "get_api_client",
-        lambda config, **kwargs: AsyncApiClient(config, transport=transport, **kwargs),
-    )
+    for module in (sync_sandbox_api, sync_paginator):
+        monkeypatch.setattr(
+            module,
+            "get_api_client",
+            lambda config, **kwargs: ApiClient(config, transport=transport, **kwargs),
+        )
+    for module in (async_sandbox_api, async_paginator):
+        monkeypatch.setattr(
+            module,
+            "get_api_client",
+            lambda config, **kwargs: AsyncApiClient(
+                config, transport=transport, **kwargs
+            ),
+        )
     return requests
 
 
@@ -366,10 +370,14 @@ def _sandbox_data(**fields) -> Dict[str, Any]:
     }
 
 
-def test_info_reports_paused_retention_and_expiry():
-    data = _sandbox_data(pausedRetentionSeconds=DAY, expiresAt="2026-01-02T01:00:00Z")
+def test_info_reports_paused_retention_and_expiry(monkeypatch, test_api_key):
+    _mock_api(
+        monkeypatch,
+        200,
+        _sandbox_data(pausedRetentionSeconds=DAY, expiresAt="2026-01-02T01:00:00Z"),
+    )
 
-    info = SandboxInfo._from_sandbox_detail(SandboxDetail.from_dict(data))
+    info = Sandbox.get_info(SANDBOX_ID, api_key=test_api_key)
 
     assert info.lifecycle == {
         "on_timeout": "pause",
@@ -379,26 +387,47 @@ def test_info_reports_paused_retention_and_expiry():
     assert info.paused_expires_at == datetime(2026, 1, 2, 1, tzinfo=timezone.utc)
 
 
-def test_info_without_paused_retention():
-    data = _sandbox_data(pausedRetentionSeconds=None, expiresAt=None)
+async def test_async_info_without_paused_retention(monkeypatch, test_api_key):
+    _mock_api(
+        monkeypatch, 200, _sandbox_data(pausedRetentionSeconds=None, expiresAt=None)
+    )
 
-    info = SandboxInfo._from_sandbox_detail(SandboxDetail.from_dict(data))
+    info = await AsyncSandbox.get_info(SANDBOX_ID, api_key=test_api_key)
 
     assert info.lifecycle is not None
     assert info.lifecycle["paused_retention"] is None
     assert info.paused_expires_at is None
 
 
-@pytest.mark.parametrize(
-    "expires_at, expected",
-    [
-        ("2026-01-01T02:00:00Z", datetime(2026, 1, 1, 2, tzinfo=timezone.utc)),
-        (None, None),
-    ],
-)
-def test_listed_sandbox_reports_expiry(expires_at, expected):
-    data = _sandbox_data(pausedRetentionSeconds=3_600, expiresAt=expires_at)
+EXPIRY_CASES = [
+    ("2026-01-01T02:00:00Z", datetime(2026, 1, 1, 2, tzinfo=timezone.utc)),
+    (None, None),
+]
 
-    info = SandboxInfo._from_listed_sandbox(ListedSandbox.from_dict(data))
+
+@pytest.mark.parametrize("expires_at, expected", EXPIRY_CASES)
+def test_listed_sandbox_reports_expiry(monkeypatch, test_api_key, expires_at, expected):
+    _mock_api(
+        monkeypatch,
+        200,
+        [_sandbox_data(pausedRetentionSeconds=3_600, expiresAt=expires_at)],
+    )
+
+    [info] = Sandbox.list(api_key=test_api_key).next_items()
+
+    assert info.paused_expires_at == expected
+
+
+@pytest.mark.parametrize("expires_at, expected", EXPIRY_CASES)
+async def test_async_listed_sandbox_reports_expiry(
+    monkeypatch, test_api_key, expires_at, expected
+):
+    _mock_api(
+        monkeypatch,
+        200,
+        [_sandbox_data(pausedRetentionSeconds=3_600, expiresAt=expires_at)],
+    )
+
+    [info] = await AsyncSandbox.list(api_key=test_api_key).next_items()
 
     assert info.paused_expires_at == expected

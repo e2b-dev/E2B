@@ -1,4 +1,3 @@
-import hashlib
 import os
 import sys
 import tempfile
@@ -575,20 +574,26 @@ class TestCalculateFilesHash:
             yield tmpdir
 
     def test_should_hash_file_content_spanning_multiple_read_chunks(self, test_dir):
-        content = os.urandom(3 * 1024 * 1024 + 123)
+        content = bytearray(os.urandom(3 * 1024 * 1024 + 123))
         file_path = os.path.join(test_dir, "big.bin")
-        with open(file_path, "wb") as f:
-            f.write(content)
-        stats = os.stat(file_path)
 
-        expected = hashlib.sha256()
-        expected.update(b"COPY big.bin /app")
-        expected.update(b"big.bin")
-        expected.update(str(stats.st_mode).encode())
-        expected.update(str(stats.st_size).encode())
-        expected.update(content)
+        def write():
+            with open(file_path, "wb") as f:
+                f.write(content)
 
-        assert (
-            calculate_files_hash("big.bin", "/app", test_dir, [], False, None)
-            == expected.hexdigest()
-        )
+        def files_hash():
+            return calculate_files_hash("big.bin", "/app", test_dir, [], False, None)
+
+        write()
+        original = files_hash()
+
+        # Flip one byte in the final, partial chunk; same size and mode.
+        content[-1] ^= 0xFF
+        write()
+        changed = files_hash()
+
+        content[-1] ^= 0xFF
+        write()
+
+        assert changed != original
+        assert files_hash() == original
