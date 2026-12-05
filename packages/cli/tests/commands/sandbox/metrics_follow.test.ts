@@ -80,3 +80,20 @@ test('metrics --follow stops when the sandbox is not found', async () => {
     expect.stringContaining('not found')
   )
 })
+
+test('metrics --follow stops when fetching metrics finds a deleted sandbox', async () => {
+  const { SandboxNotFoundError } = await import('e2b')
+  vi.spyOn(Sandbox, 'getMetrics').mockRejectedValue(
+    new SandboxNotFoundError('sbx-1 not found')
+  )
+  const info = vi.spyOn(Sandbox, 'getInfo')
+
+  const { metricsCommand } =
+    await import('../../../src/commands/sandbox/metrics')
+  await metricsCommand.parseAsync(['sbx-1', '--follow'], { from: 'user' })
+
+  expect(info).not.toHaveBeenCalled()
+  expect(vi.mocked(console.log)).toHaveBeenCalledWith(
+    expect.stringContaining('closed')
+  )
+})

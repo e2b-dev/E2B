@@ -36,10 +36,21 @@ export const metricsCommand = new commander.Command('metrics')
 
       do {
         // Per iteration: `--follow` can outlive the hour-long access token.
-        const metrics = await Sandbox.getMetrics(sandboxID, {
-          start,
-          ...(await ensureAuth()),
-        })
+        let metrics
+        try {
+          metrics = await Sandbox.getMetrics(sandboxID, {
+            start,
+            ...(await ensureAuth()),
+          })
+        } catch (err) {
+          if (!(err instanceof SandboxNotFoundError)) throw err
+          if (format === Format.PRETTY) {
+            console.log(
+              `\nStopped printing metrics — sandbox is ${withUnderline('closed')}`
+            )
+          }
+          break
+        }
 
         if (metrics.length !== 0 && !firstMetricsPrinted) {
           firstMetricsPrinted = true
