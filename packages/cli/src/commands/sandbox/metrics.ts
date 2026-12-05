@@ -44,6 +44,7 @@ export const metricsCommand = new commander.Command('metrics')
           })
         } catch (err) {
           if (!(err instanceof SandboxNotFoundError)) throw err
+          if (!opts.follow || isFirstRun) throw err
           if (format === Format.PRETTY) {
             console.log(
               `\nStopped printing metrics — sandbox is ${withUnderline('closed')}`

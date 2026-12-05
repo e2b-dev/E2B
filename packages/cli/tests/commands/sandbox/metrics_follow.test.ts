@@ -83,17 +83,35 @@ test('metrics --follow stops when the sandbox is not found', async () => {
 
 test('metrics --follow stops when fetching metrics finds a deleted sandbox', async () => {
   const { SandboxNotFoundError } = await import('e2b')
-  vi.spyOn(Sandbox, 'getMetrics').mockRejectedValue(
-    new SandboxNotFoundError('sbx-1 not found')
-  )
+  vi.spyOn(Sandbox, 'getMetrics')
+    .mockResolvedValueOnce([])
+    .mockRejectedValueOnce(new SandboxNotFoundError('sbx-1 not found'))
   const info = vi.spyOn(Sandbox, 'getInfo')
+  info.mockResolvedValue({ state: 'running' } as never)
 
   const { metricsCommand } =
     await import('../../../src/commands/sandbox/metrics')
   await metricsCommand.parseAsync(['sbx-1', '--follow'], { from: 'user' })
 
-  expect(info).not.toHaveBeenCalled()
+  expect(info).toHaveBeenCalledTimes(1)
   expect(vi.mocked(console.log)).toHaveBeenCalledWith(
     expect.stringContaining('closed')
   )
+})
+
+test('metrics keeps the existing error for an ID missing on the first poll', async () => {
+  const { SandboxNotFoundError } = await import('e2b')
+  vi.spyOn(Sandbox, 'getMetrics').mockRejectedValue(
+    new SandboxNotFoundError('sbx-1 not found')
+  )
+  const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+    throw new Error('exit 1')
+  })
+
+  const { metricsCommand } =
+    await import('../../../src/commands/sandbox/metrics')
+  await expect(
+    metricsCommand.parseAsync(['sbx-1'], { from: 'user' })
+  ).rejects.toThrow('exit 1')
+  expect(exit).toHaveBeenCalledWith(1)
 })
