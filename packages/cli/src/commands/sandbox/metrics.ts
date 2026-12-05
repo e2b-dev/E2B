@@ -4,8 +4,8 @@ import * as commander from '@commander-js/extra-typings'
 import { asBold, asTimestamp, withUnderline } from 'src/utils/format'
 import { wait } from 'src/utils/wait'
 import { Format, parseFormat } from 'src/options'
-import { formatEnum, isRunning } from './utils'
-import { Sandbox } from 'e2b'
+import { formatEnum } from './utils'
+import { Sandbox, SandboxNotFoundError } from 'e2b'
 import { ensureAuth } from '../../api'
 
 export const metricsCommand = new commander.Command('metrics')
@@ -34,14 +34,24 @@ export const metricsCommand = new commander.Command('metrics')
         console.log(`\nMetrics for sandbox ${asBold(sandboxID)}:`)
       }
 
-      const isRunningPromise = isRunning(sandboxID)
-
       do {
         // Per iteration: `--follow` can outlive the hour-long access token.
-        const metrics = await Sandbox.getMetrics(sandboxID, {
-          start,
-          ...(await ensureAuth()),
-        })
+        let metrics
+        try {
+          metrics = await Sandbox.getMetrics(sandboxID, {
+            start,
+            ...(await ensureAuth()),
+          })
+        } catch (err) {
+          if (!(err instanceof SandboxNotFoundError)) throw err
+          if (!opts.follow || isFirstRun) throw err
+          if (format === Format.PRETTY) {
+            console.log(
+              `\nStopped printing metrics — sandbox is ${withUnderline('closed')}`
+            )
+          }
+          break
+        }
 
         if (metrics.length !== 0 && !firstMetricsPrinted) {
           firstMetricsPrinted = true
@@ -58,9 +68,16 @@ export const metricsCommand = new commander.Command('metrics')
           printMetric(metric.timestamp, JSON.stringify(metric), format)
         }
 
-        const isRunning = await isRunningPromise
+        // A failed status request must not be mistaken for a closed sandbox.
+        let running = false
+        try {
+          const info = await Sandbox.getInfo(sandboxID, await ensureAuth())
+          running = info.state === 'running'
+        } catch (err) {
+          if (!(err instanceof SandboxNotFoundError)) throw err
+        }
 
-        if (!isRunning && metrics.length === 0 && isFirstRun) {
+        if (!running && metrics.length === 0 && isFirstRun) {
           if (format === Format.PRETTY) {
             console.log(
               `\nStopped printing metrics — sandbox ${withUnderline(
@@ -71,7 +88,7 @@ export const metricsCommand = new commander.Command('metrics')
           break
         }
 
-        if (!isRunning) {
+        if (!running) {
           if (format === Format.PRETTY) {
             console.log(
               `\nStopped printing metrics — sandbox is ${withUnderline(
