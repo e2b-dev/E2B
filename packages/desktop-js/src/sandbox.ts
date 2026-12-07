@@ -80,6 +80,23 @@ const KEYS = {
   up: 'Up',
   win: 'Super_L',
   windows: 'Super_L',
+  // Case-sensitive X keysyms, so any casing of these names reaches the right key.
+  return: 'Return',
+  kp_enter: 'KP_Enter',
+  control_l: 'Control_L',
+  control_r: 'Control_R',
+  shift_l: 'Shift_L',
+  shift_r: 'Shift_R',
+  alt_l: 'Alt_L',
+  alt_r: 'Alt_R',
+  super_l: 'Super_L',
+  super_r: 'Super_R',
+  meta_l: 'Meta_L',
+  meta_r: 'Meta_R',
+  pageup: 'Page_Up',
+  pagedown: 'Page_Down',
+  prior: 'Prior',
+  next: 'Next',
 }
 
 function mapKey(key: string): string {
@@ -87,12 +104,16 @@ function mapKey(key: string): string {
   if (lowerKey in KEYS) {
     return KEYS[lowerKey as keyof typeof KEYS]
   }
-  // Single characters keep the lowercase behaviour ("A" types "a"); longer names are
-  // X keysyms, which are case-sensitive ("Return", "KP_Enter"), so pass them through.
-  if (key.length === 1) {
-    return lowerKey
+  return lowerKey
+}
+
+/** Map a key or a "+"-joined combo ("ctrl+Return") part by part. */
+function mapKeys(key: string): string {
+  const parts = key.split('+')
+  if (parts.length > 1 && parts.every((part) => part.length > 0)) {
+    return parts.map(mapKey).join('+')
   }
-  return key
+  return mapKey(key)
 }
 
 /**
@@ -305,7 +326,7 @@ export class Sandbox extends SandboxBase {
    * @param y - The y coordinate to move the pointer to before clicking.
    */
   async leftClick(x?: number, y?: number): Promise<void> {
-    if (x !== undefined && y !== undefined) {
+    if (x != null && y != null) {
       await this.moveMouse(x, y)
     }
 
@@ -320,7 +341,7 @@ export class Sandbox extends SandboxBase {
    * @param y - The y coordinate to move the pointer to before clicking.
    */
   async doubleClick(x?: number, y?: number): Promise<void> {
-    if (x !== undefined && y !== undefined) {
+    if (x != null && y != null) {
       await this.moveMouse(x, y)
     }
 
@@ -334,7 +355,7 @@ export class Sandbox extends SandboxBase {
    * @param y - The y coordinate to move the pointer to before clicking.
    */
   async rightClick(x?: number, y?: number): Promise<void> {
-    if (x !== undefined && y !== undefined) {
+    if (x != null && y != null) {
       await this.moveMouse(x, y)
     }
 
@@ -349,7 +370,7 @@ export class Sandbox extends SandboxBase {
    * @param y - The y coordinate to move the pointer to before clicking.
    */
   async middleClick(x?: number, y?: number): Promise<void> {
-    if (x !== undefined && y !== undefined) {
+    if (x != null && y != null) {
       await this.moveMouse(x, y)
     }
 
@@ -479,7 +500,7 @@ export class Sandbox extends SandboxBase {
     if (Array.isArray(key)) {
       key = key.map(mapKey).join('+')
     } else {
-      key = mapKey(key)
+      key = mapKeys(key)
     }
 
     await this.commands.run(`xdotool key ${key}`)

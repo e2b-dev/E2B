@@ -5,9 +5,10 @@ from typing import List, Union
 from e2b_desktop import Sandbox
 
 # A focused terminal that writes every key it receives to /tmp/k.txt, unechoed and
-# unbuffered, so each test reads back exactly what its one press produced.
+# unbuffered, with control characters passed through (no signals or literal-next), so each
+# test reads back exactly what its one press produced.
 KEYS_TARGET = (
-    "rm -f /tmp/k.txt; (xfce4-terminal --disable-server --title=keys -x bash -c 'stty -echo -icanon; cat > /tmp/k.txt' >/dev/null 2>&1 &); "
+    "rm -f /tmp/k.txt; (xfce4-terminal --disable-server --title=keys -x bash -c 'stty -echo -icanon -isig -iexten; cat > /tmp/k.txt' >/dev/null 2>&1 &); "
     "for i in $(seq 200); do xdotool search --onlyvisible --name '^keys$' >/dev/null 2>&1 && break; sleep 0.05; done; "
     "xdotool windowactivate --sync $(xdotool search --onlyvisible --name '^keys$' | head -1); sleep 0.5"
 )
@@ -47,6 +48,15 @@ def test_press_with_shift_types_an_uppercase_letter(sandbox: Sandbox):
 
 def test_press_accepts_the_enter_alias(sandbox: Sandbox):
     assert typed_after_press(sandbox, "enter") == "\n"
+
+
+def test_press_sends_a_combo_string_without_adding_shift(sandbox: Sandbox):
+    # "ctrl+C" must stay Ctrl+C (ETX), not become Ctrl+Shift+C (the terminal's copy).
+    assert typed_after_press(sandbox, "ctrl+C") == "\x03"
+
+
+def test_press_accepts_any_casing_of_lowercase_keysyms(sandbox: Sandbox):
+    assert typed_after_press(sandbox, "Minus") == "-"
 
 
 def test_screenshot_leaves_no_file_in_the_sandbox(sandbox: Sandbox):

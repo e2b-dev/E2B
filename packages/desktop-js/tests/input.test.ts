@@ -5,7 +5,7 @@ import { sandboxTest, wait } from './setup'
 // A focused terminal that writes every key it receives to /tmp/k.txt, unechoed and
 // unbuffered, so each test reads back exactly what its one press produced.
 const KEYS_TARGET =
-  "rm -f /tmp/k.txt; (xfce4-terminal --disable-server --title=keys -x bash -c 'stty -echo -icanon; cat > /tmp/k.txt' >/dev/null 2>&1 &); " +
+  "rm -f /tmp/k.txt; (xfce4-terminal --disable-server --title=keys -x bash -c 'stty -echo -icanon -isig -iexten; cat > /tmp/k.txt' >/dev/null 2>&1 &); " +
   "for i in $(seq 200); do xdotool search --onlyvisible --name '^keys$' >/dev/null 2>&1 && break; sleep 0.05; done; " +
   "xdotool windowactivate --sync $(xdotool search --onlyvisible --name '^keys$' | head -1); sleep 0.5"
 
@@ -59,6 +59,34 @@ sandboxTest(
 sandboxTest('press accepts the enter alias', async ({ sandbox }) => {
   expect(await typedAfterPress(sandbox, 'enter')).toBe('\n')
 })
+
+sandboxTest(
+  'press sends a combo string without adding shift',
+  async ({ sandbox }) => {
+    // "ctrl+C" must stay Ctrl+C (ETX), not become Ctrl+Shift+C (the terminal's copy).
+    expect(await typedAfterPress(sandbox, 'ctrl+C')).toBe('\x03')
+  }
+)
+
+sandboxTest(
+  'press accepts any casing of lowercase keysyms',
+  async ({ sandbox }) => {
+    expect(await typedAfterPress(sandbox, 'Minus')).toBe('-')
+  }
+)
+
+sandboxTest(
+  'null coordinates click at the current pointer position',
+  async ({ sandbox }) => {
+    await sandbox.moveMouse(250, 250)
+    // Callers parsing JSON tool calls can pass null; it means "no position", as before.
+    await sandbox.leftClick(
+      null as unknown as number,
+      null as unknown as number
+    )
+    expect(await sandbox.getCursorPosition()).toEqual({ x: 250, y: 250 })
+  }
+)
 
 sandboxTest('screenshot leaves no file in the sandbox', async ({ sandbox }) => {
   await sandbox.screenshot()

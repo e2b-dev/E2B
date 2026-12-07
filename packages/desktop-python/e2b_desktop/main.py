@@ -87,6 +87,23 @@ KEYS = {
     "up": "Up",
     "win": "Super_L",
     "windows": "Super_L",
+    # Case-sensitive X keysyms, so any casing of these names reaches the right key.
+    "return": "Return",
+    "kp_enter": "KP_Enter",
+    "control_l": "Control_L",
+    "control_r": "Control_R",
+    "shift_l": "Shift_L",
+    "shift_r": "Shift_R",
+    "alt_l": "Alt_L",
+    "alt_r": "Alt_R",
+    "super_l": "Super_L",
+    "super_r": "Super_R",
+    "meta_l": "Meta_L",
+    "meta_r": "Meta_R",
+    "pageup": "Page_Up",
+    "pagedown": "Page_Down",
+    "prior": "Prior",
+    "next": "Next",
 }
 
 
@@ -94,11 +111,15 @@ def map_key(key: str) -> str:
     lower_key = key.lower()
     if lower_key in KEYS:
         return KEYS[lower_key]
-    # Single characters keep the lowercase behaviour ("A" types "a"); longer names are
-    # X keysyms, which are case-sensitive ("Return", "KP_Enter"), so pass them through.
-    if len(key) == 1:
-        return lower_key
-    return key
+    return lower_key
+
+
+def map_keys(key: str) -> str:
+    """Map a key or a "+"-joined combo ("ctrl+Return") part by part."""
+    parts = key.split("+")
+    if len(parts) > 1 and all(parts):
+        return "+".join(map_key(part) for part in parts)
+    return map_key(key)
 
 
 class _VNCServer:
@@ -565,7 +586,7 @@ class Sandbox(SandboxBase):
         if isinstance(key, list):
             key = "+".join(map_key(k) for k in key)
         else:
-            key = map_key(key)
+            key = map_keys(key)
 
         self.commands.run(f"xdotool key {key}")
 
