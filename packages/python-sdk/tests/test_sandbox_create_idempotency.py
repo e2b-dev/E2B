@@ -1,9 +1,8 @@
-from types import SimpleNamespace
-from typing import cast
+from typing import List, Optional, cast
 
 import pytest
 
-from e2b.api.client.types import UNSET
+from control_plane_mock import ControlPlaneMock, mock_control_plane
 from e2b.client import E2B
 from e2b.exceptions import InvalidArgumentException
 from e2b.sandbox_async import sandbox_api as async_sandbox_api
@@ -12,51 +11,24 @@ from e2b.sandbox_sync import sandbox_api as sync_sandbox_api
 from e2b.sandbox_sync.main import Sandbox
 
 
-def _response():
-    return SimpleNamespace(
-        status_code=201,
-        parsed=SimpleNamespace(
-            sandbox_id="sandbox-id",
-            domain=None,
-            envd_version="0.2.4",
-            envd_access_token=None,
-            traffic_access_token=None,
-        ),
-    )
+def _mock_create(monkeypatch) -> ControlPlaneMock:
+    # The internal `_create_sandbox` calls below pass no API key of their own.
+    monkeypatch.setenv("E2B_API_KEY", "test-api-key")
+    return mock_control_plane(monkeypatch)
 
 
-def _mock_sync_create(monkeypatch, requests):
-    def get_api_client(config):
-        return object()
-
-    def create(**kwargs):
-        requests.append(kwargs["idempotency_key"])
-        return _response()
-
-    monkeypatch.setattr(sync_sandbox_api, "get_api_client", get_api_client)
-    monkeypatch.setattr(sync_sandbox_api.post_v2_sandboxes, "sync_detailed", create)
-
-
-def _mock_async_create(monkeypatch, requests):
-    def get_api_client(config):
-        return object()
-
-    async def create(**kwargs):
-        requests.append(kwargs["idempotency_key"])
-        return _response()
-
-    monkeypatch.setattr(async_sandbox_api, "get_api_client", get_api_client)
-    monkeypatch.setattr(async_sandbox_api.post_v2_sandboxes, "asyncio_detailed", create)
+def _idempotency_keys(mock: ControlPlaneMock) -> List[Optional[str]]:
+    """The Idempotency-Key header of each create request, `None` when absent."""
+    return [r.headers.get("Idempotency-Key") for r in mock.requests]
 
 
 @pytest.mark.parametrize("key", ["a" * 255, "123e4567-e89b-12d3-a456-426614174000"])
 def test_sync_create_accepts_valid_idempotency_keys(monkeypatch, key):
-    requests = []
-    _mock_sync_create(monkeypatch, requests)
+    mock = _mock_create(monkeypatch)
 
     Sandbox.create("base", api_key="test-api-key", debug=False, idempotency_key=key)
 
-    assert requests == [key]
+    assert _idempotency_keys(mock) == [key]
 
 
 @pytest.mark.parametrize(
@@ -101,65 +73,43 @@ def test_sync_create_accepts_valid_idempotency_keys(monkeypatch, key):
 def test_sync_create_rejects_invalid_idempotency_keys_before_request(
     monkeypatch, key, message
 ):
-    requests = []
-    _mock_sync_create(monkeypatch, requests)
+    mock = _mock_create(monkeypatch)
 
     with pytest.raises(InvalidArgumentException) as error:
         Sandbox.create("base", api_key="test-api-key", debug=False, idempotency_key=key)
 
     assert str(error.value) == message
-    assert requests == []
+    assert mock.requests == []
 
 
 def test_sync_create_sends_configured_idempotency_key(monkeypatch):
-    idempotency_keys = []
-
-    def get_api_client(config):
-        return object()
-
-    def create(**kwargs):
-        idempotency_keys.append(kwargs["idempotency_key"])
-        return _response()
-
-    monkeypatch.setattr(sync_sandbox_api, "get_api_client", get_api_client)
-    monkeypatch.setattr(sync_sandbox_api.post_v2_sandboxes, "sync_detailed", create)
+    mock = _mock_create(monkeypatch)
 
     sync_sandbox_api.SandboxApi._create_sandbox(
         "base", None, None, None, None, None, idempotency_key="abc123"
     )
 
-    assert idempotency_keys == ["abc123"]
+    assert _idempotency_keys(mock) == ["abc123"]
 
 
 def test_sync_client_create_sends_per_call_idempotency_key(monkeypatch):
-    idempotency_keys = []
-
-    def get_api_client(config):
-        return object()
-
-    def create(**kwargs):
-        idempotency_keys.append(kwargs["idempotency_key"])
-        return _response()
-
-    monkeypatch.setattr(sync_sandbox_api, "get_api_client", get_api_client)
-    monkeypatch.setattr(sync_sandbox_api.post_v2_sandboxes, "sync_detailed", create)
+    mock = _mock_create(monkeypatch)
 
     E2B(api_key="test-api-key").Sandbox.create("base", idempotency_key="abc123")
 
-    assert idempotency_keys == ["abc123"]
+    assert _idempotency_keys(mock) == ["abc123"]
 
 
 @pytest.mark.parametrize("key", ["a" * 255, "123e4567-e89b-12d3-a456-426614174000"])
 @pytest.mark.asyncio
 async def test_async_create_accepts_valid_idempotency_keys(monkeypatch, key):
-    requests = []
-    _mock_async_create(monkeypatch, requests)
+    mock = _mock_create(monkeypatch)
 
     await AsyncSandbox.create(
         "base", api_key="test-api-key", debug=False, idempotency_key=key
     )
 
-    assert requests == [key]
+    assert _idempotency_keys(mock) == [key]
 
 
 @pytest.mark.parametrize(
@@ -205,8 +155,7 @@ async def test_async_create_accepts_valid_idempotency_keys(monkeypatch, key):
 async def test_async_create_rejects_invalid_idempotency_keys_before_request(
     monkeypatch, key, message
 ):
-    requests = []
-    _mock_async_create(monkeypatch, requests)
+    mock = _mock_create(monkeypatch)
 
     with pytest.raises(InvalidArgumentException) as error:
         await AsyncSandbox.create(
@@ -214,85 +163,45 @@ async def test_async_create_rejects_invalid_idempotency_keys_before_request(
         )
 
     assert str(error.value) == message
-    assert requests == []
+    assert mock.requests == []
 
 
 @pytest.mark.asyncio
 async def test_async_create_sends_configured_idempotency_key(monkeypatch):
-    idempotency_keys = []
-
-    def get_api_client(config):
-        return object()
-
-    async def create(**kwargs):
-        idempotency_keys.append(kwargs["idempotency_key"])
-        return _response()
-
-    monkeypatch.setattr(async_sandbox_api, "get_api_client", get_api_client)
-    monkeypatch.setattr(async_sandbox_api.post_v2_sandboxes, "asyncio_detailed", create)
+    mock = _mock_create(monkeypatch)
 
     await async_sandbox_api.SandboxApi._create_sandbox(
         "base", None, None, None, None, None, idempotency_key="abc123"
     )
 
-    assert idempotency_keys == ["abc123"]
+    assert _idempotency_keys(mock) == ["abc123"]
 
 
 @pytest.mark.asyncio
 async def test_async_client_create_sends_per_call_idempotency_key(monkeypatch):
-    idempotency_keys = []
-
-    def get_api_client(config):
-        return object()
-
-    async def create(**kwargs):
-        idempotency_keys.append(kwargs["idempotency_key"])
-        return _response()
-
-    monkeypatch.setattr(async_sandbox_api, "get_api_client", get_api_client)
-    monkeypatch.setattr(async_sandbox_api.post_v2_sandboxes, "asyncio_detailed", create)
+    mock = _mock_create(monkeypatch)
 
     await E2B(api_key="test-api-key").AsyncSandbox.create(
         "base", idempotency_key="abc123"
     )
 
-    assert idempotency_keys == ["abc123"]
+    assert _idempotency_keys(mock) == ["abc123"]
 
 
 def test_sync_create_does_not_send_idempotency_key_when_unset(monkeypatch):
-    idempotency_keys = []
-
-    def get_api_client(config):
-        return object()
-
-    def create(**kwargs):
-        idempotency_keys.append(kwargs["idempotency_key"])
-        return _response()
-
-    monkeypatch.setattr(sync_sandbox_api, "get_api_client", get_api_client)
-    monkeypatch.setattr(sync_sandbox_api.post_v2_sandboxes, "sync_detailed", create)
+    mock = _mock_create(monkeypatch)
 
     sync_sandbox_api.SandboxApi._create_sandbox("base", None, None, None, None, None)
 
-    assert idempotency_keys == [UNSET]
+    assert _idempotency_keys(mock) == [None]
 
 
 @pytest.mark.asyncio
 async def test_async_create_does_not_send_idempotency_key_when_unset(monkeypatch):
-    idempotency_keys = []
-
-    def get_api_client(config):
-        return object()
-
-    async def create(**kwargs):
-        idempotency_keys.append(kwargs["idempotency_key"])
-        return _response()
-
-    monkeypatch.setattr(async_sandbox_api, "get_api_client", get_api_client)
-    monkeypatch.setattr(async_sandbox_api.post_v2_sandboxes, "asyncio_detailed", create)
+    mock = _mock_create(monkeypatch)
 
     await async_sandbox_api.SandboxApi._create_sandbox(
         "base", None, None, None, None, None
     )
 
-    assert idempotency_keys == [UNSET]
+    assert _idempotency_keys(mock) == [None]

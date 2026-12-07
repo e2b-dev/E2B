@@ -21,6 +21,7 @@ dependencies = [
     "connectrpc>=0.12.1,<0.13",
     "pyqwest>=0.15.0,<0.16",
     "e2b-dockerfile-utils>=0.1.0,<0.2",
+    "pydantic>=2.0.0,<3",
 ]
 
 [project.urls]
@@ -67,6 +68,10 @@ e2b-dockerfile-utils = { path = "../dockerfile-utils-python", editable = true }
 [tool.basedpyright]
 reportInconsistentOverload = false
 
+[tool.ruff.lint.per-file-ignores]
+# Fern-generated control-plane client (make generate-fern).
+"e2b/api/fern/**" = ["E402", "E721", "E722", "F841"]
+
 [tool.ty.rules]
 inconsistent-overload-decorator = "ignore"
 no-matching-overload = "ignore"
@@ -74,6 +79,12 @@ no-matching-overload = "ignore"
 [[tool.ty.overrides]]
 include = ["e2b/api/client/models/**"]
 rules = { invalid-argument-type = "ignore" }
+
+# Fern-generated control-plane client (make generate-fern): written for
+# mypy/pyright with pydantic v1 and v2 code paths side by side.
+[[tool.ty.overrides]]
+include = ["e2b/api/fern/**"]
+rules = { deprecated = "ignore", import-not-found = "ignore", incompatible-method-override = "ignore", invalid-argument-type = "ignore", invalid-super-argument = "ignore", redundant-cast = "ignore", unused-type-ignore-comment = "ignore" }
 
 [[tool.ty.overrides]]
 include = ["e2b/volume/**"]

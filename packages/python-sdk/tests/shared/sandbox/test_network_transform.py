@@ -1,8 +1,9 @@
-from typing import Any, cast
+from typing import Any, Dict, Optional, cast
 
 import pytest
 
-from e2b import SandboxNetworkOpts, Secret
+from control_plane_mock import SANDBOX_ID, mock_control_plane
+from e2b import Sandbox, SandboxIamOpts, SandboxNetworkOpts, Secret
 from e2b.exceptions import InvalidArgumentException
 from e2b.sandbox.sandbox_api import (
     build_iam_config,
@@ -10,20 +11,29 @@ from e2b.sandbox.sandbox_api import (
     build_network_update_body,
 )
 
+AWS_IAM: SandboxIamOpts = {
+    "tokens": {
+        "aws": Secret.iam_token(audience="sts.amazonaws.com", token_type="JWT-SVID"),
+    },
+}
+
 
 def _aws_iam():
-    return build_iam_config(
-        {
-            "tokens": {
-                "aws": Secret.iam_token(
-                    audience="sts.amazonaws.com", token_type="JWT-SVID"
-                ),
-            },
-        }
-    )
+    return build_iam_config(AWS_IAM)
 
 
-def test_transform_callable_resolves_iam_token_placeholder():
+def _create_network(
+    monkeypatch,
+    api_key: str,
+    network: SandboxNetworkOpts,
+    iam: Optional[SandboxIamOpts] = None,
+) -> Dict[str, Any]:
+    mock = mock_control_plane(monkeypatch)
+    Sandbox.create(api_key=api_key, network=network, iam=iam)
+    return mock.body("/v2/sandboxes")["network"]
+
+
+def test_transform_callable_resolves_iam_token_placeholder(monkeypatch, test_api_key):
     network: SandboxNetworkOpts = {
         "allow_out": lambda ctx: list(ctx.rules.keys()),
         "rules": {
@@ -39,12 +49,11 @@ def test_transform_callable_resolves_iam_token_placeholder():
         },
     }
 
-    body = build_network_config(network, _aws_iam())
-    assert body is not None
-    assert body["allow_out"] == ["api.internal.example.com"]
+    wire = _create_network(monkeypatch, test_api_key, network, AWS_IAM)
+    assert wire["allowOut"] == ["api.internal.example.com"]
     # The SDK never resolves the placeholder — the egress proxy substitutes a
     # freshly minted token per request.
-    assert body["rules"].to_dict() == {
+    assert wire["rules"] == {
         "api.internal.example.com": [
             {
                 "transform": {
@@ -57,9 +66,9 @@ def test_transform_callable_resolves_iam_token_placeholder():
     }
 
 
-def test_transform_callable_sees_every_registered_iam_token():
+def test_transform_callable_sees_every_registered_iam_token(monkeypatch, test_api_key):
     token = Secret.iam_token(audience="sts.amazonaws.com", token_type="JWT-SVID")
-    iam = build_iam_config({"tokens": {"aws": token, "gcp": token}})
+    iam: SandboxIamOpts = {"tokens": {"aws": token, "gcp": token}}
 
     network: SandboxNetworkOpts = {
         "rules": {
@@ -82,9 +91,8 @@ def test_transform_callable_sees_every_registered_iam_token():
         },
     }
 
-    body = build_network_config(network, iam)
-    assert body is not None
-    assert body["rules"].to_dict() == {
+    wire = _create_network(monkeypatch, test_api_key, network, iam)
+    assert wire["rules"] == {
         "api.internal.example.com": [
             {
                 "transform": {
@@ -100,7 +108,7 @@ def test_transform_callable_sees_every_registered_iam_token():
     }
 
 
-def test_static_transform_is_sent_unchanged():
+def test_static_transform_is_sent_unchanged(monkeypatch, test_api_key):
     network: SandboxNetworkOpts = {
         "rules": {
             "api.openai.com": [
@@ -109,9 +117,8 @@ def test_static_transform_is_sent_unchanged():
         },
     }
 
-    body = build_network_config(network)
-    assert body is not None
-    assert body["rules"].to_dict() == {
+    wire = _create_network(monkeypatch, test_api_key, network)
+    assert wire["rules"] == {
         "api.openai.com": [
             {"transform": {"headers": {"Authorization": "Bearer static"}}},
         ],
@@ -235,19 +242,18 @@ def test_unusable_iam_token_names_are_rejected(name):
         )
 
 
-def test_ordinary_iam_token_names_are_accepted():
-    iam = build_iam_config(
-        {
-            "tokens": {
-                "aws.prod-1_x": Secret.iam_token(
-                    audience="sts.amazonaws.com", token_type="JWT-SVID"
-                ),
-            },
-        }
-    )
-    assert iam is not None
+def test_ordinary_iam_token_names_are_accepted(monkeypatch, test_api_key):
+    iam: SandboxIamOpts = {
+        "tokens": {
+            "aws.prod-1_x": Secret.iam_token(
+                audience="sts.amazonaws.com", token_type="JWT-SVID"
+            ),
+        },
+    }
 
-    body = build_network_config(
+    wire = _create_network(
+        monkeypatch,
+        test_api_key,
         {
             "rules": {
                 "api.internal.example.com": [
@@ -261,19 +267,22 @@ def test_ordinary_iam_token_names_are_accepted():
         },
         iam,
     )
-    assert body is not None
-    assert body["rules"].to_dict() == {
+    assert wire["rules"] == {
         "api.internal.example.com": [
             {"transform": {"headers": {"A": "${e2b.identity.tokens.aws.prod-1_x}"}}},
         ],
     }
 
 
-def test_update_network_resolves_transform_callables_without_iam():
+def test_update_network_resolves_transform_callables_without_iam(
+    monkeypatch, test_api_key
+):
     # The update payload carries no iam config, so the sandbox's registered
     # token names are unknown client-side and any name resolves to its
     # placeholder.
-    body = build_network_update_body(
+    mock = mock_control_plane(monkeypatch)
+    Sandbox.update_network(
+        SANDBOX_ID,
         {
             "allow_out": lambda ctx: list(ctx.rules.keys()),
             "rules": {
@@ -288,10 +297,11 @@ def test_update_network_resolves_transform_callables_without_iam():
                     },
                 ],
             },
-        }
+        },
+        api_key=test_api_key,
     )
 
-    assert body.to_dict() == {
+    assert mock.body(f"/sandboxes/{SANDBOX_ID}/network") == {
         "allowOut": ["api.internal.example.com"],
         "rules": {
             "api.internal.example.com": [
