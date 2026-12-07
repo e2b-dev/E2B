@@ -140,9 +140,6 @@ importers:
       '@npmcli/package-json':
         specifier: ^7.0.5
         version: 7.0.5
-      async-listen:
-        specifier: ^3.1.0
-        version: 3.1.0
       boxen:
         specifier: ^7.1.1
         version: 7.1.1
@@ -176,9 +173,6 @@ importers:
       simple-wcswidth:
         specifier: ^1.1.2
         version: 1.1.2
-      statuses:
-        specifier: ^2.0.2
-        version: 2.0.2
       ws:
         specifier: ^8.23.1
         version: 8.23.1(bufferutil@4.0.8)(utf-8-validate@6.0.3)
@@ -198,9 +192,6 @@ importers:
       '@types/proper-lockfile':
         specifier: ^4.1.4
         version: 4.1.4
-      '@types/statuses':
-        specifier: ^2.0.6
-        version: 2.0.6
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
@@ -2194,10 +2185,6 @@ packages:
 
   ast-v8-to-istanbul@1.0.7:
     resolution: {integrity: sha512-kFL68AG6ajd8fg248zwM9GQrUWEp79gsmjum34OEXjs4yHuUMZfYKwOLW9GMmB4oNvVrj+EAGxsP7ye2UR9UlA==}
-
-  async-listen@3.1.0:
-    resolution: {integrity: sha512-TkOhqze98lP+6e7SPbrBpyhTpfvqqX8VYKGn4uckrgPan4WQIHnTaUD2zZzZS18eVVDj4rHPcIZa1PGgvo1DfA==}
-    engines: {node: '>= 14'}
 
   asynckit@0.4.0:
     resolution: {integrity: sha512-Oei9OH4tRh0YqU3GxhX79dM/mwVgvbZJaSNaRk+bshkj0S5cfHcgYakreBjrHwatXKbz+IoIdYLxrKim2MjW0Q==}
@@ -5003,8 +4990,6 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       estree-walker: 3.0.3
       js-tokens: 10.0.0
-
-  async-listen@3.1.0: {}
 
   asynckit@0.4.0: {}
 
