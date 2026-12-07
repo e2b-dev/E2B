@@ -890,7 +890,7 @@ export interface paths {
         };
         /**
          * List project secrets
-         * @description List the project's secrets. No response carries a secret value.
+         * @description List the project's secrets. Callers with write access receive each available placeholder. An entry with a missing or unrecognized placeholder contains only metadata. Read-only callers receive metadata only. Secret values are never returned.
          */
         get: {
             parameters: {
@@ -3965,7 +3965,7 @@ export interface components {
             /** @description Path of the volume */
             path: string;
         };
-        /** @description Secret metadata. A create and a single-secret read by a caller with write access also return the placeholder. The secret value is never returned. */
+        /** @description Secret metadata. Creates, reads and lists also return the placeholder to callers with write access. The secret value is never returned. */
         Secret: {
             /**
              * Format: date-time
@@ -3980,7 +3980,7 @@ export interface components {
             metadata: components["schemas"]["SecretMetadata"];
             /** @description Name of the secret, unique within the project */
             name: string;
-            /** @description String that stands for the secret in sandbox environment variables and in network rule headers. A secret created without randomizedPlaceholder returns its name reference, ${e2b.secrets.<name>}. A secret created with it returns its randomized placeholder, ${e2b.secrets.v2.<random>}, and resolves only through it, never through its name. Treat a randomized placeholder like a credential. Returned by a create and by a single-secret read for a caller with write access unless includePlaceholder is false. Lists and updates never return it. A read omits it when the backend does not report it. */
+            /** @description String that stands for the secret in sandbox environment variables and in network rule headers. A secret created without randomizedPlaceholder returns its name reference, ${e2b.secrets.<name>}. A secret created with it returns its randomized placeholder, ${e2b.secrets.v2.<random>}, and resolves only through it, never through its name. Treat a randomized placeholder like a credential. Returned on create, list and single-secret reads for callers with write access. A single-secret read omits it when includePlaceholder is false or the backend does not report it. Updates return metadata only. */
             placeholder?: string;
             /** @description Whether the secret uses a randomized placeholder. Omitted when the mode is unavailable. */
             randomizedPlaceholder?: boolean;

@@ -28,8 +28,8 @@ class SecretInfo:
     """
     String that stands for the secret in sandbox environment variables and
     network rule headers. Returned by ``create`` and, for a caller with
-    write access, by ``get_info``. Treat a randomized placeholder like a
-    credential.
+    write access, by ``get_info`` and ``list``. Treat a randomized placeholder
+    like a credential: ``repr()`` and ``print()`` of a ``SecretInfo`` include it.
     """
 
     @classmethod

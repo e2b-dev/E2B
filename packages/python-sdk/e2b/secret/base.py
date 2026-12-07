@@ -19,7 +19,7 @@ INVALID_SECRET_NAME_CHARS = re.compile(r"[{}\x00-\x1f\x7f-\x9f]")
 def _validate_secret_name(name: str) -> None:
     if not isinstance(name, str) or not name or INVALID_SECRET_NAME_CHARS.search(name):
         raise InvalidArgumentException(
-            f"secret name {name!r} is not usable: a secret name must be a "
+            "secret name is not usable: a secret name must be a "
             "non-empty string and cannot contain '{', '}' or control "
             "characters, because it is interpolated into the "
             "'${e2b.secrets.<name>}' placeholder the runtime resolves."

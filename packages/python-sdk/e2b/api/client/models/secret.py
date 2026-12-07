@@ -17,8 +17,8 @@ T = TypeVar("T", bound="Secret")
 
 @_attrs_define
 class Secret:
-    """Secret metadata. A create and a single-secret read by a caller with write access also return the placeholder. The
-    secret value is never returned.
+    """Secret metadata. Creates, reads and lists also return the placeholder to callers with write access. The secret value
+    is never returned.
 
         Attributes:
             secret_id (str): Identifier of the secret
@@ -34,8 +34,8 @@ class Secret:
                 network rule headers. A secret created without randomizedPlaceholder returns its name reference,
                 ${e2b.secrets.<name>}. A secret created with it returns its randomized placeholder, ${e2b.secrets.v2.<random>},
                 and resolves only through it, never through its name. Treat a randomized placeholder like a credential. Returned
-                by a create and by a single-secret read for a caller with write access unless includePlaceholder is false. Lists
-                and updates never return it. A read omits it when the backend does not report it.
+                on create, list and single-secret reads for callers with write access. A single-secret read omits it when
+                includePlaceholder is false or the backend does not report it. Updates return metadata only.
     """
 
     secret_id: str

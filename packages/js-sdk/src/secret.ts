@@ -17,7 +17,7 @@ const INVALID_SECRET_NAME_CHARS = /[{}\p{Cc}]/u
 function validateSecretName(name: string): void {
   if (name.length === 0 || INVALID_SECRET_NAME_CHARS.test(name)) {
     throw new InvalidArgumentError(
-      `secret name ${JSON.stringify(name)} is not usable: a secret name cannot be empty or contain '{', '}' or control characters, because it is interpolated into the '\${e2b.secrets.<name>}' placeholder the runtime resolves.`
+      `secret name is not usable: a secret name cannot be empty or contain '{', '}' or control characters, because it is interpolated into the '\${e2b.secrets.<name>}' placeholder the runtime resolves.`
     )
   }
 }
@@ -58,8 +58,9 @@ export interface SecretInfo {
   /**
    * String that stands for the secret in sandbox environment variables and
    * network rule headers. Returned by {@link Secret.create} and, for a caller
-   * with write access, by {@link Secret.getInfo}. Treat a randomized
-   * placeholder like a credential.
+   * with write access, by {@link Secret.getInfo} and {@link Secret.list}.
+   * Treat a randomized placeholder like a credential: logging or serializing
+   * a `SecretInfo` (`console.log`, `JSON.stringify`) includes it.
    */
   placeholder?: string
 }

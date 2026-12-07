@@ -74,7 +74,7 @@ const restHandlers = [
     if (start + limit < all.length) {
       headers['x-next-token'] = String(start + limit)
     }
-    return HttpResponse.json(page.map(withoutPlaceholder), { headers })
+    return HttpResponse.json(page, { headers })
   }),
 
   http.get<{ secretID: string }>(
@@ -244,11 +244,13 @@ describe('Secret.fill', () => {
   })
 
   it('should fall back to the name reference without a placeholder', async () => {
-    await Secret.create('openai-api-key', 'sk-test')
-    const [listed] = await Secret.list().nextItems()
+    const created = await Secret.create('openai-api-key', 'sk-test')
+    const info = await Secret.getInfo(created.secretId, {
+      includePlaceholder: false,
+    })
 
-    expect(listed.placeholder).toBeUndefined()
-    expect(Secret.fill(listed)).toBe('${e2b.secrets.openai-api-key}')
+    expect(info.placeholder).toBeUndefined()
+    expect(Secret.fill(info)).toBe('${e2b.secrets.openai-api-key}')
   })
 
   it('should return the name reference of a secret name', () => {
@@ -265,15 +267,27 @@ describe('Secret.fill', () => {
 
     const info = await Secret.getInfo('random-key')
     expect(Secret.fill(info)).toBe(created.placeholder)
+
+    const [listed] = await Secret.list().nextItems()
+    expect(Secret.fill(listed)).toBe(created.placeholder)
   })
 
   it('should throw when a randomized placeholder is missing', async () => {
-    await Secret.create('random-key', 'value', {
+    const created = await Secret.create('random-key', 'value', {
       randomizedPlaceholder: true,
     })
-    const [listed] = await Secret.list().nextItems()
+    const info = await Secret.getInfo(created.secretId, {
+      includePlaceholder: false,
+    })
 
-    expect(() => Secret.fill(listed)).toThrow(InvalidArgumentError)
+    expect(() => Secret.fill(info)).toThrow(InvalidArgumentError)
+  })
+
+  it('should keep a placeholder passed as a name out of the error', () => {
+    const placeholder = '${e2b.secrets.v2.abc123}'
+
+    expect(() => Secret.fill(placeholder)).toThrow(InvalidArgumentError)
+    expect(() => Secret.fill(placeholder)).not.toThrow(/abc123/)
   })
 
   it.each(['', '{name', 'name}', 'name\n', 'name\x00'])(

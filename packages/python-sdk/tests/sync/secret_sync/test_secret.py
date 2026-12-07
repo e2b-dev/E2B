@@ -76,7 +76,11 @@ def mock_secret_api(monkeypatch, test_api_key):
         secrets = list(_secrets.values())
         page_size = limit if isinstance(limit, int) else 100
         start = int(next_token) if isinstance(next_token, str) else 0
-        page = secrets[start : start + page_size]
+        page = []
+        for secret in secrets[start : start + page_size]:
+            secret = copy.copy(secret)
+            secret.placeholder = _placeholders[secret.secret_id]
+            page.append(secret)
         headers = {}
         if start + page_size < len(secrets):
             headers["x-next-token"] = str(start + page_size)
@@ -227,11 +231,11 @@ def test_fill_name_reference():
 
 
 def test_fill_name_reference_without_placeholder():
-    Secret.create("openai-api-key", "sk-test")
-    [listed] = Secret.list().next_items()
+    created = Secret.create("openai-api-key", "sk-test")
+    info = Secret.get_info(created.secret_id, include_placeholder=False)
 
-    assert listed.placeholder is None
-    assert Secret.fill(listed) == "${e2b.secrets.openai-api-key}"
+    assert info.placeholder is None
+    assert Secret.fill(info) == "${e2b.secrets.openai-api-key}"
 
 
 def test_fill_randomized_placeholder():
@@ -244,17 +248,27 @@ def test_fill_randomized_placeholder():
     info = Secret.get_info("random-key")
     assert Secret.fill(info) == created.placeholder
 
+    [listed] = Secret.list().next_items()
+    assert Secret.fill(listed) == created.placeholder
+
 
 def test_fill_missing_randomized_placeholder_raises():
-    Secret.create("random-key", "value", randomized_placeholder=True)
-    [listed] = Secret.list().next_items()
+    created = Secret.create("random-key", "value", randomized_placeholder=True)
+    info = Secret.get_info(created.secret_id, include_placeholder=False)
 
     with pytest.raises(InvalidArgumentException):
-        Secret.fill(listed)
+        Secret.fill(info)
 
 
 def test_fill_secret_name():
     assert Secret.fill("openai-api-key") == "${e2b.secrets.openai-api-key}"
+
+
+def test_fill_placeholder_as_name_keeps_it_out_of_the_error():
+    with pytest.raises(InvalidArgumentException) as exc_info:
+        Secret.fill("${e2b.secrets.v2.abc123}")
+
+    assert "abc123" not in str(exc_info.value)
 
 
 @pytest.mark.parametrize("name", ["", "{name", "name}", "name\n", "name\x00"])
