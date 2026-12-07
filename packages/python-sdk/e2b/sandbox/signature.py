@@ -21,6 +21,16 @@ def get_signature(
 ) -> Signature:
     """
     Generate a v1 signature for sandbox file URLs.
+
+    :param path: Path to the file in the sandbox
+    :param operation: File system operation, `read` or `write`
+    :param user: Sandbox user. `None` means the default user
+    :param envd_access_token: Access token of the sandbox's envd
+    :param expiration_in_seconds: Signature expiration time in **seconds**. Defaults to no expiration
+
+    :return: Signature and its expiration as a Unix timestamp, or `None` when it does not expire
+
+    :raises ValueError: If `envd_access_token` is not set
     """
     if not envd_access_token:
         raise ValueError("Access token is not set and signature cannot be generated!")

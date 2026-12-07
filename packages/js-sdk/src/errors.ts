@@ -47,6 +47,11 @@ export class SandboxError extends Error {
    */
   statusCode?: number
 
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message?: string) {
     super(message)
     this.name = 'SandboxError'
@@ -65,6 +70,11 @@ export class SandboxError extends Error {
  * The [unknown] error type is sometimes caused by the sandbox timeout when the request is not processed correctly.
  */
 export class TimeoutError extends SandboxError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'TimeoutError'
@@ -75,6 +85,12 @@ export class TimeoutError extends SandboxError {
  * Thrown when an invalid argument is provided.
  */
 export class InvalidArgumentError extends SandboxError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   * @param stackTrace stack trace to report instead of this constructor's, e.g. pointing at the caller's code.
+   */
   constructor(message: string, stackTrace?: string) {
     super(message)
     this.name = 'InvalidArgumentError'
@@ -88,6 +104,11 @@ export class InvalidArgumentError extends SandboxError {
  * Thrown when there is not enough disk space.
  */
 export class NotEnoughSpaceError extends SandboxError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'NotEnoughSpaceError'
@@ -100,6 +121,11 @@ export class NotEnoughSpaceError extends SandboxError {
  * @deprecated Use {@link FileNotFoundError} or {@link SandboxNotFoundError} instead. This class will be removed in the next major version.
  */
 export class NotFoundError extends SandboxError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'NotFoundError'
@@ -110,6 +136,11 @@ export class NotFoundError extends SandboxError {
  * Thrown when a file or directory is not found inside a sandbox.
  */
 export class FileNotFoundError extends NotFoundError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'FileNotFoundError'
@@ -120,6 +151,11 @@ export class FileNotFoundError extends NotFoundError {
  * Thrown when a sandbox is not found (e.g. it doesn't exist or is no longer running).
  */
 export class SandboxNotFoundError extends NotFoundError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'SandboxNotFoundError'
@@ -141,6 +177,12 @@ export class SandboxNotFoundError extends NotFoundError {
  * Subclass of `TimeoutError`, which this case surfaced as before.
  */
 export class SandboxNotRunningError extends TimeoutError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   * @param options error options; `cause` is the underlying error.
+   */
   constructor(message: string, options?: ErrorOptions) {
     super(message)
     this.name = 'SandboxNotRunningError'
@@ -169,6 +211,12 @@ export class SandboxNotRunningError extends TimeoutError {
  * Subclass of `TimeoutError`, which these cases surfaced as before.
  */
 export class SandboxUnreachableError extends TimeoutError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   * @param options error options; `cause` is the underlying error.
+   */
   constructor(message: string, options?: ErrorOptions) {
     super(message)
     this.name = 'SandboxUnreachableError'
@@ -182,6 +230,11 @@ export class SandboxUnreachableError extends TimeoutError {
  * Thrown when authentication fails.
  */
 export class AuthenticationError extends Error {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'AuthenticationError'
@@ -194,6 +247,11 @@ export class AuthenticationError extends Error {
  * @deprecated Run git with `sandbox.commands.run()` instead. The git module will be removed in the next major version.
  */
 export class GitAuthError extends AuthenticationError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'GitAuthError'
@@ -206,6 +264,11 @@ export class GitAuthError extends AuthenticationError {
  * @deprecated Run git with `sandbox.commands.run()` instead. The git module will be removed in the next major version.
  */
 export class GitUpstreamError extends SandboxError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'GitUpstreamError'
@@ -216,6 +279,12 @@ export class GitUpstreamError extends SandboxError {
  * Thrown when the template uses old envd version. It isn't compatible with the new SDK.
  */
 export class TemplateError extends SandboxError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   * @param stackTrace stack trace to report instead of this constructor's, e.g. pointing at the caller's code.
+   */
   constructor(message: string, stackTrace?: string) {
     super(message)
     this.name = 'TemplateError'
@@ -229,6 +298,11 @@ export class TemplateError extends SandboxError {
  * Thrown when a template is not found.
  */
 export class TemplateNotFoundError extends TemplateError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'TemplateNotFoundError'
@@ -240,6 +314,11 @@ export class TemplateNotFoundError extends TemplateError {
  * Thrown when the API rate limit is exceeded.
  */
 export class RateLimitError extends SandboxError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'RateLimitError'
@@ -266,6 +345,11 @@ export class ServiceBusyError extends Error {
    */
   readonly statusCode = 503
 
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'ServiceBusyError'
@@ -285,6 +369,11 @@ export class GuestUnresponsiveError extends SandboxError {
    */
   static readonly code = 'sandbox_snapshot_guest_agent_unresponsive'
 
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'GuestUnresponsiveError'
@@ -296,6 +385,12 @@ export class GuestUnresponsiveError extends SandboxError {
  * Thrown when the build fails.
  */
 export class BuildError extends Error {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   * @param stackTrace stack trace to report instead of this constructor's, e.g. pointing at the caller's code.
+   */
   constructor(message: string, stackTrace?: string) {
     super(message)
     this.name = 'BuildError'
@@ -309,6 +404,12 @@ export class BuildError extends Error {
  * Thrown when the file upload fails.
  */
 export class FileUploadError extends BuildError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   * @param stackTrace stack trace to report instead of this constructor's, e.g. pointing at the caller's code.
+   */
   constructor(message: string, stackTrace?: string) {
     super(message, stackTrace)
     this.name = 'FileUploadError'
@@ -321,6 +422,11 @@ export class FileUploadError extends BuildError {
  * Thrown when general volume errors occur.
  */
 export class VolumeError extends Error {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'VolumeError'
@@ -331,6 +437,11 @@ export class VolumeError extends Error {
  * Thrown when a volume is not found.
  */
 export class VolumeNotFoundError extends VolumeError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'VolumeNotFoundError'
@@ -341,6 +452,11 @@ export class VolumeNotFoundError extends VolumeError {
  * Thrown when a file or directory is not found inside a volume.
  */
 export class VolumePathNotFoundError extends VolumeError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'VolumePathNotFoundError'
@@ -353,6 +469,11 @@ export class VolumePathNotFoundError extends VolumeError {
  * Thrown when general secret errors occur.
  */
 export class SecretError extends Error {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'SecretError'
@@ -363,6 +484,11 @@ export class SecretError extends Error {
  * Thrown when a secret is not found.
  */
 export class SecretNotFoundError extends SecretError {
+  /**
+   * Create the error with a message describing what failed.
+   *
+   * @param message error message.
+   */
   constructor(message: string) {
     super(message)
     this.name = 'SecretNotFoundError'

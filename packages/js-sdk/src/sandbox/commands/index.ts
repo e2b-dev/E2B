@@ -157,6 +157,10 @@ export class Commands {
   private readonly envdVersion: string
   private readonly checkHealth: SandboxHealthCheck
 
+  /**
+   * @hidden
+   * @internal
+   */
   constructor(
     transport: Transport,
     private readonly envdApi: EnvdApiClient,

@@ -254,6 +254,7 @@ class SandboxNetworkRuleInfo(TypedDict):
     """
 
     transform: NotRequired[SandboxNetworkTransform]
+    """Transform applied to requests matching the rule."""
 
 
 @dataclass(frozen=True)
@@ -638,8 +639,11 @@ class SandboxNetworkInfo(TypedDict, total=False):
     """
 
     allow_out: List[str]
+    """See :attr:`SandboxNetworkOpts.allow_out`."""
     deny_out: List[str]
+    """See :attr:`SandboxNetworkOpts.deny_out`."""
     rules: Dict[str, List[SandboxNetworkRuleInfo]]
+    """See :attr:`SandboxNetworkOpts.rules`."""
     egress_proxy: SandboxEgressProxyInfo
     """
     Proxy the sandbox's egress is currently tunneled through, absent when it
@@ -653,10 +657,13 @@ class SandboxNetworkInfo(TypedDict, total=False):
     ``8.8.8.8``.
     """
     allow_public_traffic: bool
+    """See :attr:`SandboxNetworkOpts.allow_public_traffic`."""
     expose_localhost_ports: bool
     """See :attr:`SandboxNetworkOpts.expose_localhost_ports`."""
     mask_request_host: str
+    """See :attr:`SandboxNetworkOpts.mask_request_host`."""
     https_ports: List[int]
+    """See :attr:`SandboxNetworkOpts.https_ports`."""
 
 
 SnapshotMode = Literal["full", "filesystem"]
@@ -1535,6 +1542,15 @@ class SnapshotInfo:
 
 
 class SnapshotPaginatorBase(PaginatorBase[SnapshotInfo, ApiParams]):
+    """
+    Base class for the snapshot paginators.
+
+    :param sandbox_id: Only list the snapshots of this sandbox
+    :param limit: Maximum number of snapshots per page
+    :param next_token: Token of the page to start from. Defaults to the first page
+    :param name: Only list the snapshots with this name
+    """
+
     def __init__(
         self,
         sandbox_id: Optional[str] = None,
@@ -1549,6 +1565,15 @@ class SnapshotPaginatorBase(PaginatorBase[SnapshotInfo, ApiParams]):
 
 
 class SandboxPaginatorBase(PaginatorBase[SandboxInfo, ApiParams]):
+    """
+    Base class for the sandbox paginators.
+
+    :param query: Filter the sandboxes by metadata, state, start time or template
+    :param limit: Maximum number of sandboxes per page
+    :param next_token: Token of the page to start from. Defaults to the first page
+    :param order: Sort order by start time, applied across all pages
+    """
+
     def __init__(
         self,
         query: Optional[SandboxQuery] = None,

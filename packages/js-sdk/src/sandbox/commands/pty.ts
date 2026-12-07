@@ -82,6 +82,10 @@ export class Pty {
 
   private readonly defaultPtyConnectionTimeout = 60_000 // 60 seconds
 
+  /**
+   * @hidden
+   * @internal
+   */
   constructor(
     private readonly transport: Transport,
     private readonly envdApi: EnvdApiClient,

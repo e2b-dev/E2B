@@ -86,6 +86,9 @@ export class TemplateBase
   private logsRefreshFrequency: number = 200
   private stackTraces: (string | undefined)[] = []
 
+  /**
+   * @param options file context directory and ignore patterns for files copied into the template.
+   */
   constructor(options?: TemplateOptions) {
     super()
     this.fileContextPath =
@@ -128,6 +131,8 @@ export class TemplateBase
    * @param name Template name in 'name' or 'name:tag' format
    * @param options Optional build configuration options
    *
+   * @returns IDs, name and tags of the finished build.
+   *
    * @example
    * ```ts
    * const template = Template().fromPythonImage('3')
@@ -149,6 +154,8 @@ export class TemplateBase
    *
    * @param template The template to build
    * @param options Build configuration options with alias (deprecated)
+   *
+   * @returns IDs, name and tags of the finished build.
    *
    * @deprecated Use the overload with `name` parameter instead.
    * @example
@@ -212,6 +219,8 @@ export class TemplateBase
    * @param name Template name in 'name' or 'name:tag' format
    * @param options Optional build configuration options
    *
+   * @returns IDs, name and tags of the started build. Poll it with {@link TemplateBase.getBuildStatus}.
+   *
    * @example
    * ```ts
    * const template = Template().fromPythonImage('3')
@@ -233,6 +242,8 @@ export class TemplateBase
    *
    * @param template The template to build
    * @param options Build configuration options with alias (deprecated)
+   *
+   * @returns IDs, name and tags of the started build. Poll it with {@link TemplateBase.getBuildStatus}.
    *
    * @deprecated Use the overload with `name` parameter instead.
    * @example
@@ -270,6 +281,8 @@ export class TemplateBase
    *
    * @param data Build identifiers
    * @param options Authentication options
+   *
+   * @returns status of the build and its log entries after `logsOffset`.
    *
    * @example
    * ```ts

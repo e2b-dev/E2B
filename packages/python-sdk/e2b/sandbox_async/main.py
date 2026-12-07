@@ -991,7 +991,18 @@ class AsyncSandbox(SandboxApi):
         *,
         mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
-    ) -> bool: ...
+    ) -> bool:
+        """
+        Pause the sandbox.
+
+        :deprecated: Use `pause()` instead.
+
+        :param keep_memory: :deprecated: Use `mode` instead: `keep_memory=False` is `mode="filesystem"`, `keep_memory=True` is `mode="full"`.
+        :param mode: What the pause persists. With `"filesystem"`, only the filesystem is persisted and resuming cold-boots the sandbox. Defaults to `"full"` (memory and filesystem).
+
+        :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
+        """
+        ...
 
     @overload
     @staticmethod
@@ -1001,7 +1012,19 @@ class AsyncSandbox(SandboxApi):
         *,
         mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
-    ) -> bool: ...
+    ) -> bool:
+        """
+        Pause the sandbox specified by sandbox ID.
+
+        :deprecated: Use `pause()` instead.
+
+        :param sandbox_id: Sandbox ID
+        :param keep_memory: :deprecated: Use `mode` instead: `keep_memory=False` is `mode="filesystem"`, `keep_memory=True` is `mode="full"`.
+        :param mode: What the pause persists. With `"filesystem"`, only the filesystem is persisted and resuming cold-boots the sandbox. Defaults to `"full"` (memory and filesystem).
+
+        :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
+        """
+        ...
 
     @class_method_variant("_cls_pause")
     async def beta_pause(
@@ -1012,7 +1035,12 @@ class AsyncSandbox(SandboxApi):
         **opts: Unpack[ApiParams],
     ) -> bool:
         """
+        Pause the sandbox.
+
         :deprecated: Use `pause()` instead.
+
+        :param keep_memory: :deprecated: Use `mode` instead: `keep_memory=False` is `mode="filesystem"`, `keep_memory=True` is `mode="full"`.
+        :param mode: What the pause persists. With `"filesystem"`, only the filesystem is persisted and resuming cold-boots the sandbox. Defaults to `"full"` (memory and filesystem).
 
         :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
         """

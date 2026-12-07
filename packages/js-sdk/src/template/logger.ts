@@ -10,10 +10,24 @@ export type LogEntryLevel = 'debug' | 'info' | 'warn' | 'error'
  * Represents a single log entry from the template build process.
  */
 export class LogEntry {
+  /**
+   * Time the log entry was emitted.
+   */
   public readonly timestamp: Date
+  /**
+   * Severity of the log entry.
+   */
   public readonly level: LogEntryLevel
+  /**
+   * Log message, with ANSI escape codes stripped.
+   */
   public readonly message: string
 
+  /**
+   * @param timestamp time the log entry was emitted.
+   * @param level severity of the log entry.
+   * @param message log message. ANSI escape codes are stripped.
+   */
   constructor(timestamp: Date, level: LogEntryLevel, message: string) {
     this.timestamp = timestamp
     this.level = level
@@ -22,6 +36,11 @@ export class LogEntry {
     this.message = stripAnsi(message)
   }
 
+  /**
+   * Format the log entry for printing.
+   *
+   * @returns log entry as `[<ISO timestamp>] [<level>] <message>`.
+   */
   toString() {
     return `[${this.timestamp.toISOString()}] [${this.level}] ${this.message}`
   }
@@ -31,6 +50,10 @@ export class LogEntry {
  * Special log entry indicating the start of a build process.
  */
 export class LogEntryStart extends LogEntry {
+  /**
+   * @param timestamp time the build started.
+   * @param message log message.
+   */
   constructor(timestamp: Date, message: string) {
     super(timestamp, 'debug', message)
   }
@@ -40,6 +63,10 @@ export class LogEntryStart extends LogEntry {
  * Special log entry indicating the end of a build process.
  */
 export class LogEntryEnd extends LogEntry {
+  /**
+   * @param timestamp time the build finished.
+   * @param message log message.
+   */
   constructor(timestamp: Date, message: string) {
     super(timestamp, 'debug', message)
   }

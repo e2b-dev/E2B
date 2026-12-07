@@ -9,7 +9,9 @@ from e2b.secret.types import SecretInfo
 
 
 class SecretPaginatorBase(PaginatorBase[SecretInfo, ApiParams]):
-    pass
+    """
+    Base class for the secret paginators.
+    """
 
 
 INVALID_SECRET_NAME_CHARS = re.compile(r"[{}\x00-\x1f\x7f-\x9f]")

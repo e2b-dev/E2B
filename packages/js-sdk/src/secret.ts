@@ -52,6 +52,9 @@ export interface SecretInfo {
   updatedAt: Date
 }
 
+/**
+ * Options for creating a secret.
+ */
 export interface SecretCreateOpts extends ConnectionOpts {
   /**
    * Customer metadata to store with the secret.
@@ -59,6 +62,9 @@ export interface SecretCreateOpts extends ConnectionOpts {
   metadata?: Record<string, string>
 }
 
+/**
+ * Options for updating a secret.
+ */
 export interface SecretUpdateOpts extends ConnectionOpts {
   /**
    * Customer metadata to store with the secret. When provided, replaces the
@@ -67,15 +73,27 @@ export interface SecretUpdateOpts extends ConnectionOpts {
   metadata?: Record<string, string>
 }
 
+/**
+ * Options for getting information about a secret.
+ */
 export type SecretGetInfoOpts = ConnectionOpts
 
+/**
+ * Options for checking whether a secret exists.
+ */
 export type SecretExistsOpts = ConnectionOpts
 
+/**
+ * Options for destroying a secret.
+ */
 export type SecretDestroyOpts = ConnectionOpts
 
+/**
+ * Options for listing secrets.
+ */
 export interface SecretListOpts extends Omit<ConnectionOpts, 'signal'> {
   /**
-   * Number of secrets to return per page.
+   * Maximum number of secrets to return per page.
    *
    * @default 100
    */
@@ -113,6 +131,9 @@ function convertSecretInfo(
  * ```
  */
 export class SecretPaginator extends Paginator<SecretInfo> {
+  /**
+   * @param opts page size, starting token and connection options.
+   */
   constructor(opts?: SecretListOpts) {
     super(opts, opts?.limit, opts?.nextToken)
   }

@@ -33,6 +33,9 @@ import type {
  * ```
  */
 export class TemplatePaginator extends Paginator<TemplateInfo> {
+  /**
+   * @param opts page size, starting token and connection options.
+   */
   constructor(opts?: TemplateListOpts) {
     super(opts, opts?.limit, opts?.nextToken)
   }
@@ -84,6 +87,12 @@ export class TemplateBuildPaginator extends Paginator<TemplateBuildWithTags> {
   private readonly statuses: TemplateBuildStatus[]
   private readonly tags: string[]
 
+  /**
+   * @param nameOrId template name or ID, without a tag.
+   * @param opts status and tag filters, page size, starting token and connection options.
+   *
+   * @throws InvalidArgumentError if `nameOrId` has a tag, a filter is not a list, a status is unknown, or a tag is empty or contains a comma.
+   */
   constructor(nameOrId: string, opts?: TemplateBuildListOpts) {
     super(opts, opts?.limit, opts?.nextToken)
 
