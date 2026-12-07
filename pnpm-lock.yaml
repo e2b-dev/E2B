@@ -15,9 +15,6 @@ catalogs:
     '@vitest/browser-playwright':
       specifier: ^4.1.12
       version: 4.1.12
-    '@vitest/coverage-v8':
-      specifier: ^4.1.12
-      version: 4.1.12
     tsdown:
       specifier: ^0.22.14
       version: 0.22.14
@@ -327,9 +324,6 @@ importers:
       chalk:
         specifier: ^5.6.2
         version: 5.6.2
-      compare-versions:
-        specifier: ^6.1.1
-        version: 6.1.1
       glob:
         specifier: ^14.0.6
         version: 14.0.6
@@ -2318,9 +2312,6 @@ packages:
   commander@15.1.0:
     resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
     engines: {node: '>=22.12.0'}
-
-  compare-versions@6.1.1:
-    resolution: {integrity: sha512-4hm4VPpIecmlg59CHXnRDnqGplJFrbLG4aFEl5vl6cK1u76ws3LLvX7ikFnTDl5vo39sjWD6AaDPYodJp/NNHg==}
 
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
@@ -5131,8 +5122,6 @@ snapshots:
       delayed-stream: 1.0.0
 
   commander@15.1.0: {}
-
-  compare-versions@6.1.1: {}
 
   convert-source-map@2.0.0: {}
 
