@@ -11,6 +11,9 @@ from e2b.envd.versions import Version
         ("0.6.4", "99.99.99"),
         ("0.5.2-rc.1", "0.5.2"),
         ("0.5.1", "0.5.2-rc.1"),
+        ("0.5.2-rc.9", "0.5.2-rc.10"),
+        ("0.5.2-alpha", "0.5.2-alpha.1"),
+        ("0.5.2-1", "0.5.2-alpha"),
     ],
 )
 def test_orders_versions_numerically(lower, higher):

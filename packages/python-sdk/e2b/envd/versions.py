@@ -21,8 +21,15 @@ class Version:
         release = [int(part) for part in match.group(1).split(".")]
         while len(release) > 1 and release[-1] == 0:
             release.pop()
+        prerelease = match.group(2)
+        # Like semver, numeric pre-release identifiers sort numerically and
+        # before alphanumeric ones (`rc.9` < `rc.10`, `1` < `alpha`)
+        identifiers = tuple(
+            (0, int(part), "") if part.isdigit() else (1, 0, part)
+            for part in prerelease.lstrip("-").split(".")
+        )
         self._version = version
-        self._key = (tuple(release), not match.group(2), match.group(2))
+        self._key = (tuple(release), not prerelease, identifiers if prerelease else ())
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Version):
