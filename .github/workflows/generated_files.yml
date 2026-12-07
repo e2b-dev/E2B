@@ -28,6 +28,8 @@ jobs:
               - 'copybara.Dockerfile'
               - 'copy.bara.sky'
               - 'redocly.yaml'
+              - 'fern/**'
+              - 'scripts/generate-fern.sh'
               - 'scripts/fetch-spec.sh'
               - 'Makefile'
               - 'packages/**/!(*.md)'
