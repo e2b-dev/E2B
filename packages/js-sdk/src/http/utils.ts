@@ -74,10 +74,9 @@ export function setHeaders(
   }
 }
 
-export function hasEmptyBody(response: Response, method: string): boolean {
+export function hasEmptyBody(response: Response): boolean {
   return (
     response.status === 204 ||
-    method === 'HEAD' ||
     (response.headers.get('Content-Length') === '0' &&
       !response.headers.get('Transfer-Encoding')?.includes('chunked'))
   )
