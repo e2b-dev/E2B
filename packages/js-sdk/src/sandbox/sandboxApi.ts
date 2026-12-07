@@ -4,7 +4,7 @@ import {
   ConnectionConfig,
   ConnectionOpts,
 } from '../connectionConfig'
-import { compareVersions } from 'compare-versions'
+import { compareVersions } from '../version'
 import { ALL_TRAFFIC } from './network'
 import { iamTokenPlaceholders, validateIamTokenName } from './iam'
 import {
@@ -623,12 +623,13 @@ export type SandboxLifecycle = {
   /**
    * Action to take when sandbox timeout is reached. Accepts either `'pause'` /
    * `'kill'`, or `{ action, mode }` to also control the pause snapshot kind.
-   * Omitted from the create request when unset, leaving the API's default
-   * (currently `kill`) in effect.
+   * Omitted from the create request when unset, and the API then kills the
+   * sandbox.
    *
+   * @default 'kill'
    * @throws {@link InvalidArgumentError} if the action is outside the two literals.
    */
-  onTimeout: SandboxOnTimeout
+  onTimeout?: SandboxOnTimeout
 
   /**
    * Auto-resume enabled flag.

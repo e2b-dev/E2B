@@ -1,4 +1,5 @@
 import inspect
+import json
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import (
@@ -145,6 +146,21 @@ GitHubMcpServer = Dict[str, Union[GitHubMcpServerConfig, Any]]
 
 # Union type that combines base MCP servers with GitHub-based servers
 McpServer = Union[BaseMcpServer, GitHubMcpServer]
+
+_GITHUB_MCP_WIRE_KEYS = {"run_cmd": "runCmd", "install_cmd": "installCmd"}
+
+
+def serialize_mcp_config(mcp: McpServer) -> str:
+    """Serialize the MCP config to the JSON the sandbox `mcp-gateway` expects."""
+    config = {
+        name: (
+            {_GITHUB_MCP_WIRE_KEYS.get(k, k): v for k, v in server.items()}
+            if name.startswith("github/") and isinstance(server, dict)
+            else server
+        )
+        for name, server in mcp.items()
+    }
+    return json.dumps(config)
 
 
 class SandboxNetworkTransform(TypedDict):
@@ -736,19 +752,19 @@ discriminated union on `action`: `mode` is only accepted alongside
 class SandboxLifecycle(TypedDict):
     """
     Sandbox lifecycle configuration; defines post-timeout behavior and auto-resume
-    settings. An omitted `on_timeout` leaves the choice to the API (currently
-    `"kill"`); an omitted `auto_resume` leaves the choice to the API.
+    settings. An omitted ``on_timeout`` defaults to ``"kill"``; an omitted
+    ``auto_resume`` leaves the choice to the API.
     """
 
-    on_timeout: SandboxOnTimeout
+    on_timeout: NotRequired[SandboxOnTimeout]
     """
     What should happen to the sandbox when timeout is reached. `"kill"` terminates
     the sandbox; `"pause"` pauses it for later resume. Accepts either the bare
     action or an object `{"action": "pause", "mode": ...}` /
     `{"action": "kill"}` to also control the pause snapshot kind. A value outside
-    the two actions raises `InvalidArgumentException`. Omitted from the
-    create request when unset, leaving the API's default (currently `"kill"`) in
-    effect.
+    the two actions raises :class:`InvalidArgumentException`. Defaults to ``"kill"``:
+    omitted from the create request when unset, and the API then kills the
+    sandbox.
     """
 
     auto_resume: NotRequired[bool]

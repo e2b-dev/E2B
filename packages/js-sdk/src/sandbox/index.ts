@@ -31,7 +31,7 @@ import {
   SandboxPauseOpts,
 } from './sandboxApi'
 import { getSignature } from './signature'
-import { compareVersions } from 'compare-versions'
+import { compareVersions } from '../version'
 import { InvalidArgumentError, SandboxError, TemplateError } from '../errors'
 import { ENVD_DEBUG_FALLBACK, ENVD_DEFAULT_USER } from '../envd/versions'
 import { shellQuote } from '../utils'
