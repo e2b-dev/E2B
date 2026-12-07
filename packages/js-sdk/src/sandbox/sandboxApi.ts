@@ -1,4 +1,9 @@
-import { ApiClient, apiErrorFromCode, components, handleApiError } from '../api'
+import { ApiClient, apiErrorFromCode, handleApiError } from '../api'
+import {
+  callControlPlane,
+  createControlPlane,
+  type ControlPlane,
+} from '../api/controlPlane'
 import {
   ClientFactory,
   ConnectionConfig,
@@ -809,7 +814,7 @@ type SandboxCreateResponse = {
 type SandboxForkResponse = SandboxCreateResponse | Error
 
 function toSandboxCreateResponse(
-  sandbox: components['schemas']['Sandbox']
+  sandbox: ControlPlane.Sandbox
 ): SandboxCreateResponse {
   return {
     sandboxId: sandbox.sandboxID,
@@ -1405,7 +1410,7 @@ function resolveRulesForBody(
  */
 function buildEgressProxyBody(
   egressProxy: SandboxEgressProxyOpts
-): components['schemas']['SandboxEgressProxyConfig'] {
+): ControlPlane.SandboxEgressProxyConfig {
   // Re-check at runtime for callers that bypass the type; Python's
   // `_build_egress_proxy` checks the same way.
   if (!isPlainObject(egressProxy) || typeof egressProxy.address !== 'string') {
@@ -1454,7 +1459,7 @@ function buildEgressProxyBody(
 type NetworkEgressBody = {
   allowOut?: string[]
   denyOut?: string[]
-  egressProxy?: components['schemas']['SandboxEgressProxyConfig']
+  egressProxy?: ControlPlane.SandboxEgressProxyConfig
   dnsServers?: string[]
   rules?: Record<string, { transform?: SandboxNetworkTransform }[]>
 }
@@ -1502,7 +1507,7 @@ function buildNetworkEgress(
  * normalized so the union never reaches a consumer.
  */
 function fromApiEgressProxy(
-  egressProxy: components['schemas']['SandboxEgressProxyConfig'] | undefined
+  egressProxy: ControlPlane.SandboxEgressProxyConfig | null | undefined
 ): SandboxEgressProxyInfo | undefined {
   if (!egressProxy) {
     return undefined
@@ -1526,8 +1531,8 @@ function fromApiEgressProxy(
 
 function buildNetworkBody(
   network: SandboxNetworkOpts | undefined,
-  iam: components['schemas']['SandboxIam'] | undefined
-): components['schemas']['SandboxNetworkConfig'] | undefined {
+  iam: ControlPlane.SandboxIam | undefined
+): ControlPlane.SandboxNetworkConfig | undefined {
   if (!network) {
     return undefined
   }
@@ -1554,11 +1559,11 @@ function buildNetworkBody(
 
 function buildIamBody(
   iam: SandboxIamOpts | undefined
-): components['schemas']['SandboxIam'] | undefined {
+): ControlPlane.SandboxIam | undefined {
   // Rebuild the body from the known fields so stray properties on the
   // caller's objects never reach the wire and later mutations of the
   // caller's map cannot alter the in-flight request.
-  const tokens: components['schemas']['SandboxIamTokens'] = {}
+  const tokens: ControlPlane.SandboxIamTokens = {}
   for (const [name, token] of Object.entries(iam?.tokens ?? {})) {
     // Untyped callers can leave holes in the map (conditionally included
     // tokens); those don't count toward a non-empty config.
@@ -1594,7 +1599,7 @@ function buildIamBody(
 
 function buildNetworkUpdateBody(
   network: SandboxNetworkUpdate
-): components['schemas']['SandboxNetworkUpdateConfig'] {
+): Omit<ControlPlane.SandboxNetworkUpdateConfig, 'sandboxID'> {
   return {
     ...buildNetworkEgress(
       network,
@@ -1630,16 +1635,19 @@ export class SandboxApi extends ClientFactory {
       return true
     }
 
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.DELETE('/sandboxes/{sandboxID}', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+    const res = await callControlPlane(
+      controlPlane.sandboxes.kill(
+        { sandboxID: sandboxId },
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     if (res.response.status === 404) {
       return false
@@ -1667,16 +1675,19 @@ export class SandboxApi extends ClientFactory {
   ): Promise<SandboxInfo> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.GET('/sandboxes/{sandboxID}', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+    const res = await callControlPlane(
+      controlPlane.sandboxes.get(
+        { sandboxID: sandboxId },
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
@@ -1774,7 +1785,7 @@ export class SandboxApi extends ClientFactory {
       return []
     }
 
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
     // JS timestamp is in milliseconds, convert to unix (seconds)
     const start = apiOpts?.start
@@ -1783,18 +1794,17 @@ export class SandboxApi extends ClientFactory {
     const end = apiOpts?.end
       ? Math.round(apiOpts.end.getTime() / 1000)
       : undefined
-    const res = await client.api.GET('/sandboxes/{sandboxID}/metrics', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
-        query: {
-          start,
-          end,
-        },
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+    const res = await callControlPlane(
+      controlPlane.sandboxes.getMetrics(
+        { sandboxID: sandboxId, start, end },
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
@@ -1806,7 +1816,7 @@ export class SandboxApi extends ClientFactory {
     }
 
     return (
-      res.data?.map((metric: components['schemas']['SandboxMetric']) => ({
+      res.data?.map((metric: ControlPlane.SandboxMetric) => ({
         timestamp: new Date(metric.timestamp),
         cpuUsedPct: metric.cpuUsedPct,
         cpuCount: metric.cpuCount,
@@ -1838,19 +1848,19 @@ export class SandboxApi extends ClientFactory {
   ): Promise<void> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/timeout', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
-      },
-      body: {
-        timeout: timeoutToSeconds(timeoutMs),
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+    const res = await callControlPlane(
+      controlPlane.sandboxes.setTimeout(
+        { sandboxID: sandboxId, timeout: timeoutToSeconds(timeoutMs) },
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
@@ -1908,19 +1918,18 @@ export class SandboxApi extends ClientFactory {
       return
     }
 
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.PUT(
-      '/sandboxes/{sandboxID}/paused-retention',
-      {
-        params: {
-          path: {
-            sandboxID: sandboxId,
-          },
-        },
-        body: { pausedRetentionSeconds },
-        signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-      }
+    const res = await callControlPlane(
+      controlPlane.sandboxes.setPausedRetention(
+        { sandboxID: sandboxId, pausedRetentionSeconds },
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
     )
 
     // Checked on the status: the API client leaves `error` unset for a
@@ -1952,17 +1961,19 @@ export class SandboxApi extends ClientFactory {
   ): Promise<void> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.PUT('/sandboxes/{sandboxID}/network', {
-      params: {
-        path: {
-          sandboxID: sandboxId,
-        },
-      },
-      body: buildNetworkUpdateBody(network),
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+    const res = await callControlPlane(
+      controlPlane.sandboxes.updateNetwork(
+        { sandboxID: sandboxId, ...buildNetworkUpdateBody(network) },
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
@@ -1989,20 +2000,23 @@ export class SandboxApi extends ClientFactory {
     const apiOpts = this.resolveOpts(opts)
     const memory = snapshotMemory('mode', apiOpts?.mode, apiOpts?.keepMemory)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/pause', {
-      params: {
-        path: {
+    const res = await callControlPlane(
+      controlPlane.sandboxes.pause(
+        {
           sandboxID: sandboxId,
+          memory,
+          requireHealthyGuest: apiOpts?.strict ? true : undefined,
         },
-      },
-      body: {
-        memory,
-        requireHealthyGuest: apiOpts?.strict ? true : undefined,
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
@@ -2057,20 +2071,23 @@ export class SandboxApi extends ClientFactory {
   ): Promise<SnapshotInfo> {
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/snapshots', {
-      params: {
-        path: {
+    const res = await callControlPlane(
+      controlPlane.snapshots.create(
+        {
           sandboxID: sandboxId,
+          ...(apiOpts?.name ? { name: apiOpts.name } : {}),
+          memory: snapshotMemory('mode', apiOpts?.mode),
         },
-      },
-      body: {
-        ...(apiOpts?.name ? { name: apiOpts.name } : {}),
-        memory: snapshotMemory('mode', apiOpts?.mode),
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Sandbox ${sandboxId} not found`)
@@ -2201,7 +2218,7 @@ export class SandboxApi extends ClientFactory {
     // against the workload tokens this request registers.
     const iam = buildIamBody(opts?.iam)
 
-    const body: components['schemas']['NewSandboxV2'] = {
+    const body: Omit<ControlPlane.NewSandboxV2, 'Idempotency-Key'> = {
       templateID: template,
       metadata: opts?.metadata,
       mcp: opts?.mcp as Record<string, unknown> | undefined,
@@ -2231,15 +2248,23 @@ export class SandboxApi extends ClientFactory {
 
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
-    const res = await client.api.POST('/v2/sandboxes', {
-      body,
-      params:
-        idempotencyKey !== undefined
-          ? { header: { 'Idempotency-Key': idempotencyKey } }
-          : undefined,
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+    const controlPlane = createControlPlane(config)
+    const res = await callControlPlane(
+      controlPlane.sandboxes.create(
+        {
+          ...body,
+          ...(idempotencyKey !== undefined && {
+            'Idempotency-Key': idempotencyKey,
+          }),
+        },
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     const err = handleApiError(res)
     if (err) {
@@ -2266,21 +2291,24 @@ export class SandboxApi extends ClientFactory {
 
     const apiOpts = this.resolveOpts(opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.POST('/sandboxes/{sandboxID}/fork', {
-      params: {
-        path: {
+    const res = await callControlPlane(
+      controlPlane.sandboxes.fork(
+        {
           sandboxID: sandboxId,
+          timeout:
+            timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
+          count,
         },
-      },
-      body: {
-        timeout:
-          timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
-        count,
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     // check the status, not the parsed error body — the API client leaves
     // `error` unset for non-2xx responses with an empty body
@@ -2295,27 +2323,25 @@ export class SandboxApi extends ClientFactory {
       throw err
     }
 
-    return (res.data ?? []).map(
-      (result: components['schemas']['SandboxForkResult']) => {
-        if (result.error || !result.sandbox) {
-          if (!result.error) {
-            return new SandboxError('Failed to start forked sandbox')
-          }
-          // 404 is call-site-specific in the SDK, so apiErrorFromCode leaves
-          // it to the caller. A per-fork 404 refers to a resource needed to
-          // start that fork (e.g. the snapshot) — not the source sandbox,
-          // which would have failed the whole request — so stay generic.
-          if (result.error.code === 404) {
-            return new NotFoundError(
-              `${result.error.code}: ${result.error.message}`
-            )
-          }
-          return apiErrorFromCode(result.error.code, result.error.message)
+    return (res.data ?? []).map((result: ControlPlane.SandboxForkResult) => {
+      if (result.error || !result.sandbox) {
+        if (!result.error) {
+          return new SandboxError('Failed to start forked sandbox')
         }
-
-        return toSandboxCreateResponse(result.sandbox)
+        // 404 is call-site-specific in the SDK, so apiErrorFromCode leaves
+        // it to the caller. A per-fork 404 refers to a resource needed to
+        // start that fork (e.g. the snapshot) — not the source sandbox,
+        // which would have failed the whole request — so stay generic.
+        if (result.error.code === 404) {
+          return new NotFoundError(
+            `${result.error.code}: ${result.error.message}`
+          )
+        }
+        return apiErrorFromCode(result.error.code, result.error.message)
       }
-    )
+
+      return toSandboxCreateResponse(result.sandbox)
+    })
   }
 
   protected static async connectSandbox(
@@ -2332,23 +2358,26 @@ export class SandboxApi extends ClientFactory {
     const onResume = resolveOnResume(apiOpts?.onResume)
 
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.POST('/v2/sandboxes/{sandboxID}/connect', {
-      params: {
-        path: {
+    const res = await callControlPlane(
+      controlPlane.sandboxes.connect(
+        {
           sandboxID: sandboxId,
+          timeout:
+            timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
+          memory: onResume.action === 'reboot' ? false : undefined,
+          memoryMB: onResume.memoryMB,
+          cpuCount: onResume.cpuCount,
         },
-      },
-      body: {
-        timeout:
-          timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
-        memory: onResume.action === 'reboot' ? false : undefined,
-        memoryMB: onResume.memoryMB,
-        cpuCount: onResume.cpuCount,
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     if (res.response.status === 404) {
       throw new SandboxNotFoundError(`Paused sandbox ${sandboxId} not found`)
@@ -2405,11 +2434,11 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
 
     const apiOpts = ConnectionConfig.mergeOpts(this.opts, opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.GET('/v2/sandboxes', {
-      params: {
-        query: {
+    const res = await callControlPlane(
+      controlPlane.sandboxes.list(
+        {
           metadata,
           state: this.query?.state,
           startedAfter: this.query?.startedAfter?.toISOString(),
@@ -2418,9 +2447,14 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
           limit: this.limit,
           nextToken: this.nextToken,
         },
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     const err = handleApiError(res)
     if (err) {
@@ -2429,25 +2463,23 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
 
     this.updatePagination(res.response)
 
-    return (res.data ?? []).map(
-      (sandbox: components['schemas']['ListedSandbox']) => ({
-        sandboxId: sandbox.sandboxID,
-        templateId: sandbox.templateID,
-        ...(sandbox.alias && { name: sandbox.alias }),
-        metadata: sandbox.metadata ?? {},
-        startedAt: new Date(sandbox.startedAt),
-        endAt: new Date(sandbox.endAt),
-        state: sandbox.state,
-        cpuCount: sandbox.cpuCount,
-        memoryMB: sandbox.memoryMB,
-        envdVersion: sandbox.envdVersion,
-        volumeMounts: sandbox.volumeMounts ?? [],
-        envdUnresponsiveAtPause: sandbox.envdUnresponsiveAtPause || undefined,
-        pausedExpiresAt: sandbox.expiresAt
-          ? new Date(sandbox.expiresAt)
-          : undefined,
-      })
-    )
+    return (res.data ?? []).map((sandbox: ControlPlane.ListedSandbox) => ({
+      sandboxId: sandbox.sandboxID,
+      templateId: sandbox.templateID,
+      ...(sandbox.alias && { name: sandbox.alias }),
+      metadata: sandbox.metadata ?? {},
+      startedAt: new Date(sandbox.startedAt),
+      endAt: new Date(sandbox.endAt),
+      state: sandbox.state,
+      cpuCount: sandbox.cpuCount,
+      memoryMB: sandbox.memoryMB,
+      envdVersion: sandbox.envdVersion,
+      volumeMounts: sandbox.volumeMounts ?? [],
+      envdUnresponsiveAtPause: sandbox.envdUnresponsiveAtPause || undefined,
+      pausedExpiresAt: sandbox.expiresAt
+        ? new Date(sandbox.expiresAt)
+        : undefined,
+    }))
   }
 }
 
@@ -2481,19 +2513,24 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
 
     const apiOpts = ConnectionConfig.mergeOpts(this.opts, opts)
     const config = new ConnectionConfig(apiOpts)
-    const client = new ApiClient(config)
+    const controlPlane = createControlPlane(config)
 
-    const res = await client.api.GET('/snapshots', {
-      params: {
-        query: {
+    const res = await callControlPlane(
+      controlPlane.snapshots.list(
+        {
           sandboxID: this.sandboxId,
           name: this.name,
           limit: this.limit,
           nextToken: this.nextToken,
         },
-      },
-      signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
-    })
+        {
+          abortSignal: config.getSignal(
+            apiOpts?.requestTimeoutMs,
+            apiOpts?.signal
+          ),
+        }
+      )
+    )
 
     const err = handleApiError(res)
     if (err) {
@@ -2502,12 +2539,10 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
 
     this.updatePagination(res.response)
 
-    return (res.data ?? []).map(
-      (snapshot: components['schemas']['SnapshotInfo']) => ({
-        snapshotId: snapshot.snapshotID,
-        names: snapshot.names ?? [],
-      })
-    )
+    return (res.data ?? []).map((snapshot: ControlPlane.SnapshotInfo) => ({
+      snapshotId: snapshot.snapshotID,
+      names: snapshot.names ?? [],
+    }))
   }
 }
 

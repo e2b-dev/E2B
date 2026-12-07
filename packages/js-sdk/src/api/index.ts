@@ -54,7 +54,9 @@ export function apiErrorFromCode(
 }
 
 export function handleApiError(
-  response: ApiResponse<unknown, any>,
+  response:
+    | ApiResponse<unknown, any>
+    | { error?: any; response: Pick<Response, 'ok' | 'status' | 'statusText'> },
   errorClass: new (
     message: string,
     stackTrace?: string
@@ -92,6 +94,35 @@ export function handleApiError(
 }
 
 /**
+ * The headers every control-plane request carries: the SDK metadata, the API
+ * key and the caller's own headers. An `Authorization` header (e.g. an OAuth
+ * access token passed through `apiHeaders`) authenticates the request in
+ * place of an API key; without either, this throws unless `requireApiKey` is
+ * `false`.
+ */
+export function apiHeaders(
+  config: ConnectionConfig,
+  opts: { requireApiKey?: boolean } = {}
+): Record<string, string> {
+  const hasAuthorization = Object.keys(config.headers ?? {}).some(
+    (name) => name.toLowerCase() === 'authorization'
+  )
+  if ((opts.requireApiKey ?? true) && !config.apiKey && !hasAuthorization) {
+    throw new AuthenticationError(
+      'API key is required, please visit the API Keys tab at https://e2b.dev/dashboard?tab=keys to get your API key. ' +
+        'You can either set the environment variable `E2B_API_KEY` ' +
+        "or you can pass it directly to the sandbox like Sandbox.create({ apiKey: 'e2b_...' })"
+    )
+  }
+
+  return {
+    ...defaultHeaders,
+    ...(config.apiKey && { 'X-API-KEY': config.apiKey }),
+    ...config.headers,
+  }
+}
+
+/**
  * Client for interacting with the E2B API.
  */
 class ApiClient {
@@ -103,19 +134,6 @@ class ApiClient {
       requireApiKey?: boolean
     } = {}
   ) {
-    // An `Authorization` header (e.g. an OAuth access token passed through
-    // `apiHeaders`) authenticates the request in place of an API key.
-    const hasAuthorization = Object.keys(config.headers ?? {}).some(
-      (name) => name.toLowerCase() === 'authorization'
-    )
-    if ((opts.requireApiKey ?? true) && !config.apiKey && !hasAuthorization) {
-      throw new AuthenticationError(
-        'API key is required, please visit the API Keys tab at https://e2b.dev/dashboard?tab=keys to get your API key. ' +
-          'You can either set the environment variable `E2B_API_KEY` ' +
-          "or you can pass it directly to the sandbox like Sandbox.create({ apiKey: 'e2b_...' })"
-      )
-    }
-
     this.api = createHttpClient<paths>({
       baseUrl: config.apiUrl,
       fetch: withRetry(
@@ -125,11 +143,7 @@ class ApiClient {
       ),
       // In HTTP 1.1, all connections are considered persistent unless declared otherwise
       // keepalive: true,
-      headers: {
-        ...defaultHeaders,
-        ...(config.apiKey && { 'X-API-KEY': config.apiKey }),
-        ...config.headers,
-      },
+      headers: apiHeaders(config, opts),
       // The control-plane spec uses comma-separated arrays (`explode: false`)
       // except where a request overrides it.
       querySerializer: { array: { explode: false } },
