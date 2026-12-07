@@ -76,7 +76,7 @@ sandboxTest(
 )
 
 sandboxTest(
-  'null coordinates click at the current pointer position',
+  'null or NaN coordinates click at the current pointer position',
   async ({ sandbox }) => {
     await sandbox.moveMouse(250, 250)
     // Callers parsing JSON tool calls can pass null; it means "no position", as before.

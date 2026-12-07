@@ -1,6 +1,5 @@
 import logging
 import time
-from threading import Thread
 from re import search as re_search
 from shlex import quote as quote_string
 from typing import (
@@ -401,11 +400,7 @@ class Sandbox(SandboxBase):
         """
         Take a screenshot and return it in the specified format.
 
-        The capture is written to a temporary file in the sandbox's `/tmp`, which is
-        deleted in the background once it has been read. The deletion is best-effort
-        and is not awaited, so the file can still exist for a moment after this returns.
-
-        :param format: The format of the screenshot. Can be 'bytes' or 'stream'.
+        :param format: The format of the screenshot. Can be 'bytes', 'blob', or 'stream'.
         :returns: The screenshot in the specified format.
         """
         screenshot_path = f"/tmp/screenshot-{uuid4()}.png"
@@ -413,22 +408,8 @@ class Sandbox(SandboxBase):
         self.commands.run(f"scrot --pointer {screenshot_path}")
 
         file = self.files.read(screenshot_path, format=format)
-        # Cleanup of the temporary file is best-effort: it must not block the returned
-        # file (which may be an unconsumed stream) and must not raise if the sandbox is
-        # already gone. A daemon thread never delays interpreter exit.
-        Thread(
-            target=self._remove_quietly,
-            args=(screenshot_path,),
-            name="e2b-desktop-screenshot-cleanup",
-            daemon=True,
-        ).start()
+        self.files.remove(screenshot_path)
         return file
-
-    def _remove_quietly(self, path: str) -> None:
-        try:
-            self.files.remove(path)
-        except Exception:
-            pass
 
     def left_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """

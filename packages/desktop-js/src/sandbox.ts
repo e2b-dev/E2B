@@ -269,40 +269,24 @@ export class Sandbox extends SandboxBase {
   }
 
   /**
-   * Take a screenshot.
-   *
-   * The capture is written to a temporary file in the sandbox's `/tmp`, which is
-   * deleted in the background once it has been read. The deletion is best-effort
-   * and is not awaited, so the file can still exist for a moment after this returns.
+   * Take a screenshot and save it to the given name.
    * @param format - The format of the screenshot.
    * @returns A Uint8Array bytes representation of the screenshot.
    */
   async screenshot(): Promise<Uint8Array>
   /**
-   * Take a screenshot.
-   *
-   * The capture is written to a temporary file in the sandbox's `/tmp`, which is
-   * deleted in the background once it has been read. The deletion is best-effort
-   * and is not awaited, so the file can still exist for a moment after this returns.
+   * Take a screenshot and save it to the given name.
    * @param format - The format of the screenshot.
    * @returns A Uint8Array bytes representation of the screenshot.
    */
   async screenshot(format: 'bytes'): Promise<Uint8Array>
   /**
-   * Take a screenshot.
-   *
-   * The capture is written to a temporary file in the sandbox's `/tmp`, which is
-   * deleted in the background once it has been read. The deletion is best-effort
-   * and is not awaited, so the file can still exist for a moment after this returns.
+   * Take a screenshot and save it to the given name.
    * @returns A Blob representation of the screenshot.
    */
   async screenshot(format: 'blob'): Promise<Blob>
   /**
-   * Take a screenshot.
-   *
-   * The capture is written to a temporary file in the sandbox's `/tmp`, which is
-   * deleted in the background once it has been read. The deletion is best-effort
-   * and is not awaited, so the file can still exist for a moment after this returns.
+   * Take a screenshot and save it to the given name.
    * @returns A ReadableStream of bytes representation of the screenshot.
    */
   async screenshot(format: 'stream'): Promise<ReadableStream<Uint8Array>>
@@ -326,8 +310,9 @@ export class Sandbox extends SandboxBase {
    * @param y - The y coordinate to move the pointer to before clicking.
    */
   async leftClick(x?: number, y?: number): Promise<void> {
-    if (x != null && y != null) {
-      await this.moveMouse(x, y)
+    // Finite numbers only: undefined, null or NaN mean "the current pointer position".
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      await this.moveMouse(x as number, y as number)
     }
 
     // --delay 0: xdotool otherwise sleeps 100 ms after the click.
@@ -341,8 +326,9 @@ export class Sandbox extends SandboxBase {
    * @param y - The y coordinate to move the pointer to before clicking.
    */
   async doubleClick(x?: number, y?: number): Promise<void> {
-    if (x != null && y != null) {
-      await this.moveMouse(x, y)
+    // Finite numbers only: undefined, null or NaN mean "the current pointer position".
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      await this.moveMouse(x as number, y as number)
     }
 
     await this.commands.run('xdotool click --repeat 2 1')
@@ -355,8 +341,9 @@ export class Sandbox extends SandboxBase {
    * @param y - The y coordinate to move the pointer to before clicking.
    */
   async rightClick(x?: number, y?: number): Promise<void> {
-    if (x != null && y != null) {
-      await this.moveMouse(x, y)
+    // Finite numbers only: undefined, null or NaN mean "the current pointer position".
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      await this.moveMouse(x as number, y as number)
     }
 
     // --delay 0: xdotool otherwise sleeps 100 ms after the click.
@@ -370,8 +357,9 @@ export class Sandbox extends SandboxBase {
    * @param y - The y coordinate to move the pointer to before clicking.
    */
   async middleClick(x?: number, y?: number): Promise<void> {
-    if (x != null && y != null) {
-      await this.moveMouse(x, y)
+    // Finite numbers only: undefined, null or NaN mean "the current pointer position".
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      await this.moveMouse(x as number, y as number)
     }
 
     // --delay 0: xdotool otherwise sleeps 100 ms after the click.
