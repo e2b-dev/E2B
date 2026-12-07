@@ -53,11 +53,16 @@ describe('handleE2BRequestError', () => {
     expect(() => handleE2BRequestError(res)).not.toThrow()
   })
 
-  test('handles valid but unlisted HTTP status codes via statuses package', () => {
+  test('handles valid but unlisted HTTP status codes via node:http STATUS_CODES', () => {
     const res = { error: { code: 502, message: 'upstream down' } }
     expect(() => handleE2BRequestError(res)).toThrow(E2BRequestError)
     expect(() => handleE2BRequestError(res)).toThrow(
       '[502] Bad Gateway: upstream down'
     )
+  })
+
+  test('falls back to unknown error for unregistered status codes', () => {
+    const res = { error: { code: 599, message: 'odd' } }
+    expect(() => handleE2BRequestError(res)).toThrow('[599] unknown error: odd')
   })
 })

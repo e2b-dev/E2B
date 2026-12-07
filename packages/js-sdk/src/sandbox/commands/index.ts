@@ -1,6 +1,6 @@
 import { Client, Transport, createClient } from '@connectrpc/connect'
 
-import { compareVersions } from 'compare-versions'
+import { compareVersions } from '../../version'
 import {
   ConnectionConfig,
   ConnectionOpts,
