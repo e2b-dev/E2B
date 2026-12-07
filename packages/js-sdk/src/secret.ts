@@ -416,6 +416,9 @@ export class Secret extends ClientFactory {
    *
    * @returns placeholder string resolving to the secret's value.
    *
+   * @throws {InvalidArgumentError} if the secret uses a randomized placeholder
+   * but `secret.placeholder` is missing, or if the secret name is invalid.
+   *
    * @example
    * ```ts
    * const secret = await Secret.create('openai-api-key', 'sk-...', {

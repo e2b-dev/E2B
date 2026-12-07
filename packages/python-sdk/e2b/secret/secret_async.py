@@ -94,6 +94,7 @@ class AsyncSecret(SecretBase):
         name: str,
         value: str,
         metadata: Optional[Dict[str, str]] = None,
+        *,
         randomized_placeholder: bool = False,
         **opts: Unpack[ApiParams],
     ) -> SecretInfo:
@@ -182,6 +183,7 @@ class AsyncSecret(SecretBase):
     async def get_info(
         cls,
         secret: str,
+        *,
         include_placeholder: Optional[bool] = None,
         **opts: Unpack[ApiParams],
     ) -> SecretInfo:

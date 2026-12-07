@@ -52,6 +52,9 @@ class SecretBase(ClientFactory):
 
         :return: Placeholder string resolving to the secret's value.
 
+        :raises InvalidArgumentException: If the secret uses a randomized
+            placeholder but ``placeholder`` is missing, or the name is invalid.
+
         Example:
         ```python
         secret = Secret.create("openai-api-key", "sk-...", randomized_placeholder=True)
