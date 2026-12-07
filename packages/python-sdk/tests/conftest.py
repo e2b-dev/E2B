@@ -6,17 +6,16 @@ from http import HTTPStatus
 from typing import Callable, Dict, Optional
 from uuid import uuid4
 
-import attrs
 import httpx
 import pytest
 import pytest_asyncio
 
-import e2b.api.client.api.volumes.delete_volumes_volume_id as delete_volume_mod
-import e2b.api.client.api.volumes.post_volumes as post_volumes_mod
+from e2b.api.endpoints import delete_volumes_volume_id as delete_volume_mod
+from e2b.api.endpoints import post_volumes as post_volumes_mod
 import e2b.volume.volume_async as volume_async_mod
 import e2b.volume.volume_sync as volume_sync_mod
-from e2b.api.client.models.volume_and_token import VolumeAndToken
-from e2b.api.client.types import Response
+from e2b.api.models import VolumeAndToken
+from e2b.api.http import Response
 from mock_volume_content import MockVolumeContentAPI
 
 from e2b import (
@@ -267,12 +266,12 @@ def _generate_random_string(length: int = 8) -> str:
 
 
 def _mock_volume_transport(monkeypatch, module, transport: httpx.MockTransport):
-    # The mock transport rides in `httpx_args` (an init field, rebuilt with
-    # `attrs.evolve` rather than mutated) so it survives `with_timeout`.
+    # The mock transport rides in `httpx_args`, which `with_timeout` copies.
     def wrap(real_factory):
         def factory(config, **kwargs):
             client = real_factory(config, **kwargs)
-            return attrs.evolve(client, httpx_args={"transport": transport})
+            client._httpx_args = {"transport": transport}
+            return client
 
         return factory
 

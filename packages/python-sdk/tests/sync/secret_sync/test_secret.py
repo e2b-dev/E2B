@@ -5,15 +5,14 @@ from uuid import uuid4
 import pytest
 
 from e2b import Secret
-from e2b.api.client.models.secret import Secret as SecretModel
-from e2b.api.client.models.secret_metadata import SecretMetadata
-from e2b.api.client.types import UNSET, Response
+from e2b.api.models import Secret as SecretModel
+from e2b.api.http import UNSET, Response
 from e2b.exceptions import InvalidArgumentException, SecretNotFoundException
-import e2b.api.client.api.secrets.delete_secrets_secret_id as delete_secret_mod
-import e2b.api.client.api.secrets.get_secrets as get_secrets_mod
-import e2b.api.client.api.secrets.get_secrets_secret_id as get_secret_mod
-import e2b.api.client.api.secrets.post_secrets as post_secrets_mod
-import e2b.api.client.api.secrets.post_secrets_secret_id as update_secret_mod
+from e2b.api.endpoints import delete_secrets_secret_id as delete_secret_mod
+from e2b.api.endpoints import get_secrets as get_secrets_mod
+from e2b.api.endpoints import get_secrets_secret_id as get_secret_mod
+from e2b.api.endpoints import post_secrets as post_secrets_mod
+from e2b.api.endpoints import post_secrets_secret_id as update_secret_mod
 
 # In-memory store for mock secrets
 _secrets: dict[str, SecretModel] = {}
@@ -42,7 +41,7 @@ def mock_secret_api(monkeypatch, test_api_key):
 
     def mock_post_secrets(*, client, body):
         now = datetime.now(timezone.utc)
-        metadata = SecretMetadata()
+        metadata = {}
         if body.metadata is not UNSET:
             metadata = body.metadata
         secret = SecretModel(

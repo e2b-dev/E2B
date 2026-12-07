@@ -1,10 +1,10 @@
 from typing import Any, Dict, List, Optional, Union, Unpack
 
 from e2b.api import encode_path_param, handle_api_exception
-from e2b.api.client.models import Error
-from e2b.api.client.models import TemplateBuildStatus as TemplateBuildStatusModel
-from e2b.api.client.models import TemplateBuildWithTags as TemplateBuildWithTagsModel
-from e2b.api.client.types import UNSET, Response
+from e2b.api.models import Error
+from e2b.api.models import TemplateBuildStatus as TemplateBuildStatusModel
+from e2b.api.models import TemplateBuildWithTags as TemplateBuildWithTagsModel
+from e2b.api.http import UNSET, Response
 from e2b.connection_config import ApiParams
 from e2b.exceptions import (
     InvalidArgumentException,

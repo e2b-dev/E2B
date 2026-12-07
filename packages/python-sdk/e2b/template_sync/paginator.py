@@ -1,12 +1,12 @@
 from typing import List, Unpack
 
 from e2b.api import handle_api_exception
-from e2b.api.client.api.templates import (
+from e2b.api.endpoints import (
     get_templates_template_id_builds,
     get_v2_templates,
 )
-from e2b.api.client.models import Error
-from e2b.api.client.types import UNSET
+from e2b.api.models import Error
+from e2b.api.http import UNSET
 from e2b.api.client_sync import get_api_client
 from e2b.connection_config import ApiParams, ConnectionConfig, merge_api_params
 from e2b.exceptions import TemplateException

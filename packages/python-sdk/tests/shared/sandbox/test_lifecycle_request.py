@@ -1,3 +1,4 @@
+from e2b.api.http import to_builtins
 from types import SimpleNamespace
 from typing import Any, Dict, Optional, cast
 from unittest.mock import AsyncMock, Mock
@@ -5,8 +6,8 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from e2b import AsyncSandbox, Sandbox
-from e2b.api.client.api.sandboxes import post_v2_sandboxes
-from e2b.api.client.models import Sandbox as SandboxModel
+from e2b.api.endpoints import post_v2_sandboxes
+from e2b.api.models import Sandbox as SandboxModel
 from e2b.exceptions import InvalidArgumentException
 
 
@@ -28,7 +29,7 @@ def _sync_request_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
 
     Sandbox.create(api_key=api_key, lifecycle=lifecycle)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 async def _async_request_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
@@ -37,7 +38,7 @@ async def _async_request_body(monkeypatch, api_key: str, lifecycle) -> Dict[str,
 
     await AsyncSandbox.create(api_key=api_key, lifecycle=lifecycle)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return to_builtins(request.call_args.kwargs["body"])
 
 
 # `None` expects autoPause to be absent from the payload: an unconfigured

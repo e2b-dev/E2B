@@ -27,7 +27,6 @@ sandbox = await AsyncSandbox.create()
 
 from .api import (
     ApiClient,
-    client,
 )
 from .connection_config import (
     ApiParams,

@@ -1,20 +1,36 @@
 ROOT_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 
+# msgspec models plus the endpoint table (scripts/generate_endpoints.py) the
+# small httpx client in e2b/api/http.py calls.
+DATAMODEL_CODEGEN := datamodel-codegen \
+	--input-file-type openapi \
+	--output-model-type msgspec.Struct \
+	--target-python-version 3.11 \
+	--snake-case-field \
+	--strict-nullable \
+	--use-msgspec-tagged-unions \
+	--capitalise-enum-members \
+	--use-type-alias \
+	--naming-strategy parent-prefixed \
+	--output-datetime-class datetime \
+	--use-msgspec-nullable-enum-alias \
+	--openapi-scopes schemas paths \
+	--disable-timestamp \
+	--formatters ruff-format
+
 generate-api:
 	redocly bundle python-sdk --config $(ROOT_DIR)/redocly.yaml -o $(ROOT_DIR)/spec/openapi_generated.python-sdk.yml
-	openapi-python-client generate --output-path $(ROOT_DIR)/packages/python-sdk/e2b/api/api --overwrite --path $(ROOT_DIR)/spec/openapi_generated.python-sdk.yml
-	rm -rf e2b/api/client
-	mv e2b/api/api/e2b_api_client e2b/api/client
-	rm -rf e2b/api/api
-	ruff format .
+	$(DATAMODEL_CODEGEN) --input $(ROOT_DIR)/spec/openapi_generated.python-sdk.yml --output e2b/api/models.py
+	python scripts/postprocess_models.py e2b/api/models.py
+	python scripts/generate_endpoints.py $(ROOT_DIR)/spec/openapi_generated.python-sdk.yml e2b.api.models e2b/api/endpoints.py
+	ruff format e2b/api/models.py e2b/api/endpoints.py
 
 generate-volume-api:
 	redocly bundle volume --config $(ROOT_DIR)/redocly.yaml -o $(ROOT_DIR)/spec/openapi_generated.volume.yml
-	openapi-python-client generate --output-path $(ROOT_DIR)/packages/python-sdk/e2b/volume/api --overwrite --path $(ROOT_DIR)/spec/openapi_generated.volume.yml
-	rm -rf e2b/volume/client
-	mv e2b/volume/api/e2b_api_client e2b/volume/client
-	rm -rf e2b/volume/api
-	ruff format .
+	$(DATAMODEL_CODEGEN) --input $(ROOT_DIR)/spec/openapi_generated.volume.yml --output e2b/volume/models.py
+	python scripts/postprocess_models.py e2b/volume/models.py
+	python scripts/generate_endpoints.py $(ROOT_DIR)/spec/openapi_generated.volume.yml e2b.volume.models e2b/volume/endpoints.py
+	ruff format e2b/volume/models.py e2b/volume/endpoints.py
 
 # Requires `buf` and the codegen dependency group (`make init`), which
 # provides the `protoc-gen-connectrpc` plugin.
@@ -50,7 +66,9 @@ generate-mcp:
 			--target-python-version 3.11 \
 			--class-name McpServer \
 			--use-field-description \
-			--disable-timestamp \
+			--output-datetime-class datetime \
+	--openapi-scopes schemas paths \
+	--disable-timestamp \
 			--formatters builtin \
 			--extra-fields forbid
 

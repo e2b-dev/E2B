@@ -16,8 +16,7 @@ import httpx
 from httpx import AsyncBaseTransport, BaseTransport, Timeout
 from pyqwest import Proxy
 
-from e2b.api.client.client import AuthenticatedClient
-from e2b.api.client.types import Response
+from e2b.api.http import HttpClient
 from e2b.api.metadata import default_headers
 from e2b.connection_config import ConnectionConfig, ProxyTypes
 from e2b.exceptions import (
@@ -55,7 +54,7 @@ def make_logging_event_hooks(log: Optional[logging.Logger]) -> dict:
     def on_request(request) -> None:
         log.info(f"Request {request.method} {request.url}")
 
-    def on_response(response: Response) -> None:
+    def on_response(response: httpx.Response) -> None:
         if response.status_code >= 400:
             log.error(f"Response {response.status_code}")
         else:
@@ -72,7 +71,7 @@ def make_async_logging_event_hooks(log: Optional[logging.Logger]) -> dict:
     async def on_request(request) -> None:
         log.info(f"Request {request.method} {request.url}")
 
-    async def on_response(response: Response) -> None:
+    async def on_response(response: httpx.Response) -> None:
         if response.status_code >= 400:
             log.error(f"Response {response.status_code}")
         else:
@@ -227,12 +226,11 @@ class SupportsApiErrorResponse(Protocol):
     def content(self) -> Union[str, bytes]: ...
 
 
-class ApiClient(AuthenticatedClient):
+class ApiClient(HttpClient):
     """
     The client for interacting with the E2B API.
 
-    A single lazily-created httpx client (see the generated
-    ``AuthenticatedClient``) serves all threads and event loops: the pyqwest
+    A single lazily-created httpx client (see ``HttpClient``) serves all threads and event loops: the pyqwest
     transports it delegates to are thread-safe and loop-independent, and
     ``httpx.Client`` is documented thread-safe.
     """
@@ -262,7 +260,7 @@ class ApiClient(AuthenticatedClient):
             token = config.api_key
             auth_header_name = "X-API-KEY"
         elif authorization is not None:
-            # The generated client always writes `token` to `auth_header_name`;
+            # The client always writes `token` to `auth_header_name`;
             # point it at the caller's own header so it isn't sent twice.
             auth_header_name, token = authorization
         else:
@@ -309,7 +307,6 @@ class ApiClient(AuthenticatedClient):
             token=token or "",
             auth_header_name=auth_header_name,
             prefix=prefix,
-            *args,
             **kwargs,
         )
 

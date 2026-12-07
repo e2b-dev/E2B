@@ -3,7 +3,7 @@ from typing import cast
 
 import pytest
 
-from e2b.api.client.types import UNSET
+from e2b.api.http import UNSET
 from e2b.client import E2B
 from e2b.exceptions import InvalidArgumentException
 from e2b.sandbox_async import sandbox_api as async_sandbox_api

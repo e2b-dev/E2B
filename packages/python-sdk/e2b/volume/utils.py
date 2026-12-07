@@ -1,8 +1,8 @@
 import datetime
 from typing import Optional
 
-from e2b.volume.client.models import VolumeEntryStat as VolumeEntryStatApi
-from e2b.volume.client.types import UNSET
+from e2b.volume.models import VolumeEntryStat as VolumeEntryStatApi
+from e2b.api.http import UNSET
 from e2b.volume.types import VolumeEntryStat
 
 
@@ -21,7 +21,7 @@ def convert_volume_entry_stat(api_stat: VolumeEntryStatApi) -> VolumeEntryStat:
 
     return VolumeEntryStat(
         name=api_stat.name,
-        type=api_stat.type_,
+        type=api_stat.type,
         path=api_stat.path,
         size=api_stat.size,
         mode=api_stat.mode,

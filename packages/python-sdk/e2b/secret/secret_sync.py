@@ -1,20 +1,20 @@
 from typing import Dict, List, Optional, Unpack
 
 from e2b.api import handle_api_exception
-from e2b.api.client.api.secrets import (
+from e2b.api.endpoints import (
     delete_secrets_secret_id,
     get_secrets,
     get_secrets_secret_id,
     post_secrets,
     post_secrets_secret_id,
 )
-from e2b.api.client.models import (
+from e2b.api.models import (
     Error,
     NewSecret as NewSecretModel,
     SecretMetadata as SecretMetadataModel,
     SecretUpdate as SecretUpdateModel,
 )
-from e2b.api.client.types import UNSET
+from e2b.api.http import UNSET
 from e2b.api.client_sync import get_api_client
 from e2b.connection_config import ApiParams, ConnectionConfig, merge_api_params
 from e2b.exceptions import SecretException, SecretNotFoundException
@@ -23,10 +23,7 @@ from e2b.secret.types import SecretInfo
 
 
 def _metadata_model(metadata: Optional[Dict[str, str]]) -> SecretMetadataModel:
-    model = SecretMetadataModel()
-    if metadata:
-        model.additional_properties = dict(metadata)
-    return model
+    return dict(metadata) if metadata else {}
 
 
 class SecretPaginator(SecretPaginatorBase):
