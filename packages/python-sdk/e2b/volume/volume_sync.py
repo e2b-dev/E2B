@@ -444,6 +444,15 @@ class Volume(ClientFactory):
 
     Called on an instance, ``volume.get_info(path, **opts)`` returns the
     :class:`VolumeEntryStat` of the file or directory at ``path``.
+
+    :param volume_id: Volume ID (class form)
+    :param path: Path to the file or directory in the volume (instance form)
+    :param opts: Connection options
+
+    :return: Volume info and access token (class form), or information about the entry (instance form)
+
+    :raises VolumeNotFoundException: If the volume is not found (class form)
+    :raises VolumePathNotFoundException: If ``path`` does not exist (instance form)
     """
 
     list = DualMethod(_class_list, _instance_list)
@@ -456,6 +465,14 @@ class Volume(ClientFactory):
     Called on an instance, ``volume.list(path, depth=None, **opts)`` returns a
     list of :class:`VolumeEntryStat` for the entries in the directory at
     ``path``, recursing ``depth`` layers deep.
+
+    :param path: Path to the directory (instance form)
+    :param depth: Number of layers deep to recurse into the directory (instance form)
+    :param opts: Connection options
+
+    :return: List of volumes (class form), or list of the entries in the directory (instance form)
+
+    :raises VolumePathNotFoundException: If ``path`` does not exist (instance form)
     """
 
     def update_metadata(
@@ -518,14 +535,9 @@ class Volume(ClientFactory):
 
         :param path: Path to the file
         :param format: Format of the file content—`text` by default
-        :param stream_idle_timeout: Ignored — the sync client cannot
-            interrupt a blocking read. A stalled streamed read is bounded by
-            a transport-wide idle read timeout instead (60 seconds), which
-            resets on every chunk. (`AsyncVolume.read_file` honors this
-            parameter.)
         :param opts: Connection options
 
-        :return: File content as string, bytes, or iterator of bytes
+        :return: File content as a string
         """
         ...
 
@@ -543,14 +555,9 @@ class Volume(ClientFactory):
 
         :param path: Path to the file
         :param format: Format of the file content—`text` by default
-        :param stream_idle_timeout: Ignored — the sync client cannot
-            interrupt a blocking read. A stalled streamed read is bounded by
-            a transport-wide idle read timeout instead (60 seconds), which
-            resets on every chunk. (`AsyncVolume.read_file` honors this
-            parameter.)
         :param opts: Connection options
 
-        :return: File content as string, bytes, or iterator of bytes
+        :return: File content as bytes
         """
         ...
 
@@ -576,7 +583,7 @@ class Volume(ClientFactory):
             parameter.)
         :param opts: Connection options
 
-        :return: File content as string, bytes, or iterator of bytes
+        :return: Iterator over the file content in byte chunks
         """
         ...
 

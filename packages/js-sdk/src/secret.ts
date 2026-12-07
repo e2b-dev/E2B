@@ -132,12 +132,23 @@ function convertSecretInfo(
  */
 export class SecretPaginator extends Paginator<SecretInfo> {
   /**
+   * Create a paginator over the team's secrets. Prefer {@link Secret.list}.
+   *
    * @param opts page size, starting token and connection options.
    */
   constructor(opts?: SecretListOpts) {
     super(opts, opts?.limit, opts?.nextToken)
   }
 
+  /**
+   * Get the next page of secrets.
+   *
+   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   *
+   * @returns next page of secrets.
+   *
+   * @throws Error if there are no more items to fetch. Call this method only if `hasNext` is `true`.
+   */
   async nextItems(opts?: ConnectionOpts): Promise<SecretInfo[]> {
     if (!this.hasNext) {
       throw new Error('No more items to fetch')

@@ -7,6 +7,8 @@ export class ReadyCmd {
   private cmd: string
 
   /**
+   * Wrap a shell command as a ready check. Prefer the `waitFor*` helpers.
+   *
    * @param cmd shell command that exits with `0` once the sandbox is ready.
    */
   constructor(cmd: string) {

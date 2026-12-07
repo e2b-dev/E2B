@@ -1542,15 +1542,6 @@ class SnapshotInfo:
 
 
 class SnapshotPaginatorBase(PaginatorBase[SnapshotInfo, ApiParams]):
-    """
-    Base class for the snapshot paginators.
-
-    :param sandbox_id: Only list the snapshots of this sandbox
-    :param limit: Maximum number of snapshots per page
-    :param next_token: Token of the page to start from. Defaults to the first page
-    :param name: Only list the snapshots with this name
-    """
-
     def __init__(
         self,
         sandbox_id: Optional[str] = None,
@@ -1565,15 +1556,6 @@ class SnapshotPaginatorBase(PaginatorBase[SnapshotInfo, ApiParams]):
 
 
 class SandboxPaginatorBase(PaginatorBase[SandboxInfo, ApiParams]):
-    """
-    Base class for the sandbox paginators.
-
-    :param query: Filter the sandboxes by metadata, state, start time or template
-    :param limit: Maximum number of sandboxes per page
-    :param next_token: Token of the page to start from. Defaults to the first page
-    :param order: Sort order by start time, applied across all pages
-    """
-
     def __init__(
         self,
         query: Optional[SandboxQuery] = None,

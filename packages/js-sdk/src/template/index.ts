@@ -87,6 +87,8 @@ export class TemplateBase
   private stackTraces: (string | undefined)[] = []
 
   /**
+   * Create an empty template. Prefer the {@link Template} factory.
+   *
    * @param options file context directory and ignore patterns for files copied into the template.
    */
   constructor(options?: TemplateOptions) {

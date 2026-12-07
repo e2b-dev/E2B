@@ -34,12 +34,23 @@ import type {
  */
 export class TemplatePaginator extends Paginator<TemplateInfo> {
   /**
+   * Create a paginator over the team's templates. Prefer `Template.list()`.
+   *
    * @param opts page size, starting token and connection options.
    */
   constructor(opts?: TemplateListOpts) {
     super(opts, opts?.limit, opts?.nextToken)
   }
 
+  /**
+   * Get the next page of templates.
+   *
+   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   *
+   * @returns next page of templates.
+   *
+   * @throws Error if there are no more items to fetch. Call this method only if `hasNext` is `true`.
+   */
   async nextItems(opts?: ConnectionOpts): Promise<TemplateInfo[]> {
     if (!this.hasNext) {
       throw new Error('No more items to fetch')
@@ -88,6 +99,8 @@ export class TemplateBuildPaginator extends Paginator<TemplateBuildWithTags> {
   private readonly tags: string[]
 
   /**
+   * Create a paginator over the builds of a template, newest first. Prefer `Template.listBuilds()`.
+   *
    * @param nameOrId template name or ID, without a tag.
    * @param opts status and tag filters, page size, starting token and connection options.
    *
@@ -135,6 +148,15 @@ export class TemplateBuildPaginator extends Paginator<TemplateBuildWithTags> {
     }
   }
 
+  /**
+   * Get the next page of builds, newest first.
+   *
+   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   *
+   * @returns next page of builds, newest first.
+   *
+   * @throws Error if there are no more items to fetch. Call this method only if `hasNext` is `true`.
+   */
   async nextItems(opts?: ConnectionOpts): Promise<TemplateBuildWithTags[]> {
     if (!this.hasNext) {
       throw new Error('No more items to fetch')

@@ -72,11 +72,6 @@ from e2b.sandbox_sync.paginator import SandboxPaginator, get_api_client
 
 
 class SandboxApi(SandboxBase):
-    """
-    Class methods for managing sandboxes by ID through the E2B API, without
-    connecting to them. :class:`Sandbox` extends this class.
-    """
-
     @classmethod
     def list(
         cls,

@@ -28,11 +28,6 @@ export abstract class Paginator<T, O extends ConnectionOpts = ConnectionOpts> {
   private _hasNext: boolean
   private _nextToken?: string
 
-  /**
-   * @param opts connection options used for every page, unless overridden per call in {@link Paginator.nextItems}.
-   * @param limit maximum number of items per page.
-   * @param nextToken token of the page to start from. Defaults to the first page.
-   */
   constructor(opts?: O, limit?: number, nextToken?: string) {
     this.opts = opts
     this.limit = limit

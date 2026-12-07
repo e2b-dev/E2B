@@ -24,6 +24,8 @@ export class LogEntry {
   public readonly message: string
 
   /**
+   * Create a log entry.
+   *
    * @param timestamp time the log entry was emitted.
    * @param level severity of the log entry.
    * @param message log message. ANSI escape codes are stripped.
@@ -51,6 +53,8 @@ export class LogEntry {
  */
 export class LogEntryStart extends LogEntry {
   /**
+   * Create the log entry that marks the start of a build.
+   *
    * @param timestamp time the build started.
    * @param message log message.
    */
@@ -64,6 +68,8 @@ export class LogEntryStart extends LogEntry {
  */
 export class LogEntryEnd extends LogEntry {
   /**
+   * Create the log entry that marks the end of a build.
+   *
    * @param timestamp time the build finished.
    * @param message log message.
    */

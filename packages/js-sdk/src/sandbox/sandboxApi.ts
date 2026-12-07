@@ -1060,7 +1060,7 @@ export type SandboxState = 'running' | 'paused'
 export type SandboxListOrder = 'asc' | 'desc'
 
 /**
- * Options for listing sandboxes with {@link SandboxApi.list}.
+ * Options for listing sandboxes with `Sandbox.list()`.
  */
 export interface SandboxListOpts extends Omit<SandboxApiOpts, 'signal'> {
   /**
@@ -1629,15 +1629,7 @@ function buildNetworkUpdateBody(
       : {}),
   }
 }
-/**
- * Static methods for managing sandboxes by ID through the E2B API, without
- * connecting to them. {@link Sandbox} extends this class.
- */
 export class SandboxApi extends ClientFactory {
-  /**
-   * @hidden
-   * @internal
-   */
   protected constructor() {
     super()
   }
@@ -2419,6 +2411,8 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
   private order: SandboxListOrder | undefined
 
   /**
+   * Create a paginator over the sandboxes matching the filters. Prefer `Sandbox.list()`.
+   *
    * @param opts list filters, page size, starting token and connection options.
    */
   constructor(opts?: SandboxListOpts) {
@@ -2428,6 +2422,15 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
     this.order = opts?.order
   }
 
+  /**
+   * Get the next page of sandboxes.
+   *
+   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   *
+   * @returns next page of sandboxes.
+   *
+   * @throws Error if there are no more items to fetch. Call this method only if `hasNext` is `true`.
+   */
   async nextItems(opts?: SandboxApiOpts): Promise<SandboxInfo[]> {
     if (!this.hasNext) {
       throw new Error('No more items to fetch')
@@ -2510,6 +2513,8 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
   private readonly name?: string
 
   /**
+   * Create a paginator over the snapshots matching the filters. Prefer `Sandbox.listSnapshots()`.
+   *
    * @param opts list filters, page size, starting token and connection options.
    */
   constructor(opts?: SnapshotListOpts) {
@@ -2519,6 +2524,15 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
     this.name = opts?.name
   }
 
+  /**
+   * Get the next page of snapshots.
+   *
+   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   *
+   * @returns next page of snapshots.
+   *
+   * @throws Error if there are no more items to fetch. Call this method only if `hasNext` is `true`.
+   */
   async nextItems(opts?: SandboxApiOpts): Promise<SnapshotInfo[]> {
     if (!this.hasNext) {
       throw new Error('No more items to fetch')

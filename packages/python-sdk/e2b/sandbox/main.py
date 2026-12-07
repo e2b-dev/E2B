@@ -25,10 +25,6 @@ class SandboxOpts(TypedDict):
 
 
 class SandboxBase(ClientFactory):
-    """
-    Base class with the state shared by :class:`Sandbox` and :class:`AsyncSandbox`.
-    """
-
     mcp_port = 50005
     """Port the MCP gateway listens on inside the sandbox."""
 

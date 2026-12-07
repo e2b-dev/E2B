@@ -18,10 +18,6 @@ class PaginatorBase(Generic[T, OptsT]):
 
     `T` is the item type returned by `next_items`; `OptsT` is the connection
     options type accepted by the paginator (an `ApiParams`-compatible TypedDict).
-
-    :param limit: Maximum number of items per page
-    :param next_token: Token of the page to start from. Defaults to the first page
-    :param opts: Connection options used for every page, unless overridden per call in `next_items`
     """
 
     def __init__(
