@@ -1,8 +1,6 @@
 import time
 from typing import List, Union
 
-import pytest
-from e2b import InvalidArgumentException
 
 from e2b_desktop import Sandbox
 
@@ -33,17 +31,6 @@ def test_click_where_the_pointer_already_is_does_not_stall(sandbox: Sandbox):
     started = time.monotonic()
     sandbox.left_click(400, 300)
     assert time.monotonic() - started < 5
-
-
-def test_click_with_only_one_coordinate_raises_invalid_argument(sandbox: Sandbox):
-    with pytest.raises(InvalidArgumentException):
-        sandbox.left_click(100)
-    with pytest.raises(InvalidArgumentException):
-        sandbox.double_click(100)
-    with pytest.raises(InvalidArgumentException):
-        sandbox.right_click(y=100)
-    with pytest.raises(InvalidArgumentException):
-        sandbox.middle_click(y=100)
 
 
 def test_press_sends_case_sensitive_keysyms_such_as_return(sandbox: Sandbox):

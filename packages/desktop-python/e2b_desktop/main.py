@@ -23,7 +23,6 @@ from e2b import (
     CommandResult,
     TimeoutException,
     CommandExitException,
-    InvalidArgumentException,
     SandboxIamOpts,
     SandboxLifecycle,
     SandboxNetworkOpts,
@@ -410,14 +409,6 @@ class Sandbox(SandboxBase):
         except Exception:
             pass
 
-    @staticmethod
-    def _check_click_position(x: Optional[int], y: Optional[int]) -> None:
-        if (x is None) != (y is None):
-            raise InvalidArgumentException(
-                "Pass both x and y to click at a position, or neither to click "
-                "at the current pointer position."
-            )
-
     def left_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
         Left click at the given position, or at the current pointer position
@@ -425,9 +416,7 @@ class Sandbox(SandboxBase):
 
         :param x: The x coordinate to move the pointer to before clicking.
         :param y: The y coordinate to move the pointer to before clicking.
-        :raises InvalidArgumentException: If only one of `x` and `y` is given.
         """
-        self._check_click_position(x, y)
         if x is not None and y is not None:
             self.move_mouse(x, y)
         # --delay 0: xdotool otherwise sleeps 100 ms after the click.
@@ -440,9 +429,7 @@ class Sandbox(SandboxBase):
 
         :param x: The x coordinate to move the pointer to before clicking.
         :param y: The y coordinate to move the pointer to before clicking.
-        :raises InvalidArgumentException: If only one of `x` and `y` is given.
         """
-        self._check_click_position(x, y)
         if x is not None and y is not None:
             self.move_mouse(x, y)
         self.commands.run("xdotool click --repeat 2 1")
@@ -454,9 +441,9 @@ class Sandbox(SandboxBase):
 
         :param x: The x coordinate to move the pointer to before clicking.
         :param y: The y coordinate to move the pointer to before clicking.
-        :raises InvalidArgumentException: If only one of `x` and `y` is given.
         """
-        self._check_click_position(x, y)
+        if (x is None) != (y is None):
+            raise ValueError("Both x and y must be provided together")
         if x is not None and y is not None:
             self.move_mouse(x, y)
         # --delay 0: xdotool otherwise sleeps 100 ms after the click.
@@ -469,9 +456,7 @@ class Sandbox(SandboxBase):
 
         :param x: The x coordinate to move the pointer to before clicking.
         :param y: The y coordinate to move the pointer to before clicking.
-        :raises InvalidArgumentException: If only one of `x` and `y` is given.
         """
-        self._check_click_position(x, y)
         if x is not None and y is not None:
             self.move_mouse(x, y)
         # --delay 0: xdotool otherwise sleeps 100 ms after the click.

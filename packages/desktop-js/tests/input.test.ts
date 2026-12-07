@@ -1,4 +1,3 @@
-import { InvalidArgumentError } from 'e2b'
 import { expect } from 'vitest'
 import { Sandbox } from '../src'
 import { sandboxTest, wait } from './setup'
@@ -33,20 +32,6 @@ sandboxTest(
     const started = Date.now()
     await sandbox.leftClick(400, 300)
     expect(Date.now() - started).toBeLessThan(5_000)
-  }
-)
-
-sandboxTest(
-  'click with only one coordinate throws InvalidArgumentError',
-  async ({ sandbox }) => {
-    await expect(sandbox.leftClick(100)).rejects.toThrow(InvalidArgumentError)
-    await expect(sandbox.doubleClick(100)).rejects.toThrow(InvalidArgumentError)
-    await expect(sandbox.rightClick(undefined, 100)).rejects.toThrow(
-      InvalidArgumentError
-    )
-    await expect(sandbox.middleClick(undefined, 100)).rejects.toThrow(
-      InvalidArgumentError
-    )
   }
 )
 

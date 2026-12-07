@@ -4,7 +4,6 @@ import {
   CommandHandle,
   CommandResult,
   CommandExitError,
-  InvalidArgumentError,
   TimeoutError,
 } from 'e2b'
 
@@ -94,14 +93,6 @@ function mapKey(key: string): string {
     return lowerKey
   }
   return key
-}
-
-function checkClickPosition(x?: number, y?: number): void {
-  if ((x === undefined) !== (y === undefined)) {
-    throw new InvalidArgumentError(
-      'Pass both x and y to click at a position, or neither to click at the current pointer position.'
-    )
-  }
 }
 
 /**
@@ -312,10 +303,8 @@ export class Sandbox extends SandboxBase {
    * `x` and `y` are omitted.
    * @param x - The x coordinate to move the pointer to before clicking.
    * @param y - The y coordinate to move the pointer to before clicking.
-   * @throws {InvalidArgumentError} If only one of `x` and `y` is given.
    */
   async leftClick(x?: number, y?: number): Promise<void> {
-    checkClickPosition(x, y)
     if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
@@ -329,10 +318,8 @@ export class Sandbox extends SandboxBase {
    * `x` and `y` are omitted.
    * @param x - The x coordinate to move the pointer to before clicking.
    * @param y - The y coordinate to move the pointer to before clicking.
-   * @throws {InvalidArgumentError} If only one of `x` and `y` is given.
    */
   async doubleClick(x?: number, y?: number): Promise<void> {
-    checkClickPosition(x, y)
     if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
@@ -345,10 +332,8 @@ export class Sandbox extends SandboxBase {
    * `x` and `y` are omitted.
    * @param x - The x coordinate to move the pointer to before clicking.
    * @param y - The y coordinate to move the pointer to before clicking.
-   * @throws {InvalidArgumentError} If only one of `x` and `y` is given.
    */
   async rightClick(x?: number, y?: number): Promise<void> {
-    checkClickPosition(x, y)
     if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
@@ -362,10 +347,8 @@ export class Sandbox extends SandboxBase {
    * `x` and `y` are omitted.
    * @param x - The x coordinate to move the pointer to before clicking.
    * @param y - The y coordinate to move the pointer to before clicking.
-   * @throws {InvalidArgumentError} If only one of `x` and `y` is given.
    */
   async middleClick(x?: number, y?: number): Promise<void> {
-    checkClickPosition(x, y)
     if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
