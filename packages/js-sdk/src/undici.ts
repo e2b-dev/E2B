@@ -1,4 +1,4 @@
-import { compareVersions } from 'compare-versions'
+import { compareVersions } from './version'
 
 import { isReadableStreamLike, isRequestLike } from './is'
 import { dynamicImport, toDispatchableStream } from './utils'

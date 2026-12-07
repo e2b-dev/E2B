@@ -4,7 +4,7 @@ import {
   ConnectionConfig,
   ConnectionOpts,
 } from '../connectionConfig'
-import { compareVersions } from 'compare-versions'
+import { compareVersions } from '../version'
 import { ALL_TRAFFIC } from './network'
 import { iamTokenPlaceholders, validateIamTokenName } from './iam'
 import {
