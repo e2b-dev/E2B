@@ -1,5 +1,6 @@
 import logging
 import time
+from threading import Thread
 from re import search as re_search
 from shlex import quote as quote_string
 from typing import (
@@ -22,6 +23,7 @@ from e2b import (
     CommandResult,
     TimeoutException,
     CommandExitException,
+    InvalidArgumentException,
     SandboxIamOpts,
     SandboxLifecycle,
     SandboxNetworkOpts,
@@ -224,7 +226,6 @@ class Sandbox(SandboxBase):
     default_template = "desktop"
     __vnc_server: _VNCServer
     _last_xfce4_pid: Optional[str] = None
-    _last_screenshot_path: Optional[str] = None
     _display: str
 
     @classmethod
@@ -380,25 +381,53 @@ class Sandbox(SandboxBase):
         """
         Take a screenshot and return it in the specified format.
 
-        :param format: The format of the screenshot. Can be 'bytes', 'blob', or 'stream'.
+        The capture is written to a temporary file in the sandbox's `/tmp`, which is
+        deleted in the background once it has been read. The deletion is best-effort
+        and is not awaited, so the file can still exist for a moment after this returns.
+
+        :param format: The format of the screenshot. Can be 'bytes' or 'stream'.
         :returns: The screenshot in the specified format.
         """
         screenshot_path = f"/tmp/screenshot-{uuid4()}.png"
 
-        # Remove the previous screenshot in the same command instead of a separate
-        # files.remove call: two round trips per screenshot instead of three.
-        previous = self._last_screenshot_path
-        cleanup = f"rm -f -- {quote_string(previous)}; " if previous else ""
-        self.commands.run(f"{cleanup}scrot --pointer {screenshot_path}")
+        self.commands.run(f"scrot --pointer {screenshot_path}")
 
         file = self.files.read(screenshot_path, format=format)
-        self._last_screenshot_path = screenshot_path
+        # Cleanup of the temporary file is best-effort: it must not block the returned
+        # file (which may be an unconsumed stream) and must not raise if the sandbox is
+        # already gone. A daemon thread never delays interpreter exit.
+        Thread(
+            target=self._remove_quietly,
+            args=(screenshot_path,),
+            name="e2b-desktop-screenshot-cleanup",
+            daemon=True,
+        ).start()
         return file
+
+    def _remove_quietly(self, path: str) -> None:
+        try:
+            self.files.remove(path)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _check_click_position(x: Optional[int], y: Optional[int]) -> None:
+        if (x is None) != (y is None):
+            raise InvalidArgumentException(
+                "Pass both x and y to click at a position, or neither to click "
+                "at the current pointer position."
+            )
 
     def left_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
-        Left click on the mouse position.
+        Left click at the given position, or at the current pointer position
+        when `x` and `y` are omitted.
+
+        :param x: The x coordinate to move the pointer to before clicking.
+        :param y: The y coordinate to move the pointer to before clicking.
+        :raises InvalidArgumentException: If only one of `x` and `y` is given.
         """
+        self._check_click_position(x, y)
         if x is not None and y is not None:
             self.move_mouse(x, y)
         # --delay 0: xdotool otherwise sleeps 100 ms after the click.
@@ -406,18 +435,28 @@ class Sandbox(SandboxBase):
 
     def double_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
-        Double left click on the mouse position.
+        Double left click at the given position, or at the current pointer position
+        when `x` and `y` are omitted.
+
+        :param x: The x coordinate to move the pointer to before clicking.
+        :param y: The y coordinate to move the pointer to before clicking.
+        :raises InvalidArgumentException: If only one of `x` and `y` is given.
         """
+        self._check_click_position(x, y)
         if x is not None and y is not None:
             self.move_mouse(x, y)
         self.commands.run("xdotool click --repeat 2 1")
 
     def right_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
-        Right click on the mouse position.
+        Right click at the given position, or at the current pointer position
+        when `x` and `y` are omitted.
+
+        :param x: The x coordinate to move the pointer to before clicking.
+        :param y: The y coordinate to move the pointer to before clicking.
+        :raises InvalidArgumentException: If only one of `x` and `y` is given.
         """
-        if (x is None) != (y is None):
-            raise ValueError("Both x and y must be provided together")
+        self._check_click_position(x, y)
         if x is not None and y is not None:
             self.move_mouse(x, y)
         # --delay 0: xdotool otherwise sleeps 100 ms after the click.
@@ -425,8 +464,14 @@ class Sandbox(SandboxBase):
 
     def middle_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
-        Middle click on the mouse position.
+        Middle click at the given position, or at the current pointer position
+        when `x` and `y` are omitted.
+
+        :param x: The x coordinate to move the pointer to before clicking.
+        :param y: The y coordinate to move the pointer to before clicking.
+        :raises InvalidArgumentException: If only one of `x` and `y` is given.
         """
+        self._check_click_position(x, y)
         if x is not None and y is not None:
             self.move_mouse(x, y)
         # --delay 0: xdotool otherwise sleeps 100 ms after the click.

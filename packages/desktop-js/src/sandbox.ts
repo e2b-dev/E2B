@@ -4,6 +4,7 @@ import {
   CommandHandle,
   CommandResult,
   CommandExitError,
+  InvalidArgumentError,
   TimeoutError,
 } from 'e2b'
 
@@ -93,6 +94,14 @@ function mapKey(key: string): string {
     return lowerKey
   }
   return key
+}
+
+function checkClickPosition(x?: number, y?: number): void {
+  if ((x === undefined) !== (y === undefined)) {
+    throw new InvalidArgumentError(
+      'Pass both x and y to click at a position, or neither to click at the current pointer position.'
+    )
+  }
 }
 
 /**
@@ -248,24 +257,40 @@ export class Sandbox extends SandboxBase {
   }
 
   /**
-   * Take a screenshot and save it to the given name.
+   * Take a screenshot.
+   *
+   * The capture is written to a temporary file in the sandbox's `/tmp`, which is
+   * deleted in the background once it has been read. The deletion is best-effort
+   * and is not awaited, so the file can still exist for a moment after this returns.
    * @param format - The format of the screenshot.
    * @returns A Uint8Array bytes representation of the screenshot.
    */
   async screenshot(): Promise<Uint8Array>
   /**
-   * Take a screenshot and save it to the given name.
+   * Take a screenshot.
+   *
+   * The capture is written to a temporary file in the sandbox's `/tmp`, which is
+   * deleted in the background once it has been read. The deletion is best-effort
+   * and is not awaited, so the file can still exist for a moment after this returns.
    * @param format - The format of the screenshot.
    * @returns A Uint8Array bytes representation of the screenshot.
    */
   async screenshot(format: 'bytes'): Promise<Uint8Array>
   /**
-   * Take a screenshot and save it to the given name.
+   * Take a screenshot.
+   *
+   * The capture is written to a temporary file in the sandbox's `/tmp`, which is
+   * deleted in the background once it has been read. The deletion is best-effort
+   * and is not awaited, so the file can still exist for a moment after this returns.
    * @returns A Blob representation of the screenshot.
    */
   async screenshot(format: 'blob'): Promise<Blob>
   /**
-   * Take a screenshot and save it to the given name.
+   * Take a screenshot.
+   *
+   * The capture is written to a temporary file in the sandbox's `/tmp`, which is
+   * deleted in the background once it has been read. The deletion is best-effort
+   * and is not awaited, so the file can still exist for a moment after this returns.
    * @returns A ReadableStream of bytes representation of the screenshot.
    */
   async screenshot(format: 'stream'): Promise<ReadableStream<Uint8Array>>
@@ -283,9 +308,14 @@ export class Sandbox extends SandboxBase {
   }
 
   /**
-   * Left click on the mouse position.
+   * Left click at the given position, or at the current pointer position when
+   * `x` and `y` are omitted.
+   * @param x - The x coordinate to move the pointer to before clicking.
+   * @param y - The y coordinate to move the pointer to before clicking.
+   * @throws {InvalidArgumentError} If only one of `x` and `y` is given.
    */
   async leftClick(x?: number, y?: number): Promise<void> {
+    checkClickPosition(x, y)
     if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
@@ -295,9 +325,14 @@ export class Sandbox extends SandboxBase {
   }
 
   /**
-   * Double left click on the mouse position.
+   * Double left click at the given position, or at the current pointer position when
+   * `x` and `y` are omitted.
+   * @param x - The x coordinate to move the pointer to before clicking.
+   * @param y - The y coordinate to move the pointer to before clicking.
+   * @throws {InvalidArgumentError} If only one of `x` and `y` is given.
    */
   async doubleClick(x?: number, y?: number): Promise<void> {
+    checkClickPosition(x, y)
     if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
@@ -306,9 +341,14 @@ export class Sandbox extends SandboxBase {
   }
 
   /**
-   * Right click on the mouse position.
+   * Right click at the given position, or at the current pointer position when
+   * `x` and `y` are omitted.
+   * @param x - The x coordinate to move the pointer to before clicking.
+   * @param y - The y coordinate to move the pointer to before clicking.
+   * @throws {InvalidArgumentError} If only one of `x` and `y` is given.
    */
   async rightClick(x?: number, y?: number): Promise<void> {
+    checkClickPosition(x, y)
     if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
@@ -318,9 +358,14 @@ export class Sandbox extends SandboxBase {
   }
 
   /**
-   * Middle click on the mouse position.
+   * Middle click at the given position, or at the current pointer position when
+   * `x` and `y` are omitted.
+   * @param x - The x coordinate to move the pointer to before clicking.
+   * @param y - The y coordinate to move the pointer to before clicking.
+   * @throws {InvalidArgumentError} If only one of `x` and `y` is given.
    */
   async middleClick(x?: number, y?: number): Promise<void> {
+    checkClickPosition(x, y)
     if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
