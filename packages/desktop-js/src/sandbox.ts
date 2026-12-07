@@ -87,7 +87,12 @@ function mapKey(key: string): string {
   if (lowerKey in KEYS) {
     return KEYS[lowerKey as keyof typeof KEYS]
   }
-  return lowerKey
+  // Single characters keep the lowercase behaviour ("A" types "a"); longer names are
+  // X keysyms, which are case-sensitive ("Return", "KP_Enter"), so pass them through.
+  if (key.length === 1) {
+    return lowerKey
+  }
+  return key
 }
 
 /**
@@ -281,18 +286,19 @@ export class Sandbox extends SandboxBase {
    * Left click on the mouse position.
    */
   async leftClick(x?: number, y?: number): Promise<void> {
-    if (x && y) {
+    if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
 
-    await this.commands.run('xdotool click 1')
+    // --delay 0: xdotool otherwise sleeps 100 ms after the click.
+    await this.commands.run('xdotool click --delay 0 1')
   }
 
   /**
    * Double left click on the mouse position.
    */
   async doubleClick(x?: number, y?: number): Promise<void> {
-    if (x && y) {
+    if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
 
@@ -303,22 +309,24 @@ export class Sandbox extends SandboxBase {
    * Right click on the mouse position.
    */
   async rightClick(x?: number, y?: number): Promise<void> {
-    if (x && y) {
+    if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
 
-    await this.commands.run('xdotool click 3')
+    // --delay 0: xdotool otherwise sleeps 100 ms after the click.
+    await this.commands.run('xdotool click --delay 0 3')
   }
 
   /**
    * Middle click on the mouse position.
    */
   async middleClick(x?: number, y?: number): Promise<void> {
-    if (x && y) {
+    if (x !== undefined && y !== undefined) {
       await this.moveMouse(x, y)
     }
 
-    await this.commands.run('xdotool click 2')
+    // --delay 0: xdotool otherwise sleeps 100 ms after the click.
+    await this.commands.run('xdotool click --delay 0 2')
   }
 
   /**
@@ -340,7 +348,10 @@ export class Sandbox extends SandboxBase {
    * @param y - The y coordinate.
    */
   async moveMouse(x: number, y: number): Promise<void> {
-    await this.commands.run(`xdotool mousemove --sync ${x} ${y}`)
+    // No --sync: it waits for a motion event, which never comes when the pointer is
+    // already at (x, y), and then times out after ~15 s. mousemove returns after the X
+    // server has applied the move, so a following click lands at the new position.
+    await this.commands.run(`xdotool mousemove ${x} ${y}`)
   }
 
   /**

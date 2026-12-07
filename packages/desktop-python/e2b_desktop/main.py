@@ -93,7 +93,11 @@ def map_key(key: str) -> str:
     lower_key = key.lower()
     if lower_key in KEYS:
         return KEYS[lower_key]
-    return lower_key
+    # Single characters keep the lowercase behaviour ("A" types "a"); longer names are
+    # X keysyms, which are case-sensitive ("Return", "KP_Enter"), so pass them through.
+    if len(key) == 1:
+        return lower_key
+    return key
 
 
 class _VNCServer:
@@ -220,6 +224,7 @@ class Sandbox(SandboxBase):
     default_template = "desktop"
     __vnc_server: _VNCServer
     _last_xfce4_pid: Optional[str] = None
+    _last_screenshot_path: Optional[str] = None
     _display: str
 
     @classmethod
@@ -380,45 +385,52 @@ class Sandbox(SandboxBase):
         """
         screenshot_path = f"/tmp/screenshot-{uuid4()}.png"
 
-        self.commands.run(f"scrot --pointer {screenshot_path}")
+        # Remove the previous screenshot in the same command instead of a separate
+        # files.remove call: two round trips per screenshot instead of three.
+        previous = self._last_screenshot_path
+        cleanup = f"rm -f -- {quote_string(previous)}; " if previous else ""
+        self.commands.run(f"{cleanup}scrot --pointer {screenshot_path}")
 
         file = self.files.read(screenshot_path, format=format)
-        self.files.remove(screenshot_path)
+        self._last_screenshot_path = screenshot_path
         return file
 
     def left_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
         Left click on the mouse position.
         """
-        if x and y:
+        if x is not None and y is not None:
             self.move_mouse(x, y)
-        self.commands.run("xdotool click 1")
+        # --delay 0: xdotool otherwise sleeps 100 ms after the click.
+        self.commands.run("xdotool click --delay 0 1")
 
     def double_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
         Double left click on the mouse position.
         """
-        if x and y:
+        if x is not None and y is not None:
             self.move_mouse(x, y)
         self.commands.run("xdotool click --repeat 2 1")
 
     def right_click(self, x: Optional[int] = None, y: Optional[int] = None):
-        if (x is None) != (y is None):
-            raise ValueError("Both x and y must be provided together")
         """
         Right click on the mouse position.
         """
-        if x and y:
+        if (x is None) != (y is None):
+            raise ValueError("Both x and y must be provided together")
+        if x is not None and y is not None:
             self.move_mouse(x, y)
-        self.commands.run("xdotool click 3")
+        # --delay 0: xdotool otherwise sleeps 100 ms after the click.
+        self.commands.run("xdotool click --delay 0 3")
 
     def middle_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
         Middle click on the mouse position.
         """
-        if x and y:
+        if x is not None and y is not None:
             self.move_mouse(x, y)
-        self.commands.run("xdotool click 2")
+        # --delay 0: xdotool otherwise sleeps 100 ms after the click.
+        self.commands.run("xdotool click --delay 0 2")
 
     def scroll(self, direction: Literal["up", "down"] = "down", amount: int = 1):
         """
@@ -438,7 +450,10 @@ class Sandbox(SandboxBase):
         :param x: The x coordinate.
         :param y: The y coordinate.
         """
-        self.commands.run(f"xdotool mousemove --sync {x} {y}")
+        # No --sync: it waits for a motion event, which never comes when the pointer is
+        # already at (x, y), and then times out after ~15 s. mousemove returns after the X
+        # server has applied the move, so a following click lands at the new position.
+        self.commands.run(f"xdotool mousemove {x} {y}")
 
     def mouse_press(self, button: Literal["left", "right", "middle"] = "left"):
         """
