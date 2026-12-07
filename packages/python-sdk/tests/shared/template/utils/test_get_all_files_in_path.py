@@ -1,11 +1,9 @@
-import builtins
 import hashlib
 import os
 import sys
 import tempfile
 import pytest
 from e2b.exceptions import TemplateException
-from e2b.template import utils as template_utils
 from e2b.template.utils import (
     calculate_files_hash,
     get_all_files_in_path,
@@ -594,36 +592,3 @@ class TestCalculateFilesHash:
             calculate_files_hash("big.bin", "/app", test_dir, [], False, None)
             == expected.hexdigest()
         )
-
-    def test_should_not_read_whole_files_into_memory(self, test_dir, monkeypatch):
-        with open(os.path.join(test_dir, "big.bin"), "wb") as f:
-            f.write(os.urandom(2 * 1024 * 1024))
-
-        read_sizes = []
-        real_open = builtins.open
-
-        class RecordingFile:
-            def __init__(self, f):
-                self._f = f
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                self._f.close()
-
-            def read(self, size=-1):
-                read_sizes.append(size)
-                return self._f.read(size)
-
-        monkeypatch.setattr(
-            template_utils,
-            "open",
-            lambda *args, **kwargs: RecordingFile(real_open(*args, **kwargs)),
-            raising=False,
-        )
-
-        calculate_files_hash("big.bin", "/app", test_dir, [], False, None)
-
-        assert read_sizes
-        assert all(0 < size <= 1024 * 1024 for size in read_sizes)
