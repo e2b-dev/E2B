@@ -17,7 +17,7 @@ const INVALID_SECRET_NAME_CHARS = /[{}\p{Cc}]/u
 function validateSecretName(name: string): void {
   if (name.length === 0 || INVALID_SECRET_NAME_CHARS.test(name)) {
     throw new InvalidArgumentError(
-      `secret name ${JSON.stringify(name)} is not usable: a secret name cannot be empty or contain '{', '}' or control characters, because it is interpolated into the '\${e2b.secrets.<name>}' placeholder the runtime resolves.`
+      `secret name is not usable: a secret name cannot be empty or contain '{', '}' or control characters, because it is interpolated into the '\${e2b.secrets.<name>}' placeholder the runtime resolves.`
     )
   }
 }
@@ -50,6 +50,19 @@ export interface SecretInfo {
    * Time when the secret was last updated.
    */
   updatedAt: Date
+  /**
+   * Whether the secret uses a randomized placeholder. Undefined when the API
+   * does not report it.
+   */
+  randomizedPlaceholder?: boolean
+  /**
+   * String that stands for the secret in sandbox environment variables and
+   * network rule headers. Returned by {@link Secret.create} and, for a caller
+   * with write access, by {@link Secret.getInfo} and {@link Secret.list}.
+   * Treat a randomized placeholder like a credential: logging or serializing
+   * a `SecretInfo` (`console.log`, `JSON.stringify`) includes it.
+   */
+  placeholder?: string
 }
 
 /**
@@ -60,6 +73,14 @@ export interface SecretCreateOpts extends ConnectionOpts {
    * Customer metadata to store with the secret.
    */
   metadata?: Record<string, string>
+  /**
+   * Give the secret a randomized placeholder instead of its name reference.
+   * The secret resolves only through that placeholder, which updates cannot
+   * change. It is returned with the created secret.
+   *
+   * @default false
+   */
+  randomizedPlaceholder?: boolean
 }
 
 /**
@@ -76,7 +97,15 @@ export interface SecretUpdateOpts extends ConnectionOpts {
 /**
  * Options for getting information about a secret.
  */
-export type SecretGetInfoOpts = ConnectionOpts
+export interface SecretGetInfoOpts extends ConnectionOpts {
+  /**
+   * Whether to include the secret's placeholder. When omitted, the API
+   * includes it for a caller with write access. `false` returns metadata
+   * only. `true` requires write access and fails when the placeholder is
+   * unavailable.
+   */
+  includePlaceholder?: boolean
+}
 
 /**
  * Options for checking whether a secret exists.
@@ -115,6 +144,8 @@ function convertSecretInfo(
     metadata: secret.metadata ?? {},
     createdAt: new Date(secret.createdAt),
     updatedAt: new Date(secret.updatedAt),
+    randomizedPlaceholder: secret.randomizedPlaceholder,
+    placeholder: secret.placeholder,
   }
 }
 
@@ -210,6 +241,7 @@ export class Secret extends ClientFactory {
         name,
         value,
         metadata: apiOpts?.metadata,
+        randomizedPlaceholder: apiOpts?.randomizedPlaceholder,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
     })
@@ -278,10 +310,10 @@ export class Secret extends ClientFactory {
    * Get a secret's metadata.
    *
    * @param secret secret ID or name.
-   * @param opts connection options.
+   * @param opts connection options and `includePlaceholder`.
    *
    * @returns the secret's ID, name, current version, metadata, and creation
-   * and update times.
+   * and update times, plus its placeholder for a caller with write access.
    */
   static async getInfo(
     secret: string,
@@ -295,6 +327,9 @@ export class Secret extends ClientFactory {
       params: {
         path: {
           secretID: secret,
+        },
+        query: {
+          includePlaceholder: opts?.includePlaceholder,
         },
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
@@ -397,27 +432,56 @@ export class Secret extends ClientFactory {
   }
 
   /**
-   * Format a placeholder that the runtime resolves to the secret's current
+   * Get the placeholder that the runtime resolves to the secret's current
    * value.
    *
-   * This is a local formatting helper and makes no network call — it does
-   * not check whether the named secret exists. An unknown reference fails
-   * server-side when the placeholder is resolved.
+   * Given a {@link SecretInfo}, uses its `placeholder` when present. Otherwise,
+   * or given a secret name, falls back to the name reference,
+   * `${e2b.secrets.<name>}`. A {@link SecretInfo} falls back only when its
+   * `randomizedPlaceholder` is `false`, since a secret with a randomized
+   * placeholder does not resolve through its name.
    *
-   * @param secret secret name.
+   * This makes no network call.
+   *
+   * @param secret secret info returned by {@link Secret.create},
+   * {@link Secret.update}, {@link Secret.getInfo} or {@link Secret.list}, or
+   * a secret name.
    *
    * @returns placeholder string resolving to the secret's value.
    *
+   * @throws {InvalidArgumentError} if `secret.placeholder` is missing and the
+   * secret uses a randomized placeholder or does not report whether it does,
+   * or if the secret name is invalid.
+   *
    * @example
    * ```ts
-   * Secret.fill('openai-api-key')
-   * // '${e2b.secrets.openai-api-key}'
+   * const secret = await Secret.create('openai-api-key', 'sk-...', {
+   *   randomizedPlaceholder: true,
+   * })
+   * Secret.fill(secret)
+   * // '${e2b.secrets.v2.<random>}'
    * ```
    */
-  static fill(secret: string): string {
-    validateSecretName(secret)
+  static fill(secret: string | SecretInfo): string {
+    if (typeof secret === 'string') {
+      validateSecretName(secret)
 
-    return `\${e2b.secrets.${secret}}`
+      return `\${e2b.secrets.${secret}}`
+    }
+
+    if (secret.placeholder) {
+      return secret.placeholder
+    }
+
+    if (secret.randomizedPlaceholder !== false) {
+      throw new InvalidArgumentError(
+        `secret ${JSON.stringify(secret.name)} has no placeholder in this SecretInfo, and it may not resolve through its name. Get it with Secret.getInfo(${JSON.stringify(secret.secretId)}).`
+      )
+    }
+
+    validateSecretName(secret.name)
+
+    return `\${e2b.secrets.${secret.name}}`
   }
 
   /**
