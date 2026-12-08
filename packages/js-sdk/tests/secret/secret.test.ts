@@ -283,6 +283,19 @@ describe('Secret.fill', () => {
     expect(() => Secret.fill(info)).toThrow(InvalidArgumentError)
   })
 
+  it('should throw when the placeholder mode is not reported', () => {
+    const info: SecretInfo = {
+      secretId: 'sec_1',
+      name: 'random-key',
+      version: 1,
+      metadata: {},
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }
+
+    expect(() => Secret.fill(info)).toThrow(InvalidArgumentError)
+  })
+
   it('should keep a placeholder passed as a name out of the error', () => {
     const placeholder = '${e2b.secrets.v2.abc123}'
 
@@ -300,6 +313,7 @@ describe('Secret.fill', () => {
         metadata: {},
         createdAt: new Date(),
         updatedAt: new Date(),
+        randomizedPlaceholder: false,
       }
       expect(() => Secret.fill(info)).toThrow(InvalidArgumentError)
       expect(() => Secret.fill(name)).toThrow(InvalidArgumentError)

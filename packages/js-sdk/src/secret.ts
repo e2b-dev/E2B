@@ -343,7 +343,7 @@ export class Secret extends ClientFactory {
    * Check whether a secret exists.
    *
    * @param secret secret ID or name.
-   * @param opts connection options and `includePlaceholder`.
+   * @param opts connection options.
    *
    * @returns `true` if the secret exists, `false` otherwise.
    */
@@ -366,7 +366,7 @@ export class Secret extends ClientFactory {
    * Destroy a secret, making all its versions inaccessible.
    *
    * @param secret secret ID or name.
-   * @param opts connection options and `includePlaceholder`.
+   * @param opts connection options.
    *
    * @returns `true` if the secret was destroyed, `false` if it was not found.
    */
@@ -405,8 +405,9 @@ export class Secret extends ClientFactory {
    *
    * Given a {@link SecretInfo}, uses its `placeholder` when present. Otherwise,
    * or given a secret name, falls back to the name reference,
-   * `${e2b.secrets.<name>}`, which a secret with a randomized placeholder does
-   * not resolve through.
+   * `${e2b.secrets.<name>}`. A {@link SecretInfo} falls back only when its
+   * `randomizedPlaceholder` is `false`, since a secret with a randomized
+   * placeholder does not resolve through its name.
    *
    * This makes no network call.
    *
@@ -416,8 +417,9 @@ export class Secret extends ClientFactory {
    *
    * @returns placeholder string resolving to the secret's value.
    *
-   * @throws {InvalidArgumentError} if the secret uses a randomized placeholder
-   * but `secret.placeholder` is missing, or if the secret name is invalid.
+   * @throws {InvalidArgumentError} if `secret.placeholder` is missing and the
+   * secret uses a randomized placeholder or does not report whether it does,
+   * or if the secret name is invalid.
    *
    * @example
    * ```ts
@@ -439,9 +441,9 @@ export class Secret extends ClientFactory {
       return secret.placeholder
     }
 
-    if (secret.randomizedPlaceholder) {
+    if (secret.randomizedPlaceholder !== false) {
       throw new InvalidArgumentError(
-        `secret ${JSON.stringify(secret.name)} uses a randomized placeholder, which this SecretInfo does not carry. Get it with Secret.getInfo(${JSON.stringify(secret.secretId)}).`
+        `secret ${JSON.stringify(secret.name)} has no placeholder in this SecretInfo, and it may not resolve through its name. Get it with Secret.getInfo(${JSON.stringify(secret.secretId)}).`
       )
     }
 

@@ -291,8 +291,29 @@ def test_fill_invalid_name_raises(name):
         metadata={},
         created_at=now,
         updated_at=now,
+        randomized_placeholder=False,
     )
     with pytest.raises(InvalidArgumentException):
         AsyncSecret.fill(info)
     with pytest.raises(InvalidArgumentException):
         AsyncSecret.fill(name)
+
+
+def test_fill_unreported_placeholder_mode_raises():
+    now = datetime.now(timezone.utc)
+    info = SecretInfo(
+        secret_id="sec_1",
+        name="random-key",
+        version=1,
+        metadata={},
+        created_at=now,
+        updated_at=now,
+    )
+    with pytest.raises(InvalidArgumentException):
+        AsyncSecret.fill(info)
+
+
+@pytest.mark.parametrize("value", [None, 1])
+def test_fill_non_secret_raises(value):
+    with pytest.raises(InvalidArgumentException):
+        AsyncSecret.fill(value)

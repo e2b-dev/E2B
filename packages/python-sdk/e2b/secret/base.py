@@ -42,8 +42,9 @@ class SecretBase(ClientFactory):
 
         Given a ``SecretInfo``, uses its ``placeholder`` when present.
         Otherwise, or given a secret name, falls back to the name reference,
-        ``${e2b.secrets.<name>}``, which a secret with a randomized
-        placeholder does not resolve through.
+        ``${e2b.secrets.<name>}``. A ``SecretInfo`` falls back only when its
+        ``randomized_placeholder`` is ``False``, since a secret with a
+        randomized placeholder does not resolve through its name.
 
         This makes no network call.
 
@@ -52,8 +53,10 @@ class SecretBase(ClientFactory):
 
         :return: Placeholder string resolving to the secret's value.
 
-        :raises InvalidArgumentException: If the secret uses a randomized
-            placeholder but ``placeholder`` is missing, or the name is invalid.
+        :raises InvalidArgumentException: If ``placeholder`` is missing and
+            the secret uses a randomized placeholder or does not report whether
+            it does, if the name is invalid, or if ``secret`` is neither a
+            ``str`` nor a ``SecretInfo``.
 
         Example:
         ```python
@@ -66,13 +69,18 @@ class SecretBase(ClientFactory):
             _validate_secret_name(secret)
             return f"${{e2b.secrets.{secret}}}"
 
+        if not isinstance(secret, SecretInfo):
+            raise InvalidArgumentException(
+                "secret must be a secret name or a SecretInfo."
+            )
+
         if secret.placeholder:
             return secret.placeholder
 
-        if secret.randomized_placeholder:
+        if secret.randomized_placeholder is not False:
             raise InvalidArgumentException(
-                f"secret {secret.name!r} uses a randomized placeholder, which "
-                "this SecretInfo does not carry. Get it with "
+                f"secret {secret.name!r} has no placeholder in this SecretInfo, "
+                "and it may not resolve through its name. Get it with "
                 f"Secret.get_info({secret.secret_id!r})."
             )
 
