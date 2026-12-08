@@ -8,15 +8,18 @@ from ...client import AuthenticatedClient, Client
 from ...models.error import Error
 from ...models.sandbox_fork_request import SandboxForkRequest
 from ...models.sandbox_fork_result import SandboxForkResult
-from ...types import Response
+from ...types import UNSET, Response, Unset
 
 
 def _get_kwargs(
     sandbox_id: str,
     *,
     body: SandboxForkRequest,
+    idempotency_key: Union[Unset, str] = UNSET,
 ) -> dict[str, Any]:
     headers: dict[str, Any] = {}
+    if not isinstance(idempotency_key, Unset):
+        headers["Idempotency-Key"] = idempotency_key
 
     _kwargs: dict[str, Any] = {
         "method": "post",
@@ -43,10 +46,18 @@ def _parse_response(
             response_201.append(response_201_item)
 
         return response_201
+    if response.status_code == 400:
+        response_400 = Error.from_dict(response.json())
+
+        return response_400
     if response.status_code == 401:
         response_401 = Error.from_dict(response.json())
 
         return response_401
+    if response.status_code == 403:
+        response_403 = Error.from_dict(response.json())
+
+        return response_403
     if response.status_code == 404:
         response_404 = Error.from_dict(response.json())
 
@@ -55,6 +66,14 @@ def _parse_response(
         response_409 = Error.from_dict(response.json())
 
         return response_409
+    if response.status_code == 413:
+        response_413 = Error.from_dict(response.json())
+
+        return response_413
+    if response.status_code == 422:
+        response_422 = Error.from_dict(response.json())
+
+        return response_422
     if response.status_code == 429:
         response_429 = Error.from_dict(response.json())
 
@@ -89,6 +108,7 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     body: SandboxForkRequest,
+    idempotency_key: Union[Unset, str] = UNSET,
 ) -> Response[Union[Error, list["SandboxForkResult"]]]:
     """Fork sandbox
 
@@ -100,6 +120,7 @@ def sync_detailed(
 
     Args:
         sandbox_id (str):
+        idempotency_key (Union[Unset, str]):
         body (SandboxForkRequest):
 
     Raises:
@@ -113,6 +134,7 @@ def sync_detailed(
     kwargs = _get_kwargs(
         sandbox_id=sandbox_id,
         body=body,
+        idempotency_key=idempotency_key,
     )
 
     response = client.get_httpx_client().request(
@@ -127,6 +149,7 @@ def sync(
     *,
     client: AuthenticatedClient,
     body: SandboxForkRequest,
+    idempotency_key: Union[Unset, str] = UNSET,
 ) -> Optional[Union[Error, list["SandboxForkResult"]]]:
     """Fork sandbox
 
@@ -138,6 +161,7 @@ def sync(
 
     Args:
         sandbox_id (str):
+        idempotency_key (Union[Unset, str]):
         body (SandboxForkRequest):
 
     Raises:
@@ -152,6 +176,7 @@ def sync(
         sandbox_id=sandbox_id,
         client=client,
         body=body,
+        idempotency_key=idempotency_key,
     ).parsed
 
 
@@ -160,6 +185,7 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     body: SandboxForkRequest,
+    idempotency_key: Union[Unset, str] = UNSET,
 ) -> Response[Union[Error, list["SandboxForkResult"]]]:
     """Fork sandbox
 
@@ -171,6 +197,7 @@ async def asyncio_detailed(
 
     Args:
         sandbox_id (str):
+        idempotency_key (Union[Unset, str]):
         body (SandboxForkRequest):
 
     Raises:
@@ -184,6 +211,7 @@ async def asyncio_detailed(
     kwargs = _get_kwargs(
         sandbox_id=sandbox_id,
         body=body,
+        idempotency_key=idempotency_key,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -196,6 +224,7 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     body: SandboxForkRequest,
+    idempotency_key: Union[Unset, str] = UNSET,
 ) -> Optional[Union[Error, list["SandboxForkResult"]]]:
     """Fork sandbox
 
@@ -207,6 +236,7 @@ async def asyncio(
 
     Args:
         sandbox_id (str):
+        idempotency_key (Union[Unset, str]):
         body (SandboxForkRequest):
 
     Raises:
@@ -222,5 +252,6 @@ async def asyncio(
             sandbox_id=sandbox_id,
             client=client,
             body=body,
+            idempotency_key=idempotency_key,
         )
     ).parsed

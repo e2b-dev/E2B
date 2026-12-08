@@ -279,7 +279,26 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /**
+                     * @description Optional team-scoped key for retrying the request. Use 1 to 255 lowercase ASCII letters,
+                     *     digits, or hyphens (a-z, 0-9, -), such as a lowercase UUID. The HTTP method, path, query,
+                     *     and request content identify the request. When idempotency is enabled, a matching retry of
+                     *     a completed request replays its status and body, including the IDs of any resources it
+                     *     created, without repeating the operation. A failure explicitly classified as safe to retry
+                     *     (Should-Retry: true) permits a fresh attempt with the same key and request. Only one
+                     *     attempt can run at a time. A different request returns 409 with error_code
+                     *     idempotency_request_mismatch. A matching request whose original has no recorded response
+                     *     yet and is within its expected response window returns 409 with error_code
+                     *     idempotency_in_progress. A matching request whose original has no recorded response and
+                     *     whose expected response deadline has passed or is unknown returns 422 with error_code
+                     *     idempotency_outcome_unknown. These conflicts and unknown outcomes do not execute the
+                     *     request again. If the key's record is unavailable or idempotency is misconfigured, the
+                     *     request returns 503; Should-Retry tells whether to retry with the same key. After the
+                     *     retention period expires, the key can start a new operation.
+                     */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
                 path: {
                     sandboxID: components["parameters"]["sandboxID"];
                 };
@@ -300,12 +319,87 @@ export interface paths {
                         "application/json": components["schemas"]["SandboxForkResult"][];
                     };
                 };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 401: components["responses"]["401"];
-                404: components["responses"]["404"];
-                409: components["responses"]["409"];
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sandbox not found */
+                404: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The sandbox is paused or in a state that cannot be forked */
+                409: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request body exceeds the size limit */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The matching original request has no recorded response and its expected response deadline has passed or is unknown (error_code idempotency_outcome_unknown); this request was not executed again */
+                422: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 429: components["responses"]["429"];
-                500: components["responses"]["500"];
-                503: components["responses"]["503"];
+                /** @description Server error. Unclassified checkpoint failures omit Should-Retry and are replay-only because their outcome is uncertain. */
+                500: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Service unavailable. A draining API refuses before side effects and permits retry; a node checkpoint refusal follows a committed snapshot build and is replay-only. */
+                503: {
+                    headers: {
+                        "Should-Retry": components["headers"]["ShouldRetry"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -3328,7 +3422,7 @@ export interface components {
             cpuCount?: components["schemas"]["CPUCount"];
             /** @description Defaults to true. When false and the sandbox is paused, resume from disk state only: the sandbox cold-boots fresh and any memory in the snapshot is ignored, never modified or deleted. Disk state has crash-recovery semantics — writes not flushed before the pause may be lost. A no-op for snapshots that contain no memory. Rejected with an error in environments where this capability is not enabled, never silently downgraded to a memory restore. A snapshot taken while the sandbox guest agent was not responding (envdUnresponsiveAtPause) can only be resumed this way, and needs no enablement. */
             memory?: boolean;
-            /** @description Memory for the sandbox in MiB when this connect resumes it, from its memory snapshot or by cold-booting (memory false). Defaults to the memory the sandbox had when it was paused; at least that, and at most the template's maxMemoryMB, in steps of 128 MiB above its memoryMB. A sandbox that is already running keeps its size and the field is ignored. For a paused sandbox, a size the snapshot or the team cannot take is refused with 400; a size it can take applies only when this connect resumes the sandbox, and is ignored when another request is already resuming it. The response's memoryMB reports the size the sandbox runs with. */
+            /** @description Memory for the sandbox in MiB when this connect resumes it, from its memory snapshot or by cold-booting (memory false). Defaults to the memory the sandbox had when it was paused; at most the template's maxMemoryMB, in steps of 128 MiB above its memoryMB. A size below the one the sandbox paused with, down to the template's memoryMB, is accepted only where resuming with less memory is enabled, and is best effort: the sandbox may keep more memory than asked for, never less. A sandbox that is already running keeps its size and the field is ignored. For a paused sandbox, a size the snapshot or the team cannot take is refused with 400; a size it can take applies only when this connect resumes the sandbox, and is ignored when another request is already resuming it. The response's memoryMB reports the size the sandbox runs with. */
             memoryMB?: components["schemas"]["MemoryMB"];
             /**
              * Format: int32
@@ -3589,7 +3683,7 @@ export interface components {
             cpuCount?: components["schemas"]["CPUCount"];
             /** @description Defaults to true. When false, resume from disk state only: the sandbox cold-boots fresh and any memory in the snapshot is ignored, never modified or deleted. Disk state has crash-recovery semantics — writes not flushed before the pause may be lost. A no-op for snapshots that contain no memory. Rejected with an error in environments where this capability is not enabled, never silently downgraded to a memory restore. A snapshot taken while the sandbox guest agent was not responding (envdUnresponsiveAtPause) can only be resumed this way, and needs no enablement. */
             memory?: boolean;
-            /** @description Memory for the resumed sandbox in MiB. Defaults to the memory the sandbox had when it was paused; at least that, and at most the template's maxMemoryMB, in steps of 128 MiB above its memoryMB. */
+            /** @description Memory for the resumed sandbox in MiB. Defaults to the memory the sandbox had when it was paused; at most the template's maxMemoryMB, in steps of 128 MiB above its memoryMB. A size below the one the sandbox paused with, down to the template's memoryMB, is accepted only where resuming with less memory is enabled, and is refused with 400 elsewhere. It is best effort: the sandbox may keep more memory than asked for, never less, and the response's memoryMB reports the size it kept. */
             memoryMB?: components["schemas"]["MemoryMB"];
             /**
              * Format: int32
@@ -3613,7 +3707,7 @@ export interface components {
             /** @description Access token used for envd communication */
             envdAccessToken?: string;
             envdVersion: components["schemas"]["EnvdVersion"];
-            /** @description Memory the sandbox runs with in MiB. A connect reports the size of the sandbox it returns, which differs from a requested memoryMB when the request was ignored. While the API does not know a sandbox's size (it was started by an older API version, for example), this reports its boot RAM. Absent from older API versions. */
+            /** @description Memory the sandbox runs with in MiB. A connect reports the size of the sandbox it returns, which differs from a requested memoryMB when the request was ignored. A resume or connect that asked for less memory than the sandbox paused with reports the size the sandbox kept, which can be more than asked. While the API does not know a sandbox's size (it was started by an older API version, for example), this reports its boot RAM. Absent from older API versions. */
             memoryMB?: components["schemas"]["MemoryMB"];
             /** @description Identifier of the sandbox */
             sandboxID: string;
@@ -3660,6 +3754,10 @@ export interface components {
              */
             expiresAt: string | null;
             lifecycle?: components["schemas"]["SandboxLifecycle"];
+            /** @description Maximum CPU count for a sandbox of a resizable template; absent for fixed-size templates. */
+            maxCpuCount?: components["schemas"]["CPUCount"];
+            /** @description Memory the sandbox can grow to, in MiB; absent for templates whose memory cannot grow. */
+            maxMemoryMB?: components["schemas"]["MemoryMB"];
             memoryMB: components["schemas"]["MemoryMB"];
             metadata?: components["schemas"]["SandboxMetadata"];
             network?: components["schemas"]["SandboxNetworkConfig"];
@@ -3882,6 +3980,7 @@ export interface components {
         };
         /**
          * @description Action taken when the sandbox times out.
+         * @default kill
          * @enum {string}
          */
         SandboxOnTimeout: "kill" | "pause";
