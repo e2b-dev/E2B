@@ -452,6 +452,8 @@ export class ConnectionConfig {
    * templates). It is left out of the SDK reference because applications
    * calling the SDK directly don't need it.
    *
+   * @param integration `<name>/<version>` identifier appended to the `User-Agent` header, or `undefined` to clear it.
+   *
    * @hidden
    * @hide
    */
