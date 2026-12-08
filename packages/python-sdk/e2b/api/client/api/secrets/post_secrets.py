@@ -113,9 +113,9 @@ def sync_detailed(
 ) -> Response[Union[Error, Secret]]:
     """Create a secret
 
-     Create a secret by storing a runtime marker as its first version. The response carries metadata
-    only. The value is not part of the Idempotency-Key comparison: reusing a key with a different value
-    replays the first result.
+     Create a secret by storing a runtime marker as its first version. The response carries the secret's
+    metadata and its placeholder, never the value. The value is not part of the Idempotency-Key
+    comparison: reusing a key with a different value replays the first result unchanged.
 
     Args:
         idempotency_key (Union[Unset, str]):
@@ -149,9 +149,9 @@ def sync(
 ) -> Optional[Union[Error, Secret]]:
     """Create a secret
 
-     Create a secret by storing a runtime marker as its first version. The response carries metadata
-    only. The value is not part of the Idempotency-Key comparison: reusing a key with a different value
-    replays the first result.
+     Create a secret by storing a runtime marker as its first version. The response carries the secret's
+    metadata and its placeholder, never the value. The value is not part of the Idempotency-Key
+    comparison: reusing a key with a different value replays the first result unchanged.
 
     Args:
         idempotency_key (Union[Unset, str]):
@@ -180,9 +180,9 @@ async def asyncio_detailed(
 ) -> Response[Union[Error, Secret]]:
     """Create a secret
 
-     Create a secret by storing a runtime marker as its first version. The response carries metadata
-    only. The value is not part of the Idempotency-Key comparison: reusing a key with a different value
-    replays the first result.
+     Create a secret by storing a runtime marker as its first version. The response carries the secret's
+    metadata and its placeholder, never the value. The value is not part of the Idempotency-Key
+    comparison: reusing a key with a different value replays the first result unchanged.
 
     Args:
         idempotency_key (Union[Unset, str]):
@@ -214,9 +214,9 @@ async def asyncio(
 ) -> Optional[Union[Error, Secret]]:
     """Create a secret
 
-     Create a secret by storing a runtime marker as its first version. The response carries metadata
-    only. The value is not part of the Idempotency-Key comparison: reusing a key with a different value
-    replays the first result.
+     Create a secret by storing a runtime marker as its first version. The response carries the secret's
+    metadata and its placeholder, never the value. The value is not part of the Idempotency-Key
+    comparison: reusing a key with a different value replays the first result unchanged.
 
     Args:
         idempotency_key (Union[Unset, str]):
