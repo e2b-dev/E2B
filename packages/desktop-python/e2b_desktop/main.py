@@ -86,6 +86,23 @@ KEYS = {
     "up": "Up",
     "win": "Super_L",
     "windows": "Super_L",
+    # Case-sensitive X keysyms, so any casing of these names reaches the right key.
+    "return": "Return",
+    "kp_enter": "KP_Enter",
+    "control_l": "Control_L",
+    "control_r": "Control_R",
+    "shift_l": "Shift_L",
+    "shift_r": "Shift_R",
+    "alt_l": "Alt_L",
+    "alt_r": "Alt_R",
+    "super_l": "Super_L",
+    "super_r": "Super_R",
+    "meta_l": "Meta_L",
+    "meta_r": "Meta_R",
+    "pageup": "Page_Up",
+    "pagedown": "Page_Down",
+    "prior": "Prior",
+    "next": "Next",
 }
 
 
@@ -94,6 +111,14 @@ def map_key(key: str) -> str:
     if lower_key in KEYS:
         return KEYS[lower_key]
     return lower_key
+
+
+def map_keys(key: str) -> str:
+    """Map a key or a "+"-joined combo ("ctrl+Return") part by part."""
+    parts = key.split("+")
+    if len(parts) > 1 and all(parts):
+        return "+".join(map_key(part) for part in parts)
+    return map_key(key)
 
 
 class _VNCServer:
@@ -388,37 +413,56 @@ class Sandbox(SandboxBase):
 
     def left_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
-        Left click on the mouse position.
+        Left click at the given position, or at the current pointer position
+        when `x` and `y` are omitted.
+
+        :param x: The x coordinate to move the pointer to before clicking.
+        :param y: The y coordinate to move the pointer to before clicking.
         """
-        if x and y:
+        if x is not None and y is not None:
             self.move_mouse(x, y)
-        self.commands.run("xdotool click 1")
+        # --delay 0: xdotool otherwise sleeps 100 ms after the click.
+        self.commands.run("xdotool click --delay 0 1")
 
     def double_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
-        Double left click on the mouse position.
+        Double left click at the given position, or at the current pointer position
+        when `x` and `y` are omitted.
+
+        :param x: The x coordinate to move the pointer to before clicking.
+        :param y: The y coordinate to move the pointer to before clicking.
         """
-        if x and y:
+        if x is not None and y is not None:
             self.move_mouse(x, y)
         self.commands.run("xdotool click --repeat 2 1")
 
     def right_click(self, x: Optional[int] = None, y: Optional[int] = None):
+        """
+        Right click at the given position, or at the current pointer position
+        when `x` and `y` are omitted.
+
+        :param x: The x coordinate to move the pointer to before clicking.
+        :param y: The y coordinate to move the pointer to before clicking.
+        """
         if (x is None) != (y is None):
             raise ValueError("Both x and y must be provided together")
-        """
-        Right click on the mouse position.
-        """
-        if x and y:
+        if x is not None and y is not None:
             self.move_mouse(x, y)
-        self.commands.run("xdotool click 3")
+        # --delay 0: xdotool otherwise sleeps 100 ms after the click.
+        self.commands.run("xdotool click --delay 0 3")
 
     def middle_click(self, x: Optional[int] = None, y: Optional[int] = None):
         """
-        Middle click on the mouse position.
+        Middle click at the given position, or at the current pointer position
+        when `x` and `y` are omitted.
+
+        :param x: The x coordinate to move the pointer to before clicking.
+        :param y: The y coordinate to move the pointer to before clicking.
         """
-        if x and y:
+        if x is not None and y is not None:
             self.move_mouse(x, y)
-        self.commands.run("xdotool click 2")
+        # --delay 0: xdotool otherwise sleeps 100 ms after the click.
+        self.commands.run("xdotool click --delay 0 2")
 
     def scroll(self, direction: Literal["up", "down"] = "down", amount: int = 1):
         """
@@ -438,7 +482,10 @@ class Sandbox(SandboxBase):
         :param x: The x coordinate.
         :param y: The y coordinate.
         """
-        self.commands.run(f"xdotool mousemove --sync {x} {y}")
+        # No --sync: it waits for a motion event, which never comes when the pointer is
+        # already at (x, y), and then times out after ~15 s. mousemove returns after the X
+        # server has applied the move, so a following click lands at the new position.
+        self.commands.run(f"xdotool mousemove {x} {y}")
 
     def mouse_press(self, button: Literal["left", "right", "middle"] = "left"):
         """
@@ -520,7 +567,7 @@ class Sandbox(SandboxBase):
         if isinstance(key, list):
             key = "+".join(map_key(k) for k in key)
         else:
-            key = map_key(key)
+            key = map_keys(key)
 
         self.commands.run(f"xdotool key {key}")
 
