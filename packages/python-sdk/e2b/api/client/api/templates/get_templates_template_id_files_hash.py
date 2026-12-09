@@ -25,6 +25,8 @@ def _get_kwargs(
 def _parse_response(
     *, client: Union[AuthenticatedClient, Client], response: httpx.Response
 ) -> Optional[Union[Error, TemplateBuildFileUpload]]:
+    if response.status_code in {400, 401, 404, 429, 500} and not response.content:
+        return None
     if response.status_code == 201:
         response_201 = TemplateBuildFileUpload.from_dict(response.json())
 

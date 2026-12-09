@@ -24,6 +24,8 @@ def _get_kwargs(
 def _parse_response(
     *, client: Union[AuthenticatedClient, Client], response: httpx.Response
 ) -> Optional[Union[Error, SandboxRecord]]:
+    if response.status_code in {400, 401, 403, 404, 429, 500} and not response.content:
+        return None
     if response.status_code == 200:
         response_200 = SandboxRecord.from_dict(response.json())
 
