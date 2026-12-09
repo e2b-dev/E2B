@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
+import { runtime } from '../../src/utils'
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.resetModules()
@@ -141,25 +143,38 @@ test('caches envd fetchers per proxy and HTTP version', async () => {
     await import('../../src/envd/http2')
 
   const noProxy = createEnvdFetch()
-  const proxyA = createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })
   const noProxyH1 = createEnvdFetch({ httpVersion: '1.1' })
 
   expect(createEnvdFetch()).toBe(noProxy)
   expect(createEnvdFetch({ httpVersion: '2' })).toBe(noProxy)
-  expect(createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(proxyA)
   expect(createEnvdFetch({ httpVersion: '1.1' })).toBe(noProxyH1)
-  expect(proxyA).not.toBe(noProxy)
   expect(noProxyH1).not.toBe(noProxy)
 
   const rpcNoProxy = createEnvdRpcFetch()
-  const rpcProxyA = createEnvdRpcFetch({ proxy: 'http://127.0.0.1:8080' })
   const rpcNoProxyH1 = createEnvdRpcFetch({ httpVersion: '1.1' })
 
   expect(createEnvdRpcFetch()).toBe(rpcNoProxy)
-  expect(createEnvdRpcFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(rpcProxyA)
   expect(createEnvdRpcFetch({ httpVersion: '1.1' })).toBe(rpcNoProxyH1)
-  expect(rpcProxyA).not.toBe(rpcNoProxy)
   expect(rpcNoProxyH1).not.toBe(rpcNoProxy)
+
+  if (runtime === 'node' || runtime === 'bun') {
+    const proxyA = createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })
+    expect(createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(proxyA)
+    expect(proxyA).not.toBe(noProxy)
+
+    const rpcProxyA = createEnvdRpcFetch({ proxy: 'http://127.0.0.1:8080' })
+    expect(createEnvdRpcFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(
+      rpcProxyA
+    )
+    expect(rpcProxyA).not.toBe(rpcNoProxy)
+  } else {
+    expect(() => createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })).toThrow(
+      expect.objectContaining({ name: 'InvalidArgumentError' })
+    )
+    expect(() =>
+      createEnvdRpcFetch({ proxy: 'http://127.0.0.1:8080' })
+    ).toThrow(expect.objectContaining({ name: 'InvalidArgumentError' }))
+  }
 })
 
 test('passes Request objects to undici as URL plus init', async () => {

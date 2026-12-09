@@ -3,6 +3,7 @@ import { compareVersions } from './version'
 import { isReadableStreamLike, isRequestLike } from './is'
 import { dynamicImport, toDispatchableStream } from './utils'
 import { DEFAULT_HTTP_VERSION, type HttpVersion } from './connectionConfig'
+import { InvalidArgumentError } from './errors'
 
 type UndiciRequestInit = RequestInit & {
   dispatcher?: unknown
@@ -77,37 +78,55 @@ function lateBoundGlobalFetch(): typeof fetch {
 
 /**
  * Create a fetch for the given runtime. Outside Node it late-binds the global
- * fetch. On Node it lazily runs `build` on the first request and caches the
- * built fetcher; a failed build is not cached, so the next request retries
- * instead of replaying the same stale rejection forever.
+ * fetch (passing Bun's `proxy` option when `proxy` is configured, and throwing
+ * `InvalidArgumentError` on runtimes that cannot honor `proxy`). On Node it
+ * lazily runs `build` on the first request and caches the built fetcher; a
+ * failed build is not cached, so the next request retries instead of replaying
+ * the same stale rejection forever.
  */
 export function createRuntimeFetch(
   currentRuntime: string,
-  build: () => Promise<typeof fetch>
+  build: () => Promise<typeof fetch>,
+  options?: { proxy?: string }
 ): typeof fetch {
-  if (currentRuntime !== 'node') {
+  if (currentRuntime === 'node') {
+    let fetcherPromise: Promise<typeof fetch> | undefined
+
+    return (async (input, init) => {
+      const promise = (fetcherPromise ??= build())
+
+      let fetcher: typeof fetch
+      try {
+        fetcher = await promise
+      } catch (err) {
+        // Clear only our own failed build: a stale awaiter of an already-
+        // rejected promise must not clobber a newer in-flight build.
+        if (fetcherPromise === promise) {
+          fetcherPromise = undefined
+        }
+        throw err
+      }
+
+      return fetcher(input, init)
+    }) as typeof fetch
+  }
+
+  const proxy = options?.proxy
+  if (!proxy) {
     return lateBoundGlobalFetch()
   }
 
-  let fetcherPromise: Promise<typeof fetch> | undefined
+  if (currentRuntime === 'bun') {
+    return ((input, init) =>
+      globalThis.fetch(input, {
+        ...init,
+        proxy,
+      } as RequestInit)) as typeof fetch
+  }
 
-  return (async (input, init) => {
-    const promise = (fetcherPromise ??= build())
-
-    let fetcher: typeof fetch
-    try {
-      fetcher = await promise
-    } catch (err) {
-      // Clear only our own failed build: a stale awaiter of an already-
-      // rejected promise must not clobber a newer in-flight build.
-      if (fetcherPromise === promise) {
-        fetcherPromise = undefined
-      }
-      throw err
-    }
-
-    return fetcher(input, init)
-  }) as typeof fetch
+  throw new InvalidArgumentError(
+    `The \`proxy\` option is not supported in the '${currentRuntime}' runtime; it is only supported in Node.js and Bun.`
+  )
 }
 
 /**
@@ -115,7 +134,9 @@ export function createRuntimeFetch(
  * `httpVersion` is `'1.1'`, `connections` origin connections, optional proxy
  * tunnel). A dispatcher whose HTTP/2 session Node reports as out of memory is
  * retired and replaced, so one poisoned session does not fail every later
- * request. Falls back to the global fetch when undici cannot be loaded.
+ * request. Falls back to the global fetch when undici cannot be loaded, unless
+ * `proxy` is configured (in which case it throws `InvalidArgumentError` so
+ * traffic never silently bypasses the proxy).
  */
 export async function buildDispatchedFetch(options: {
   connections: number
@@ -126,6 +147,12 @@ export async function buildDispatchedFetch(options: {
   const undici = await (options.loadUndici ?? loadUndici)()
 
   if (!undici) {
+    if (options.proxy) {
+      throw new InvalidArgumentError(
+        'The `proxy` option requires `undici` on Node.js (Node >= 22.19.0 with `undici` resolvable at runtime). ' +
+          'If your app is bundled, mark `undici` as external so it can be loaded at runtime.'
+      )
+    }
     return lateBoundGlobalFetch()
   }
 

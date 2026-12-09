@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
+import { runtime } from '../../src/utils'
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.resetModules()
@@ -170,17 +172,24 @@ test('caches API fetchers per proxy and HTTP version', async () => {
   const { createApiFetch } = await import('../../src/api/http2')
 
   const noProxy = createApiFetch()
-  const proxyA = createApiFetch({ proxy: 'http://127.0.0.1:8080' })
-  const proxyB = createApiFetch({ proxy: 'http://127.0.0.1:9090' })
   const noProxyH1 = createApiFetch({ httpVersion: '1.1' })
 
   expect(createApiFetch()).toBe(noProxy)
   expect(createApiFetch({ httpVersion: '2' })).toBe(noProxy)
-  expect(createApiFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(proxyA)
   expect(createApiFetch({ httpVersion: '1.1' })).toBe(noProxyH1)
-  expect(proxyA).not.toBe(noProxy)
-  expect(proxyA).not.toBe(proxyB)
   expect(noProxyH1).not.toBe(noProxy)
+
+  if (runtime === 'node' || runtime === 'bun') {
+    const proxyA = createApiFetch({ proxy: 'http://127.0.0.1:8080' })
+    const proxyB = createApiFetch({ proxy: 'http://127.0.0.1:9090' })
+    expect(createApiFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(proxyA)
+    expect(proxyA).not.toBe(noProxy)
+    expect(proxyA).not.toBe(proxyB)
+  } else {
+    expect(() => createApiFetch({ proxy: 'http://127.0.0.1:8080' })).toThrow(
+      expect.objectContaining({ name: 'InvalidArgumentError' })
+    )
+  }
 })
 
 test('getApiConnectionLimit throws on a malformed env value', async () => {

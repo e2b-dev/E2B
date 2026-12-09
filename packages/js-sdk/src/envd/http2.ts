@@ -28,13 +28,16 @@ export function createEnvdFetchForRuntime(
   currentRuntime = runtime,
   options: EnvdFetchOptions = {}
 ): typeof fetch {
-  return createRuntimeFetch(currentRuntime, () =>
-    buildDispatchedFetch({
-      connections: options.connectionLimit ?? DEFAULT_ENVD_CONNECTION_LIMIT,
-      proxy: options.proxy,
-      httpVersion: options.httpVersion,
-      loadUndici: options.loadUndici,
-    })
+  return createRuntimeFetch(
+    currentRuntime,
+    () =>
+      buildDispatchedFetch({
+        connections: options.connectionLimit ?? DEFAULT_ENVD_CONNECTION_LIMIT,
+        proxy: options.proxy,
+        httpVersion: options.httpVersion,
+        loadUndici: options.loadUndici,
+      }),
+    { proxy: options.proxy }
   )
 }
 
