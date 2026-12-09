@@ -561,6 +561,8 @@ export class Sandbox extends SandboxApi {
   /**
    * Check if the sandbox is running.
    *
+   * @param opts request timeout and abort signal.
+   *
    * @returns `true` if the sandbox is running, `false` otherwise.
    *
    * @example
@@ -728,6 +730,12 @@ export class Sandbox extends SandboxApi {
   }
 
   /**
+   * Pause the sandbox.
+   *
+   * @param opts pause options and connection options.
+   *
+   * @returns `true` if the sandbox got paused, `false` if it was already paused.
+   *
    * @deprecated Use {@link Sandbox.pause} instead.
    */
   async betaPause(opts?: SandboxPauseOpts): Promise<boolean> {

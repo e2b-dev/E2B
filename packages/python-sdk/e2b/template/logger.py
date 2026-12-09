@@ -22,8 +22,11 @@ class LogEntry:
     """
 
     timestamp: datetime
+    """Time the log entry was emitted."""
     level: LogEntryLevel
+    """Severity of the log entry."""
     message: str
+    """Log message, with ANSI escape codes stripped."""
 
     def __post_init__(self):
         self.message = strip_ansi_escape_codes(self.message)
@@ -39,6 +42,7 @@ class LogEntryStart(LogEntry):
     """
 
     level: LogEntryLevel = field(default="debug", init=False)
+    """Severity of the log entry, always `debug`."""
 
 
 @dataclass
@@ -48,6 +52,7 @@ class LogEntryEnd(LogEntry):
     """
 
     level: LogEntryLevel = field(default="debug", init=False)
+    """Severity of the log entry, always `debug`."""
 
 
 """

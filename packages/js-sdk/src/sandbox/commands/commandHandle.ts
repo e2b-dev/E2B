@@ -10,8 +10,17 @@ declare const __brand: unique symbol
 type Brand<B> = { [__brand]: B }
 type Branded<T, B> = T & Brand<B>
 
+/**
+ * Chunk of command stdout yielded when iterating a {@link CommandHandle}.
+ */
 export type Stdout = Branded<string, 'stdout'>
+/**
+ * Chunk of command stderr yielded when iterating a {@link CommandHandle}.
+ */
 export type Stderr = Branded<string, 'stderr'>
+/**
+ * Chunk of PTY output yielded when iterating a {@link CommandHandle}.
+ */
 export type PtyOutput = Branded<Uint8Array, 'pty'>
 
 /**
@@ -59,6 +68,10 @@ export class CommandExitError<Output extends string | undefined = string>
   extends SandboxError
   implements CommandResult<Output>
 {
+  /**
+   * @hidden
+   * @internal
+   */
   constructor(private readonly result: CommandResult<Output>) {
     super(result.error)
     this.name = 'CommandExitError'

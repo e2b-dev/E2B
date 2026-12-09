@@ -26,11 +26,15 @@ class SandboxOpts(TypedDict):
 
 class SandboxBase(ClientFactory):
     mcp_port = 50005
+    """Port the MCP gateway listens on inside the sandbox."""
 
     default_sandbox_timeout = 300
+    """Default sandbox timeout in **seconds**."""
 
     default_template = "base"
+    """Template used when creating a sandbox without one."""
     default_mcp_template = "mcp-gateway"
+    """Template used when creating a sandbox with MCP servers and without a template."""
 
     def __init__(
         self,
@@ -70,6 +74,9 @@ class SandboxBase(ClientFactory):
 
     @property
     def connection_config(self) -> ConnectionConfig:
+        """
+        Connection configuration used for requests to the sandbox and the E2B API.
+        """
         return self.__connection_config
 
     @property
@@ -78,18 +85,30 @@ class SandboxBase(ClientFactory):
 
     @property
     def traffic_access_token(self) -> Optional[str]:
+        """
+        Token for accessing the sandbox's ports when public traffic is restricted, `None` otherwise.
+        """
         return self.__traffic_access_token
 
     @property
     def sandbox_domain(self) -> str:
+        """
+        Domain the sandbox is reachable on.
+        """
         return self.__sandbox_domain
 
     @property
     def envd_api_url(self) -> str:
+        """
+        URL of the sandbox's envd API.
+        """
         return self.__envd_api_url
 
     @property
     def envd_direct_url(self) -> str:
+        """
+        URL of the sandbox's envd API on its per-sandbox host.
+        """
         return self.__envd_direct_url
 
     @property

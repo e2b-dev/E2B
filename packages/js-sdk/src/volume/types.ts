@@ -4,9 +4,13 @@ import { VolumeApiComponents, VolumeApiOpts } from './client'
  * File type enum.
  */
 export enum VolumeFileType {
+  /** Type the API did not report or the SDK does not know. */
   UNKNOWN = 'unknown',
+  /** Regular file. */
   FILE = 'file',
+  /** Directory. */
   DIRECTORY = 'directory',
+  /** Symbolic link. */
   SYMLINK = 'symlink',
 }
 

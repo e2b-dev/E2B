@@ -408,6 +408,9 @@ export function wrapStreamWithConnectionCleanup(
  * Configuration for connecting to the API.
  */
 export class ConnectionConfig {
+  /**
+   * Port the envd daemon listens on inside the sandbox.
+   */
   public static envdPort = 49983
 
   private static integration?: string
@@ -461,15 +464,39 @@ export class ConnectionConfig {
     ConnectionConfig.integration = integration
   }
 
+  /**
+   * Whether the SDK runs in debug mode and connects to a local API and envd.
+   */
   readonly debug: boolean
+  /**
+   * Domain of the E2B API, from `domain`, then `E2B_DOMAIN`, then `e2b.app`.
+   */
   readonly domain: string
+  /**
+   * URL of the E2B API.
+   */
   readonly apiUrl: string
+  /**
+   * URL that overrides the sandbox URL, from `sandboxUrl` or `E2B_SANDBOX_URL`.
+   */
   readonly sandboxUrl?: string
+  /**
+   * Logger the SDK writes request logs to.
+   */
   readonly logger?: Logger
 
+  /**
+   * Default timeout for requests to the API in **milliseconds**.
+   */
   readonly requestTimeoutMs: number
+  /**
+   * Number of retries for control-plane API requests. See {@link ConnectionOpts.retries}.
+   */
   readonly retries: number
 
+  /**
+   * E2B API key, from `apiKey` or `E2B_API_KEY`.
+   */
   readonly apiKey?: string
   /**
    * @deprecated The API key format is no longer validated on the client side;
@@ -477,11 +504,27 @@ export class ConnectionConfig {
    */
   readonly validateApiKey?: boolean
 
+  /**
+   * Headers sent with every API request, including the SDK `User-Agent`.
+   */
   readonly headers?: Record<string, string>
 
+  /**
+   * Proxy URL requests are sent through.
+   */
   readonly proxy?: string
+  /**
+   * HTTP version for requests to the E2B API and to sandboxes.
+   */
   readonly httpVersion: HttpVersion
 
+  /**
+   * Resolve connection options against the `E2B_*` environment variables and defaults.
+   *
+   * @param opts connection options.
+   *
+   * @throws InvalidArgumentError if `retries` is negative or not an integer, or `httpVersion` is not `'1.1'` or `'2'`.
+   */
   constructor(opts?: ConnectionOpts) {
     this.apiKey = opts?.apiKey || ConnectionConfig.apiKey
     this.validateApiKey = opts?.validateApiKey
@@ -560,10 +603,26 @@ export class ConnectionConfig {
     return getEnvVar('E2B_API_KEY')
   }
 
+  /**
+   * Build the abort signal for a request: it aborts when the timeout elapses or when `signal` aborts.
+   *
+   * @param requestTimeoutMs timeout in **milliseconds**, `0` to disable it. Defaults to {@link ConnectionConfig.requestTimeoutMs}.
+   * @param signal caller's abort signal to combine with the timeout.
+   *
+   * @returns signal that aborts on the timeout or on `signal`, or `undefined` when there is neither.
+   */
   getSignal(requestTimeoutMs?: number, signal?: AbortSignal) {
     return buildRequestSignal(requestTimeoutMs ?? this.requestTimeoutMs, signal)
   }
 
+  /**
+   * Get the URL of the sandbox's envd API, routed through the shared sandbox host where the domain supports it.
+   *
+   * @param sandboxId sandbox ID.
+   * @param opts sandbox domain and envd port.
+   *
+   * @returns envd API URL of the sandbox.
+   */
   getSandboxUrl(
     sandboxId: string,
     opts: { sandboxDomain: string; envdPort: number }
@@ -586,6 +645,14 @@ export class ConnectionConfig {
     return `https://${this.getHost(sandboxId, opts.envdPort, sandboxDomain)}`
   }
 
+  /**
+   * Get the URL of the sandbox's envd API on its per-sandbox host (`<port>-<sandboxId>.<domain>`).
+   *
+   * @param sandboxId sandbox ID.
+   * @param opts sandbox domain and envd port.
+   *
+   * @returns direct envd API URL of the sandbox.
+   */
   getSandboxDirectUrl(
     sandboxId: string,
     opts: { sandboxDomain: string; envdPort: number }
@@ -601,6 +668,15 @@ export class ConnectionConfig {
     return `https://${this.getHost(sandboxId, opts.envdPort, opts.sandboxDomain)}`
   }
 
+  /**
+   * Get the host for a port of the sandbox, reachable from outside the sandbox over HTTP or WebSocket.
+   *
+   * @param sandboxId sandbox ID.
+   * @param port port in the sandbox.
+   * @param sandboxDomain sandbox domain.
+   *
+   * @returns host in the form `<port>-<sandboxId>.<domain>`, or `localhost:<port>` in debug mode.
+   */
   getHost(sandboxId: string, port: number, sandboxDomain: string) {
     if (this.debug) {
       return `localhost:${port}`
@@ -648,9 +724,9 @@ export class ClientFactory {
   }
 }
 
+export const defaultUsername: Username = 'user'
+
 /**
  * User used for the operation in the sandbox.
  */
-
-export const defaultUsername: Username = 'user'
 export type Username = string

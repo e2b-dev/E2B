@@ -113,6 +113,9 @@ export interface WriteInfo {
   metadata?: Record<string, string>
 }
 
+/**
+ * Extended sandbox filesystem object information.
+ */
 export interface EntryInfo extends WriteInfo {
   /**
    * Size of the filesystem object in bytes.
@@ -391,6 +394,10 @@ export class Filesystem {
   /** `/files` uploads go over HTTP/1.1, see {@link createEnvdUploadFetch}. */
   private readonly uploadFetch: (request: Request) => Promise<Response>
 
+  /**
+   * @hidden
+   * @internal
+   */
   constructor(
     transport: Transport,
     private readonly envdApi: EnvdApiClient,
@@ -601,6 +608,25 @@ export class Filesystem {
     data: UploadData,
     opts?: FilesystemWriteOpts
   ): Promise<WriteInfo>
+  /**
+   * Write multiple files in one request.
+   *
+   * Files that don't exist are created, files that exist are overwritten, and
+   * missing parent directories are created.
+   *
+   * @param files files to write, each a `path` and its `data`.
+   * @param opts connection options.
+   *
+   * @returns information about the written files, in the order of `files`.
+   *
+   * @example
+   * ```ts
+   * await sandbox.files.write([
+   *   { path: '/home/user/a.txt', data: 'a' },
+   *   { path: '/home/user/b.txt', data: 'b' },
+   * ])
+   * ```
+   */
   async write(
     files: WriteEntry[],
     opts?: FilesystemWriteOpts

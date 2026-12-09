@@ -67,6 +67,16 @@ class VolumeConnectionConfig:
     Configuration for the volume content API.
 
     Uses bearer token authentication and defaults to the volume content host.
+
+    :param domain: Domain of the volume content API. Defaults to the `E2B_DOMAIN` environment variable or `e2b.app`
+    :param debug: Run in debug mode and connect to a local volume API. Defaults to the `E2B_DEBUG` environment variable or `False`
+    :param token: Volume access token
+    :param api_url: URL of the volume content API. Defaults to the `E2B_VOLUME_API_URL` environment variable or `https://api.<domain>`
+    :param request_timeout: Timeout for requests in **seconds**, `0` to disable it. Defaults to 60 seconds
+    :param headers: Additional headers sent with every request
+    :param proxy: Proxy requests are sent through
+    :param logger: Logger the SDK writes request logs to
+    :param http_version: HTTP version for requests, `"1.1"` or `"2"`. Defaults to the `E2B_HTTP_VERSION` environment variable or `"2"`
     """
 
     @staticmethod
@@ -116,6 +126,7 @@ class VolumeConnectionConfig:
             or ("http://localhost:8080" if self.debug else f"https://api.{self.domain}")
         )
         self.access_token = token
+        """Volume access token, same as `token`."""
         self.token = self.access_token
         self.proxy = proxy
         self.http_version: HttpVersion = resolve_http_version(http_version)
@@ -128,6 +139,13 @@ class VolumeConnectionConfig:
         )
 
     def get_request_timeout(self, request_timeout: Optional[float] = None):
+        """
+        Resolve the timeout for a request.
+
+        :param request_timeout: Timeout for the request in **seconds**, `0` to disable it. Defaults to the config's `request_timeout`
+
+        :return: Timeout in **seconds**, or `None` when it is disabled
+        """
         return self._get_request_timeout(self.request_timeout, request_timeout)
 
     def get_api_params(
@@ -136,6 +154,10 @@ class VolumeConnectionConfig:
     ) -> dict:
         """
         Get request parameters for the volume content API.
+
+        :param opts: Per-call connection options, overriding the ones of this config
+
+        :return: Keyword arguments for :class:`VolumeConnectionConfig` with the per-call options applied
         """
         domain = opts.get("domain")
         debug = opts.get("debug")

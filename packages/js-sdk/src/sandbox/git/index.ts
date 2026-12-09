@@ -313,6 +313,10 @@ export interface GitDangerouslyAuthenticateOpts extends GitRequestOpts {
  * @deprecated Run git with `sandbox.commands.run()` instead. The git module will be removed in the next major version.
  */
 export class Git {
+  /**
+   * @hidden
+   * @internal
+   */
   constructor(private readonly commands: Commands) {}
 
   /**

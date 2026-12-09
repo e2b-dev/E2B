@@ -6,10 +6,20 @@ import { shellQuote } from '../utils'
 export class ReadyCmd {
   private cmd: string
 
+  /**
+   * Wrap a shell command as a ready check. Prefer the `waitFor*` helpers.
+   *
+   * @param cmd shell command that exits with `0` once the sandbox is ready.
+   */
   constructor(cmd: string) {
     this.cmd = cmd
   }
 
+  /**
+   * Get the ready check command.
+   *
+   * @returns shell command that exits with `0` once the sandbox is ready.
+   */
   getCmd(): string {
     return this.cmd
   }

@@ -989,7 +989,18 @@ class Sandbox(SandboxApi):
         *,
         mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
-    ) -> bool: ...
+    ) -> bool:
+        """
+        Pause the sandbox.
+
+        :deprecated: Use `pause()` instead.
+
+        :param keep_memory: :deprecated: Use `mode` instead: `keep_memory=False` is `mode="filesystem"`, `keep_memory=True` is `mode="full"`.
+        :param mode: What the pause persists. With `"filesystem"`, only the filesystem is persisted and resuming cold-boots the sandbox. Defaults to `"full"` (memory and filesystem).
+
+        :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
+        """
+        ...
 
     @overload
     @staticmethod
@@ -999,7 +1010,24 @@ class Sandbox(SandboxApi):
         *,
         mode: Optional[SnapshotMode] = None,
         **opts: Unpack[ApiParams],
-    ) -> bool: ...
+    ) -> bool:
+        """
+        Pause the sandbox specified by sandbox ID.
+
+        :deprecated: Use `pause()` instead.
+
+        :param sandbox_id: Sandbox ID
+        :param keep_memory: :deprecated: Use `mode` instead: `keep_memory=False` is `mode="filesystem"`, `keep_memory=True` is `mode="full"`.
+        :param mode: What the pause persists. With `"filesystem"`, only the filesystem is persisted and resuming cold-boots the sandbox. Defaults to `"full"` (memory and filesystem).
+        :param api_key: E2B API key to use for authentication, defaults to ``E2B_API_KEY`` environment variable
+        :param api_headers: Additional headers to send with E2B API requests
+        :param domain: E2B domain to use, defaults to ``E2B_DOMAIN`` environment variable
+        :param debug: Debug mode, defaults to ``E2B_DEBUG`` environment variable; the call does nothing in debug mode
+        :param request_timeout: Timeout for the request in **seconds**, defaults to 60 seconds
+
+        :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
+        """
+        ...
 
     @class_method_variant("_cls_pause")
     def beta_pause(
@@ -1010,7 +1038,12 @@ class Sandbox(SandboxApi):
         **opts: Unpack[ApiParams],
     ) -> bool:
         """
+        Pause the sandbox.
+
         :deprecated: Use `pause()` instead.
+
+        :param keep_memory: :deprecated: Use `mode` instead: `keep_memory=False` is `mode="filesystem"`, `keep_memory=True` is `mode="full"`.
+        :param mode: What the pause persists. With `"filesystem"`, only the filesystem is persisted and resuming cold-boots the sandbox. Defaults to `"full"` (memory and filesystem).
 
         :return: `True` if the sandbox got paused, `False` if the sandbox was already paused
         """

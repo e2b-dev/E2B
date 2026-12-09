@@ -95,7 +95,13 @@ class WriteInfo:
 
     @classmethod
     def from_dict(cls, payload: Dict) -> "WriteInfo":
-        """Build a `WriteInfo` from a `/files` upload response entry."""
+        """
+        Build a `WriteInfo` from a `/files` upload response entry.
+
+        :param payload: Entry of the `/files` upload response
+
+        :return: Information about the written file
+        """
         return cls(
             name=payload["name"],
             type=map_file_type_str(payload.get("type")),

@@ -65,6 +65,9 @@ export interface SecretInfo {
   placeholder?: string
 }
 
+/**
+ * Options for creating a secret.
+ */
 export interface SecretCreateOpts extends ConnectionOpts {
   /**
    * Customer metadata to store with the secret.
@@ -80,6 +83,9 @@ export interface SecretCreateOpts extends ConnectionOpts {
   randomizedPlaceholder?: boolean
 }
 
+/**
+ * Options for updating a secret.
+ */
 export interface SecretUpdateOpts extends ConnectionOpts {
   /**
    * Customer metadata to store with the secret. When provided, replaces the
@@ -88,6 +94,9 @@ export interface SecretUpdateOpts extends ConnectionOpts {
   metadata?: Record<string, string>
 }
 
+/**
+ * Options for getting information about a secret.
+ */
 export interface SecretGetInfoOpts extends ConnectionOpts {
   /**
    * Whether to include the secret's placeholder. When omitted, the API
@@ -98,13 +107,22 @@ export interface SecretGetInfoOpts extends ConnectionOpts {
   includePlaceholder?: boolean
 }
 
+/**
+ * Options for checking whether a secret exists.
+ */
 export type SecretExistsOpts = ConnectionOpts
 
+/**
+ * Options for destroying a secret.
+ */
 export type SecretDestroyOpts = ConnectionOpts
 
+/**
+ * Options for listing secrets.
+ */
 export interface SecretListOpts extends Omit<ConnectionOpts, 'signal'> {
   /**
-   * Number of secrets to return per page.
+   * Maximum number of secrets to return per page.
    *
    * @default 100
    */
@@ -144,10 +162,24 @@ function convertSecretInfo(
  * ```
  */
 export class SecretPaginator extends Paginator<SecretInfo> {
+  /**
+   * Create a paginator over the team's secrets. Prefer {@link Secret.list}.
+   *
+   * @param opts page size, starting token and connection options.
+   */
   constructor(opts?: SecretListOpts) {
     super(opts, opts?.limit, opts?.nextToken)
   }
 
+  /**
+   * Get the next page of secrets.
+   *
+   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   *
+   * @returns next page of secrets.
+   *
+   * @throws Error if there are no more items to fetch. Call this method only if `hasNext` is `true`.
+   */
   async nextItems(opts?: ConnectionOpts): Promise<SecretInfo[]> {
     if (!this.hasNext) {
       throw new Error('No more items to fetch')

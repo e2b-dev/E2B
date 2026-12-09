@@ -199,9 +199,27 @@ class ClientFactory:
 class ConnectionConfig:
     """
     Configuration for the connection to the API.
+
+    :param domain: Domain of the E2B API. Defaults to the `E2B_DOMAIN` environment variable or `e2b.app`
+    :param debug: Run in debug mode and connect to a local API and envd. Defaults to the `E2B_DEBUG` environment variable or `False`
+    :param api_key: E2B API key. Defaults to the `E2B_API_KEY` environment variable
+    :param validate_api_key: :deprecated: The API key format is no longer validated on the client side; this option has no effect.
+    :param api_url: URL of the E2B API. Defaults to the `E2B_API_URL` environment variable or `https://api.<domain>`
+    :param sandbox_url: URL that overrides the sandbox URL. Defaults to the `E2B_SANDBOX_URL` environment variable
+    :param request_timeout: Timeout for requests to the API in **seconds**, `0` to disable it. Defaults to 60 seconds
+    :param headers: Additional headers sent with every request
+    :param api_headers: Additional headers sent with requests to the E2B API
+    :param extra_sandbox_headers: Additional headers sent with requests to the sandbox
+    :param proxy: Proxy requests are sent through
+    :param logger: Logger the SDK writes request logs to
+    :param retries: Number of control-plane API retries. Defaults to 3
+    :param http_version: HTTP version for requests to the E2B API and to sandboxes, `"1.1"` or `"2"`. Defaults to the `E2B_HTTP_VERSION` environment variable or `"2"`
+
+    :raises InvalidArgumentException: If `retries` is negative or not an integer, or `http_version` is not `"1.1"` or `"2"`
     """
 
     envd_port = 49983
+    """Port the envd daemon listens on inside the sandbox."""
 
     _integration: Optional[str] = None
 
@@ -334,11 +352,27 @@ class ConnectionConfig:
             return default_timeout
 
     def get_request_timeout(self, request_timeout: Optional[float] = None):
+        """
+        Resolve the timeout for a request.
+
+        :param request_timeout: Timeout for the request in **seconds**, `0` to disable it. Defaults to the config's `request_timeout`
+
+        :return: Timeout in **seconds**, or `None` when it is disabled
+        """
         return self._get_request_timeout(self.request_timeout, request_timeout)
 
     def get_sandbox_url(
         self, sandbox_id: str, sandbox_domain: str, port: Optional[int] = None
     ) -> str:
+        """
+        Get the URL of the sandbox's envd API, routed through the shared sandbox host where the domain supports it.
+
+        :param sandbox_id: Sandbox ID
+        :param sandbox_domain: Sandbox domain
+        :param port: Port of envd in the sandbox. Defaults to `envd_port`
+
+        :return: envd API URL of the sandbox
+        """
         port = self.envd_port if port is None else port
 
         if self._sandbox_url:
@@ -356,6 +390,15 @@ class ConnectionConfig:
     def get_sandbox_direct_url(
         self, sandbox_id: str, sandbox_domain: str, port: Optional[int] = None
     ) -> str:
+        """
+        Get the URL of the sandbox's envd API on its per-sandbox host (`<port>-<sandbox_id>.<domain>`).
+
+        :param sandbox_id: Sandbox ID
+        :param sandbox_domain: Sandbox domain
+        :param port: Port of envd in the sandbox. Defaults to `envd_port`
+
+        :return: Direct envd API URL of the sandbox
+        """
         port = self.envd_port if port is None else port
 
         if self._sandbox_url:

@@ -90,6 +90,9 @@ class AsyncTemplateBuildPaginator(TemplateBuildPaginatorBase):
 
         :param opts: Per-call connection options, used instead of the ones the
             paginator was constructed with.
+
+        :return: Next page of builds, newest first
+
         :raises TemplateNotFoundException: If the template is not found
         """
         page_request = self._page_request()

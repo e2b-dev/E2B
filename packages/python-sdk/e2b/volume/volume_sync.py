@@ -101,14 +101,23 @@ class Volume(ClientFactory):
 
     @property
     def volume_id(self) -> str:
+        """
+        Unique identifier of the volume.
+        """
         return self._volume_id
 
     @property
     def name(self) -> str:
+        """
+        Name of the volume.
+        """
         return self._name
 
     @property
     def token(self) -> Optional[str]:
+        """
+        Access token for the volume content API.
+        """
         return self._token
 
     def _get_volume_config(
@@ -267,6 +276,8 @@ class Volume(ClientFactory):
         Destroy a volume.
 
         :param volume_id: Volume ID
+
+        :return: `True` if the volume was destroyed, `False` if it was not found
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
@@ -425,7 +436,44 @@ class Volume(ClientFactory):
         return convert_volume_entry_stat(cast(VolumeEntryStatApi, res.parsed))
 
     get_info = DualMethod(_class_get_info, _instance_get_info)
+    """
+    Get information about a volume or about an entry in it.
+
+    Called on the class, ``Volume.get_info(volume_id, **opts)`` returns the
+    :class:`VolumeAndToken` of the volume with ID ``volume_id``.
+
+    Called on an instance, ``volume.get_info(path, **opts)`` returns the
+    :class:`VolumeEntryStat` of the file or directory at ``path``.
+
+    :param volume_id: Volume ID (class form)
+    :param path: Path to the file or directory in the volume (instance form)
+    :param opts: Connection options
+
+    :return: Volume info and access token (class form), or information about the entry (instance form)
+
+    :raises VolumeNotFoundException: If the volume is not found (class form)
+    :raises VolumePathNotFoundException: If ``path`` does not exist (instance form)
+    """
+
     list = DualMethod(_class_list, _instance_list)
+    """
+    List volumes or the contents of a directory in a volume.
+
+    Called on the class, ``Volume.list(**opts)`` returns a list of
+    :class:`VolumeInfo` for all the team's volumes.
+
+    Called on an instance, ``volume.list(path, depth=None, **opts)`` returns a
+    list of :class:`VolumeEntryStat` for the entries in the directory at
+    ``path``, recursing ``depth`` layers deep.
+
+    :param path: Path to the directory (instance form)
+    :param depth: Number of layers deep to recurse into the directory (instance form)
+    :param opts: Connection options
+
+    :return: List of volumes (class form), or list of the entries in the directory (instance form)
+
+    :raises VolumePathNotFoundException: If ``path`` does not exist (instance form)
+    """
 
     def update_metadata(
         self,
@@ -479,7 +527,19 @@ class Volume(ClientFactory):
         path: str,
         format: Literal["text"] = "text",
         **opts: Unpack[VolumeApiParams],
-    ) -> str: ...
+    ) -> str:
+        """
+        Read file content.
+
+        You can pass `text`, `bytes`, or `stream` to `format` to change the return type.
+
+        :param path: Path to the file
+        :param format: Format of the file content—`text` by default
+        :param opts: Connection options
+
+        :return: File content as a string
+        """
+        ...
 
     @overload
     def read_file(
@@ -487,7 +547,19 @@ class Volume(ClientFactory):
         path: str,
         format: Literal["bytes"],
         **opts: Unpack[VolumeApiParams],
-    ) -> bytes: ...
+    ) -> bytes:
+        """
+        Read file content.
+
+        You can pass `text`, `bytes`, or `stream` to `format` to change the return type.
+
+        :param path: Path to the file
+        :param format: Format of the file content—`text` by default
+        :param opts: Connection options
+
+        :return: File content as bytes
+        """
+        ...
 
     @overload
     def read_file(
@@ -496,7 +568,24 @@ class Volume(ClientFactory):
         format: Literal["stream"],
         stream_idle_timeout: Optional[float] = None,
         **opts: Unpack[VolumeApiParams],
-    ) -> Iterator[bytes]: ...
+    ) -> Iterator[bytes]:
+        """
+        Read file content.
+
+        You can pass `text`, `bytes`, or `stream` to `format` to change the return type.
+
+        :param path: Path to the file
+        :param format: Format of the file content—`text` by default
+        :param stream_idle_timeout: Ignored — the sync client cannot
+            interrupt a blocking read. A stalled streamed read is bounded by
+            a transport-wide idle read timeout instead (60 seconds), which
+            resets on every chunk. (`AsyncVolume.read_file` honors this
+            parameter.)
+        :param opts: Connection options
+
+        :return: Iterator over the file content in byte chunks
+        """
+        ...
 
     def read_file(
         self,

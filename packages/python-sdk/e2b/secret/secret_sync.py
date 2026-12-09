@@ -234,7 +234,7 @@ class Secret(SecretBase):
         """
         List the project's secrets.
 
-        :param limit: Number of secrets to return per page.
+        :param limit: Maximum number of secrets to return per page. Defaults to 100.
         :param next_token: Token to the next page.
 
         :return: Paginator over the project's secrets. Drain it page by page:

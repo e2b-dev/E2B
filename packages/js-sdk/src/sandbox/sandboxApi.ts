@@ -126,6 +126,7 @@ export type SandboxNetworkRules =
  * static {@link SandboxNetworkTransform} shape — no callback variant.
  */
 export type SandboxNetworkRuleInfo = {
+  /** Transform applied to requests matching the rule. */
   transform?: SandboxNetworkTransform
 }
 
@@ -256,6 +257,10 @@ export type SandboxEgressProxyTLSInfo = {
   serverName?: string
 }
 
+/**
+ * Network configuration of a sandbox: which outbound traffic it may send,
+ * per-host request rules, and how its ports are exposed.
+ */
 export type SandboxNetworkOpts = {
   /**
    * Allow outbound traffic from the sandbox to the specified addresses.
@@ -427,8 +432,11 @@ export type SandboxNetworkOpts = {
  * to plain string arrays.
  */
 export type SandboxNetworkInfo = {
+  /** See {@link SandboxNetworkOpts.allowOut}. */
   allowOut?: string[]
+  /** See {@link SandboxNetworkOpts.denyOut}. */
   denyOut?: string[]
+  /** See {@link SandboxNetworkOpts.rules}. */
   rules?: Record<string, SandboxNetworkRuleInfo[]>
   /**
    * Proxy the sandbox's egress is currently tunneled through, absent when it
@@ -442,10 +450,13 @@ export type SandboxNetworkInfo = {
    * `8.8.8.8`.
    */
   dnsServers?: string[]
+  /** See {@link SandboxNetworkOpts.allowPublicTraffic}. */
   allowPublicTraffic?: boolean
   /** See {@link SandboxNetworkOpts.exposeLocalhostPorts}. */
   exposeLocalhostPorts?: boolean
+  /** See {@link SandboxNetworkOpts.maskRequestHost}. */
   maskRequestHost?: string
+  /** See {@link SandboxNetworkOpts.httpsPorts}. */
   httpsPorts?: number[]
 }
 
@@ -619,6 +630,10 @@ export type SandboxOnTimeout =
       action: 'kill'
     }
 
+/**
+ * What happens to the sandbox when its timeout is reached, and how long a
+ * paused sandbox is kept.
+ */
 export type SandboxLifecycle = {
   /**
    * Action to take when sandbox timeout is reached. Accepts either `'pause'` /
@@ -664,6 +679,9 @@ export type SandboxLifecycle = {
   pausedRetentionMs?: number
 }
 
+/**
+ * Lifecycle configuration as returned by the sandbox info endpoint.
+ */
 export type SandboxInfoLifecycle = {
   /**
    * Action to take when sandbox timeout is reached.
@@ -1041,6 +1059,9 @@ export type SandboxState = 'running' | 'paused'
  */
 export type SandboxListOrder = 'asc' | 'desc'
 
+/**
+ * Options for listing sandboxes with `Sandbox.list()`.
+ */
 export interface SandboxListOpts extends Omit<SandboxApiOpts, 'signal'> {
   /**
    * Filter the list of sandboxes, e.g. by metadata `metadata:{"key": "value"}`, if there are multiple filters they are combined with AND.
@@ -1070,7 +1091,7 @@ export interface SandboxListOpts extends Omit<SandboxApiOpts, 'signal'> {
   order?: SandboxListOrder
 
   /**
-   * Number of sandboxes to return per page.
+   * Maximum number of sandboxes to return per page.
    *
    * @default 100
    */
@@ -1082,6 +1103,9 @@ export interface SandboxListOpts extends Omit<SandboxApiOpts, 'signal'> {
   nextToken?: string
 }
 
+/**
+ * Options for getting sandbox metrics.
+ */
 export interface SandboxMetricsOpts extends SandboxApiOpts {
   /**
    * Start time for the metrics, defaults to the start of the sandbox
@@ -1109,7 +1133,7 @@ export interface SnapshotListOpts extends Omit<SandboxApiOpts, 'signal'> {
   name?: string
 
   /**
-   * Number of snapshots to return per page.
+   * Maximum number of snapshots to return per page.
    *
    * @default 100
    */
@@ -2022,6 +2046,13 @@ export class SandboxApi extends ClientFactory {
   }
 
   /**
+   * Pause the sandbox specified by sandbox ID.
+   *
+   * @param sandboxId sandbox ID.
+   * @param opts pause options and connection options.
+   *
+   * @returns `true` if the sandbox got paused, `false` if it was already paused.
+   *
    * @deprecated Use {@link SandboxApi.pause} instead.
    */
   static async betaPause(
@@ -2379,6 +2410,11 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
   private query: SandboxListOpts['query']
   private order: SandboxListOrder | undefined
 
+  /**
+   * Create a paginator over the sandboxes matching the filters. Prefer `Sandbox.list()`.
+   *
+   * @param opts list filters, page size, starting token and connection options.
+   */
   constructor(opts?: SandboxListOpts) {
     super(opts, opts?.limit, opts?.nextToken)
 
@@ -2386,6 +2422,15 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
     this.order = opts?.order
   }
 
+  /**
+   * Get the next page of sandboxes.
+   *
+   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   *
+   * @returns next page of sandboxes.
+   *
+   * @throws Error if there are no more items to fetch. Call this method only if `hasNext` is `true`.
+   */
   async nextItems(opts?: SandboxApiOpts): Promise<SandboxInfo[]> {
     if (!this.hasNext) {
       throw new Error('No more items to fetch')
@@ -2467,6 +2512,11 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
   private readonly sandboxId?: string
   private readonly name?: string
 
+  /**
+   * Create a paginator over the snapshots matching the filters. Prefer `Sandbox.listSnapshots()`.
+   *
+   * @param opts list filters, page size, starting token and connection options.
+   */
   constructor(opts?: SnapshotListOpts) {
     super(opts, opts?.limit, opts?.nextToken)
 
@@ -2474,6 +2524,15 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
     this.name = opts?.name
   }
 
+  /**
+   * Get the next page of snapshots.
+   *
+   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   *
+   * @returns next page of snapshots.
+   *
+   * @throws Error if there are no more items to fetch. Call this method only if `hasNext` is `true`.
+   */
   async nextItems(opts?: SandboxApiOpts): Promise<SnapshotInfo[]> {
     if (!this.hasNext) {
       throw new Error('No more items to fetch')

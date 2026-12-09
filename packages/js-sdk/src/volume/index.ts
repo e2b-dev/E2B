@@ -263,6 +263,8 @@ export class Volume extends ClientFactory {
    *
    * @param volumeId volume ID.
    * @param opts connection options.
+   *
+   * @returns `true` if the volume was destroyed, `false` if it was not found.
    */
   static async destroy(
     volumeId: string,
@@ -340,8 +342,9 @@ export class Volume extends ClientFactory {
    * Create a directory.
    *
    * @param path path to the directory to create.
-   * @param options directory creation options.
-   * @param opts connection options.
+   * @param opts directory creation options and connection options.
+   *
+   * @returns information about the created directory.
    */
   async makeDir(
     path: string,
