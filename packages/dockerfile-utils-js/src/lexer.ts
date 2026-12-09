@@ -9,17 +9,35 @@
 
 const EOF = null
 
-/** Equivalent of Go's `unicode.IsSpace`. */
+/**
+ * Equivalent of Go's `unicode.IsSpace`. The Unicode separators (`\p{Z}`) are
+ * spelled out because engines without ICU, like StarlingMonkey under Jco,
+ * reject property escapes.
+ */
 export function isSpace(ch: string): boolean {
-  return /^[\t\n\v\f\r \u0085\u00a0\p{Z}]$/u.test(ch)
+  return /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]$/.test(
+    ch
+  )
 }
 
+/** Falls back to ASCII on engines that reject Unicode property escapes. */
+function unicodeCharClass(property: string, ascii: string): RegExp {
+  try {
+    return new RegExp(`^\\p{${property}}$`, 'u')
+  } catch {
+    return new RegExp(`^[${ascii}]$`)
+  }
+}
+
+const LETTER = unicodeCharClass('L', 'A-Za-z')
+const DIGIT = unicodeCharClass('Nd', '0-9')
+
 function isLetter(ch: string): boolean {
-  return /^\p{L}$/u.test(ch)
+  return LETTER.test(ch)
 }
 
 function isDigit(ch: string): boolean {
-  return /^\p{Nd}$/u.test(ch)
+  return DIGIT.test(ch)
 }
 
 function isSpecialParam(ch: string): boolean {
