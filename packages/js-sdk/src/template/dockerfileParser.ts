@@ -1,4 +1,4 @@
-import fs from 'node:fs'
+import type fsType from 'node:fs'
 import { shellQuote } from '../utils'
 import { CopyItem } from './types'
 import { ReadyCmd, waitForTimeout } from './readycmd'
@@ -693,7 +693,17 @@ class DockerfileConverter {
   }
 }
 
+function getNodeFsSync(): typeof fsType | undefined {
+  const proc = globalThis.process as
+    { getBuiltinModule?: (id: string) => unknown } | undefined
+  return proc?.getBuiltinModule?.('node:fs') as typeof fsType | undefined
+}
+
 function readDockerfile(dockerfileContentOrPath: string): string {
+  const fs = getNodeFsSync()
+  if (!fs) {
+    return dockerfileContentOrPath
+  }
   try {
     if (
       fs.existsSync(dockerfileContentOrPath) &&

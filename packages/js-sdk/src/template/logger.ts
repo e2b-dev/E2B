@@ -111,7 +111,12 @@ class DefaultBuildLogger {
     }
 
     const formattedLine = this.formatLogLine(logEntry)
-    process.stdout.write(`${formattedLine}\n`)
+    const stdout = globalThis.process?.stdout
+    if (stdout?.write) {
+      stdout.write(`${formattedLine}\n`)
+    } else {
+      console.log(formattedLine)
+    }
 
     // Redraw the timer line
     this.updateTimer()
@@ -159,7 +164,7 @@ class DefaultBuildLogger {
   }
 
   private startTimer() {
-    if (!process.stdout.isTTY) {
+    if (!globalThis.process?.stdout?.isTTY) {
       return
     }
 
@@ -176,15 +181,14 @@ class DefaultBuildLogger {
   }
 
   private updateTimer() {
-    if (!process.stdout.isTTY) {
+    const stdout = globalThis.process?.stdout
+    if (!stdout?.isTTY) {
       return
     }
 
     this.state.animationFrame++
     const jumpingSquares = this.animateStatus()
-    process.stdout.write(
-      `${jumpingSquares} Building ${this.formatTimerLine()}\r`
-    )
+    stdout.write(`${jumpingSquares} Building ${this.formatTimerLine()}\r`)
   }
 }
 

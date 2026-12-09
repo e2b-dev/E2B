@@ -23,10 +23,10 @@ jobs:
     name: JS SDK - ${{ matrix.runtime }} (${{ matrix.os }})
     strategy:
       fail-fast: false
-      # Each runtime keeps one live-test worker, so all seven runtime/OS jobs
+      # Each runtime keeps one live-test worker, so all eight runtime/OS jobs
       # can run together without restoring Vitest's default worker
       # multiplication.
-      max-parallel: 7
+      max-parallel: 8
       matrix:
         include:
           - runtime: node
@@ -38,6 +38,8 @@ jobs:
           - runtime: deno
             os: ubuntu-22.04
           - runtime: cloudflare
+            os: ubuntu-22.04
+          - runtime: cloudflare-nocompat
             os: ubuntu-22.04
           - runtime: cloudflare-deploy
             os: ubuntu-22.04
@@ -149,6 +151,14 @@ jobs:
       - name: Run test suite under Cloudflare workerd
         if: matrix.runtime == 'cloudflare'
         run: pnpm test:cf
+        env:
+          E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
+          E2B_DOMAIN: ${{ inputs.E2B_DOMAIN }}
+
+      # Built ESM bundle inside local workerd without nodejs_compat.
+      - name: Run Cloudflare Workers no-nodejs_compat tests
+        if: matrix.runtime == 'cloudflare-nocompat'
+        run: pnpm test:cf:nocompat
         env:
           E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
           E2B_DOMAIN: ${{ inputs.E2B_DOMAIN }}

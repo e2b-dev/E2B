@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { validateRelativePath } from '../../../src/template/utils'
+import { validateRelativePath } from '../../../src/template/paths'
 import { TemplateError } from '../../../src/errors'
 
 const isWindows = process.platform === 'win32'
@@ -164,5 +164,45 @@ describe('validateRelativePath', () => {
         expect(e.message).toContain('../secret')
       }
     })
+  })
+
+  describe('win32 branch (explicitly tested on every OS)', () => {
+    test.each([
+      'C:\\Windows\\System32',
+      'c:/Users/admin',
+      '\\\\server\\share\\file',
+      '//server/share/file',
+      '\\rooted\\path',
+      '/unix/root',
+    ])('rejects Windows absolute path %s', (p) => {
+      expect(() => validateRelativePath(p, undefined, true)).toThrow(
+        TemplateError
+      )
+      expect(() => validateRelativePath(p, undefined, true)).toThrow(
+        'absolute paths are not allowed'
+      )
+    })
+
+    test.each([
+      '..\\file.txt',
+      'foo\\..\\..\\bar',
+      '.\\foo\\..\\..\\..\\bar',
+      'a/b\\..\\..\\..\\escape',
+      '..',
+    ])('rejects Windows escape path %s', (p) => {
+      expect(() => validateRelativePath(p, undefined, true)).toThrow(
+        TemplateError
+      )
+      expect(() => validateRelativePath(p, undefined, true)).toThrow(
+        'path escapes the context directory'
+      )
+    })
+
+    test.each(['foo\\bar', '.\\foo\\bar', 'foo\\..\\bar', '..myconfig'])(
+      'accepts Windows relative path %s',
+      (p) => {
+        expect(() => validateRelativePath(p, undefined, true)).not.toThrow()
+      }
+    )
   })
 })

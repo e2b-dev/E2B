@@ -6,7 +6,7 @@ import {
   ConnectionOpts,
 } from '../connectionConfig'
 import { BuildError, InvalidArgumentError } from '../errors'
-import { runtime, shellQuote } from '../utils'
+import { hasLocalFilesystem, runtime, shellQuote } from '../utils'
 import { callableTemplate } from './callable'
 import { TemplateBuildPaginator, TemplatePaginator } from './paginator'
 import {
@@ -66,6 +66,13 @@ import {
  *
  * Exposed as {@link Template}, which can be called as a factory.
  */
+type PendingRegistryConfig =
+  | Exclude<RegistryConfig, { type: 'gcp' }>
+  | {
+      type: 'gcp'
+      serviceAccountJSON: string | object
+    }
+
 export class TemplateBase
   extends ClientFactory
   implements TemplateFromImage, TemplateBuilder, TemplateFinal
@@ -73,7 +80,7 @@ export class TemplateBase
   private defaultBaseImage: string = 'e2bdev/base'
   private baseImage: string | undefined = this.defaultBaseImage
   private baseTemplate: string | undefined = undefined
-  private registryConfig: RegistryConfig | undefined = undefined
+  private registryConfig: PendingRegistryConfig | undefined = undefined
   private startCmd: string | undefined = undefined
   private readyCmd: string | undefined = undefined
   // Force the whole template to be rebuilt
@@ -90,7 +97,7 @@ export class TemplateBase
     super()
     this.fileContextPath =
       options?.fileContextPath ??
-      (runtime === 'browser' ? '.' : (getCallerDirectory() ?? '.'))
+      (hasLocalFilesystem() ? (getCallerDirectory() ?? '.') : '.')
     this.fileIgnorePatterns =
       options?.fileIgnorePatterns ?? this.fileIgnorePatterns
   }
@@ -690,13 +697,11 @@ export class TemplateBase
     this.baseImage = image
     this.baseTemplate = undefined
 
-    // Set the registry config if provided
+    // Defer reading file-backed credentials until build/serialization time so
+    // the builder remains inert data and works without Node filesystem access.
     this.registryConfig = {
       type: 'gcp',
-      serviceAccountJson: readGCPServiceAccountJSON(
-        this.fileContextPath.toString(),
-        credentials.serviceAccountJSON
-      ),
+      serviceAccountJSON: credentials.serviceAccountJSON,
     }
 
     // If we should force the next layer and it's a FROM command, invalidate whole template
@@ -719,10 +724,6 @@ export class TemplateBase
       gzip?: boolean
     }
   ): TemplateBuilder {
-    if (runtime === 'browser') {
-      throw new Error('Browser runtime is not supported for copy')
-    }
-
     const srcs = Array.isArray(src) ? src : [src]
     const stackTrace = getCallerFrame()
 
@@ -757,10 +758,6 @@ export class TemplateBase
   }
 
   copyItems(items: CopyItem[]): TemplateBuilder {
-    if (runtime === 'browser') {
-      throw new Error('Browser runtime is not supported for copyItems')
-    }
-
     // Stack trace that will be used to re-throw the error with
     const stackTrace = getCallerFrame()
 
@@ -1110,8 +1107,13 @@ export class TemplateBase
     if (computeHashes) {
       instructions = await this.instructionsWithHashes()
     }
+    const registryConfig = await this.resolveRegistryConfig()
 
-    return JSON.stringify(this.serialize(instructions), undefined, 2)
+    return JSON.stringify(
+      this.serialize(instructions, registryConfig),
+      undefined,
+      2
+    )
   }
 
   /**
@@ -1180,6 +1182,12 @@ export class TemplateBase
     if (options.skipCache) {
       this.force = true
     }
+
+    // Validate local-filesystem preconditions and resolve registry config up
+    // front so unsupported runtimes or invalid local credential paths fail
+    // before requesting a remote build.
+    this.assertLocalFilesystemForCopy()
+    const registryConfig = await this.resolveRegistryConfig()
 
     // Create template
     options.onBuildLogs?.(
@@ -1258,7 +1266,9 @@ export class TemplateBase
               url,
               headers,
               ignorePatterns: [
-                ...readDockerignore(this.fileContextPath.toString()),
+                ...(hasLocalFilesystem()
+                  ? await readDockerignore(this.fileContextPath.toString())
+                  : []),
                 ...this.fileIgnorePatterns,
               ],
               resolveSymlinks: instruction.resolveSymlinks ?? RESOLVE_SYMLINKS,
@@ -1307,7 +1317,7 @@ export class TemplateBase
       {
         templateID,
         buildID,
-        template: this.serialize(instructionsWithHashes),
+        template: this.serialize(instructionsWithHashes, registryConfig),
       },
       config.getSignal(undefined, options.signal)
     )
@@ -1321,12 +1331,33 @@ export class TemplateBase
     }
   }
 
+  private assertLocalFilesystemForCopy(): void {
+    if (hasLocalFilesystem()) {
+      return
+    }
+    const copyIndex = this.instructions.findIndex(
+      (instruction) => instruction.type === InstructionType.COPY
+    )
+    if (copyIndex === -1) {
+      return
+    }
+    const stackTrace =
+      copyIndex + 1 < this.stackTraces.length
+        ? this.stackTraces[copyIndex + 1]
+        : undefined
+    throw new BuildError(
+      `Local file copy is not supported in the ${runtime} runtime. Run template builds with local files in Node.js, Bun, or Deno.`,
+      stackTrace
+    )
+  }
+
   /**
    * Add file hashes to COPY instructions for cache invalidation.
    *
    * @returns Copy of instructions array with filesHash added to COPY instructions
    */
   private async instructionsWithHashes(): Promise<Instruction[]> {
+    this.assertLocalFilesystemForCopy()
     return Promise.all(
       this.instructions.map(async (instruction, index) => {
         if (instruction.type !== InstructionType.COPY) {
@@ -1351,9 +1382,7 @@ export class TemplateBase
             dest,
             this.fileContextPath.toString(),
             [
-              ...(runtime === 'browser'
-                ? []
-                : readDockerignore(this.fileContextPath.toString())),
+              ...(await readDockerignore(this.fileContextPath.toString())),
               ...this.fileIgnorePatterns,
             ],
             instruction.resolveSymlinks ?? RESOLVE_SYMLINKS,
@@ -1364,13 +1393,35 @@ export class TemplateBase
     )
   }
 
+  private async resolveRegistryConfig(): Promise<RegistryConfig | undefined> {
+    if (!this.registryConfig) {
+      return undefined
+    }
+
+    if (this.registryConfig.type === 'gcp') {
+      return {
+        type: 'gcp',
+        serviceAccountJson: await readGCPServiceAccountJSON(
+          this.fileContextPath.toString(),
+          this.registryConfig.serviceAccountJSON
+        ),
+      }
+    }
+
+    return this.registryConfig
+  }
+
   /**
    * Serialize the template to the API request format.
    *
    * @param steps Array of build instructions with file hashes
+   * @param registryConfig Resolved registry configuration, if any
    * @returns Template data formatted for the API
    */
-  private serialize(steps: Instruction[]): TriggerBuildTemplate {
+  private serialize(
+    steps: Instruction[],
+    registryConfig: RegistryConfig | undefined
+  ): TriggerBuildTemplate {
     const templateData: TriggerBuildTemplate = {
       startCmd: this.startCmd,
       readyCmd: this.readyCmd,
@@ -1386,8 +1437,8 @@ export class TemplateBase
       templateData.fromTemplate = this.baseTemplate
     }
 
-    if (this.registryConfig !== undefined) {
-      templateData.fromImageRegistry = this.registryConfig
+    if (registryConfig !== undefined) {
+      templateData.fromImageRegistry = registryConfig
     }
 
     return templateData
