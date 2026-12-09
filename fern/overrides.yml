@@ -1,0 +1,54 @@
+# Method and group names for the generated control-plane clients. The spec has
+# no operationIds, so without these Fern derives names from the summaries
+# (`sandboxes.sandbox`, `sandboxes.setThePausedSandboxRetention`, ...).
+paths:
+  /v2/sandboxes:
+    get:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: list
+    post:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: create
+  /sandboxes/{sandboxID}:
+    get:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: get
+    delete:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: kill
+  /sandboxes/{sandboxID}/metrics:
+    get:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: getMetrics
+  /sandboxes/{sandboxID}/pause:
+    post:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: pause
+  /sandboxes/{sandboxID}/fork:
+    post:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: fork
+  /v2/sandboxes/{sandboxID}/connect:
+    post:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: connect
+  /sandboxes/{sandboxID}/timeout:
+    post:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: setTimeout
+  /sandboxes/{sandboxID}/paused-retention:
+    put:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: setPausedRetention
+  /sandboxes/{sandboxID}/network:
+    put:
+      x-fern-sdk-group-name: sandboxes
+      x-fern-sdk-method-name: updateNetwork
+  /sandboxes/{sandboxID}/snapshots:
+    post:
+      x-fern-sdk-group-name: snapshots
+      x-fern-sdk-method-name: create
+  /snapshots:
+    get:
+      x-fern-sdk-group-name: snapshots
+      x-fern-sdk-method-name: list
