@@ -1183,8 +1183,10 @@ export class TemplateBase
       this.force = true
     }
 
-    // Resolve registry config up front so invalid local credential paths fail
+    // Validate local-filesystem preconditions and resolve registry config up
+    // front so unsupported runtimes or invalid local credential paths fail
     // before requesting a remote build.
+    this.assertLocalFilesystemForCopy()
     const registryConfig = await this.resolveRegistryConfig()
 
     // Create template
@@ -1329,12 +1331,33 @@ export class TemplateBase
     }
   }
 
+  private assertLocalFilesystemForCopy(): void {
+    if (hasLocalFilesystem()) {
+      return
+    }
+    const copyIndex = this.instructions.findIndex(
+      (instruction) => instruction.type === InstructionType.COPY
+    )
+    if (copyIndex === -1) {
+      return
+    }
+    const stackTrace =
+      copyIndex + 1 < this.stackTraces.length
+        ? this.stackTraces[copyIndex + 1]
+        : undefined
+    throw new BuildError(
+      `Local file copy is not supported in the ${runtime} runtime. Run template builds with local files in Node.js, Bun, or Deno.`,
+      stackTrace
+    )
+  }
+
   /**
    * Add file hashes to COPY instructions for cache invalidation.
    *
    * @returns Copy of instructions array with filesHash added to COPY instructions
    */
   private async instructionsWithHashes(): Promise<Instruction[]> {
+    this.assertLocalFilesystemForCopy()
     return Promise.all(
       this.instructions.map(async (instruction, index) => {
         if (instruction.type !== InstructionType.COPY) {
@@ -1350,13 +1373,6 @@ export class TemplateBase
         let stackTrace = undefined
         if (index + 1 >= 0 && index + 1 < this.stackTraces.length) {
           stackTrace = this.stackTraces[index + 1]
-        }
-
-        if (!hasLocalFilesystem()) {
-          throw new BuildError(
-            `Local file copy is not supported in the ${runtime} runtime. Run template builds with local files in Node.js, Bun, or Deno.`,
-            stackTrace
-          )
         }
 
         return {
