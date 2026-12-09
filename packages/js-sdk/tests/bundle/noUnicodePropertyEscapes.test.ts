@@ -52,26 +52,24 @@ async function importBundle(): Promise<typeof import('../../src')> {
 }
 
 test.skipIf(!bundleExists)(
-  'SDK works on an engine without Unicode property escapes',
+  'parses Dockerfiles and expands heredoc variables without Unicode property escapes',
   async () => {
-    const { InvalidArgumentError, Secret, Template } = await importBundle()
+    const { Template } = await importBundle()
 
     const template = Template().fromDockerfile(`FROM node:24
 ENV GREETING="hello world"\u3000NAME=e2b
 COPY <<EOF /etc/app.conf
 $NAME_1 \${GREETING:-x} $1
 EOF`)
-    // @ts-expect-error - instructions is not a property of TemplateBuilder
-    const instructions = template.instructions as {
-      type: string
-      args: string[]
-    }[]
+    const { steps } = JSON.parse(await Template.toJSON(template, false)) as {
+      steps: { type: string; args: string[] }[]
+    }
 
-    const envAndRuns = instructions.filter(
-      (i) => i.type === 'ENV' || i.type === 'RUN'
-    )
-
-    expect(envAndRuns.map((i) => i.args)).toEqual([
+    expect(
+      steps
+        .filter((step) => step.type === 'ENV' || step.type === 'RUN')
+        .map((step) => step.args)
+    ).toEqual([
       ['GREETING', 'hello world', 'NAME', 'e2b'],
       [
         'E2B_HEREDOC_DEST=/etc/app.conf\n' +
@@ -81,6 +79,14 @@ EOF`)
         'root',
       ],
     ])
+  }
+)
+
+test.skipIf(!bundleExists)(
+  'rejects control characters in secret names without Unicode property escapes',
+  async () => {
+    const { InvalidArgumentError, Secret } = await importBundle()
+
     expect(() => Secret.fill('name\x00')).toThrow(InvalidArgumentError)
     expect(() => Secret.fill('name\x9f')).toThrow(InvalidArgumentError)
   }
