@@ -563,3 +563,61 @@ buildTemplateTest('fromDockerfile rejects invalid Dockerfiles', () => {
     )
   }
 })
+
+buildTemplateTest('fromDockerfile expands ARGs declared before FROM', () => {
+  const cases = [
+    ['ARG VERSION=24\nFROM node:${VERSION}', 'node:24'],
+    ['ARG VERSION=24\nFROM node:$VERSION AS base', 'node:24'],
+    ['ARG NAME=node TAG\nARG IMAGE=${NAME}:${TAG:-24}\nFROM $IMAGE', 'node:24'],
+    ['ARG X=24\nARG X\nFROM node:${X}', 'node:24'],
+    ['ARG X\nFROM node:${X-24}${X+word}', 'node:24'],
+    ['ARG X=\nFROM node:${X-24}${X+word}', 'node:word'],
+    // Only ARGs declared before FROM are in scope
+    ['FROM node:${VERSION:-24}\nARG VERSION=20', 'node:24'],
+  ]
+  for (const [dockerfile, expected] of cases) {
+    const template = Template().fromDockerfile(dockerfile)
+    // @ts-expect-error - baseImage is not a property of TemplateBuilder
+    assert.equal(template.baseImage, expected)
+  }
+})
+
+buildTemplateTest(
+  'fromDockerfile inherits global ARGs on stage redeclaration',
+  () => {
+    const template = Template().fromDockerfile(`ARG VERSION=640
+ARG VERSION
+FROM node:$VERSION
+COPY --chmod=\${VERSION:-440} before /before
+ARG VERSION
+COPY --chmod=\${VERSION:-440} after /after`)
+    const copies = instructionsOf(template).filter(
+      (i) => i.type === InstructionType.COPY
+    )
+    assert.deepEqual(
+      copies.map((i) => i.args[3]),
+      ['0440', '0640']
+    )
+  }
+)
+
+buildTemplateTest('fromDockerfile exports ARGs declared before FROM', () => {
+  const template = Template()
+    .fromDockerfile(`ARG MODE=640 LABEL="with space" EMPTY
+ARG REF=$LABEL
+FROM node:24
+COPY --chmod=\${MODE} source /target`)
+  const instructions = instructionsOf(template)
+  const envs = instructions
+    .filter((instruction) => instruction.type === InstructionType.ENV)
+    .map((instruction) => instruction.args)
+
+  assert.deepEqual(envs, [
+    ['MODE', '640', 'LABEL', 'with space', 'EMPTY', ''],
+    ['REF', '$LABEL'],
+  ])
+  const copy = instructions.find(
+    (instruction) => instruction.type === InstructionType.COPY
+  )
+  assert.equal(copy?.args[3], '0640')
+})
