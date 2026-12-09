@@ -5,7 +5,7 @@ import uuid
 from typing import Dict, List, Optional, Self, Union, Unpack, overload
 
 import httpx
-from packaging.version import Version
+from e2b.envd.versions import Version
 from e2b.api.client.types import Unset
 from e2b.api.client_sync import get_envd_api
 from e2b.connection_config import ApiParams, ConnectionConfig
