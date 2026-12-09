@@ -37,7 +37,7 @@ test('imports and runs portable SDK surface in workerd without nodejs_compat', a
   expect(body.fromDfDockerfile).toContain('FROM ubuntu:22.04')
   expect(body.fromDfDockerfile).toContain('RUN echo from-df')
   expect(body.gcpRegistryType).toBe('gcp')
-  expect(body.copyErrorIsTemplateError).toBe(true)
+  expect(body.copyErrorIsBuildError).toBe(true)
   expect(body.copyError).toContain('cloudflare-worker')
 })
 

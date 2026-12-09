@@ -5,7 +5,7 @@ import type pathType from 'node:path'
 import type streamType from 'node:stream'
 import { PatternMatcher } from '@e2b/dockerfile-utils'
 import type { IgnoreLike, Path } from 'glob'
-import { TemplateError } from '../errors'
+import { BuildError, TemplateError } from '../errors'
 import { dynamicImport, hasLocalFilesystem, runtime } from '../utils'
 
 type NodeBuiltins = {
@@ -22,8 +22,8 @@ async function loadNodeBuiltin<K extends keyof NodeBuiltins>(
   specifier: K
 ): Promise<NodeBuiltins[K]> {
   if (!hasLocalFilesystem()) {
-    throw new TemplateError(
-      `Local filesystem operations are not supported in the ${runtime} runtime`
+    throw new BuildError(
+      `Local filesystem operations are not supported in the ${runtime} runtime. Run template builds with local files in Node.js, Bun, or Deno, or pass inline credentials instead of a file path.`
     )
   }
 
@@ -40,7 +40,7 @@ async function loadNodeBuiltin<K extends keyof NodeBuiltins>(
       if (builtinCache.get(specifier) === promise) {
         builtinCache.delete(specifier)
       }
-      throw new TemplateError(
+      throw new BuildError(
         `Failed to load "${specifier}" in the ${runtime} runtime: ${err instanceof Error ? err.message : String(err)}`
       )
     })

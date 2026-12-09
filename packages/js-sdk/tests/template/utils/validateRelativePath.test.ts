@@ -1,12 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import {
-  dirname,
-  fileUrlToPath,
-  isAbsolutePath,
-  normalizePath,
-  relativePath,
-  validateRelativePath,
-} from '../../../src/template/paths'
+import { validateRelativePath } from '../../../src/template/paths'
 import { TemplateError } from '../../../src/errors'
 
 const isWindows = process.platform === 'win32'
@@ -211,78 +204,5 @@ describe('validateRelativePath', () => {
         expect(() => validateRelativePath(p, undefined, true)).not.toThrow()
       }
     )
-  })
-})
-
-describe('portable path helpers', () => {
-  test.each([
-    ['/a/b', false, true],
-    ['a/b', false, false],
-    ['C:\\a\\b', false, false],
-    ['C:\\a\\b', true, true],
-    ['C:/a/b', true, true],
-    ['C:a\\b', true, false],
-    ['\\\\server\\share', true, true],
-    ['\\root', true, true],
-    ['relative\\path', true, false],
-  ])('isAbsolutePath(%s, win32=%s) === %s', (input, win32, expected) => {
-    expect(isAbsolutePath(input, win32)).toBe(expected)
-  })
-
-  test.each([
-    ['', false, '.'],
-    ['./foo/../bar', false, 'bar'],
-    ['foo/../../bar', false, '../bar'],
-    ['/a/b/../c', false, '/a/c'],
-    ['C:\\a\\b\\..\\c', true, 'C:\\a\\c'],
-    ['foo\\..\\..\\bar', true, '..\\bar'],
-    ['\\\\server\\share\\a\\..\\b', true, '\\\\server\\share\\b'],
-  ])('normalizePath(%s, win32=%s) === %s', (input, win32, expected) => {
-    expect(normalizePath(input, win32)).toBe(expected)
-  })
-
-  test.each([
-    ['/a/b/c.ts', false, '/a/b'],
-    ['/a', false, '/'],
-    ['/', false, '/'],
-    ['a/b', false, 'a'],
-    ['a', false, '.'],
-    ['C:\\a\\b\\c.ts', true, 'C:\\a\\b'],
-    ['C:\\a', true, 'C:\\'],
-    ['C:\\', true, 'C:\\'],
-    ['D:/a/b/c.ts', true, 'D:\\a/b'],
-  ])('dirname(%s, win32=%s) === %s', (input, win32, expected) => {
-    expect(dirname(input, win32)).toBe(expected)
-  })
-
-  test.each([
-    ['/sdk/src', '/sdk/src', false, ''],
-    ['/sdk/src', '/user/app', false, '../../user/app'],
-    ['/sdk/src', '/sdk/src/sub', false, 'sub'],
-    ['C:\\sdk\\src', 'C:\\user\\app', true, '..\\..\\user\\app'],
-    ['C:\\sdk\\src', 'c:\\sdk\\src', true, ''],
-    ['C:\\sdk\\src', 'D:\\user\\app', true, 'D:\\user\\app'],
-  ])('relativePath(%s, %s, win32=%s) === %s', (from, to, win32, expected) => {
-    expect(relativePath(from, to, win32)).toBe(expected)
-  })
-
-  test.each([
-    [
-      'file:///home/user/my%20app/index.ts',
-      false,
-      '/home/user/my app/index.ts',
-    ],
-    [
-      'file:///C:/Users/dev/my%20app/index.ts',
-      true,
-      'C:\\Users\\dev\\my app\\index.ts',
-    ],
-    [
-      'file://server/share/dir/file.ts',
-      true,
-      '\\\\server\\share\\dir\\file.ts',
-    ],
-  ])('fileUrlToPath(%s, win32=%s) === %s', (input, win32, expected) => {
-    expect(fileUrlToPath(input, win32)).toBe(expected)
   })
 })

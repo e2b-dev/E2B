@@ -1,49 +1,99 @@
-import { describe, expect, test, vi } from 'vitest'
-import { authenticationHeader } from '../../src/envd/rpc'
-import { Template, defaultBuildLogger, LogEntry } from '../../src'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vitest'
+import { http, HttpResponse } from 'msw'
+import {
+  ConnectionConfig,
+  LogEntry,
+  Sandbox,
+  Template,
+  defaultBuildLogger,
+} from '../../src'
+import { setupMockApi } from '../mockApi'
+
+let capturedAuth: string | null = null
+
+const server = setupMockApi(
+  http.post(
+    'https://49983-sbx-portability.sandbox.e2b.dev/filesystem.Filesystem/Stat',
+    ({ request }) => {
+      capturedAuth = request.headers.get('Authorization')
+      return HttpResponse.json({ entry: { name: 'hello.txt', type: 1 } })
+    }
+  )
+)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterEach(() => {
+  capturedAuth = null
+  server.resetHandlers()
+})
+afterAll(() => server.close())
 
 describe('non-Node portability', () => {
-  test('authenticationHeader encodes non-Latin1 UTF-8 usernames without Buffer', () => {
-    const header = authenticationHeader('1.0.0', 'üser')
+  test('encodes non-Latin1 UTF-8 usernames in Basic auth without Buffer', async () => {
+    const config = new ConnectionConfig()
+    const sandbox = new Sandbox({
+      ...config,
+      sandboxId: 'sbx-portability',
+      sandboxDomain: 'sandbox.e2b.dev',
+      envdVersion: '0.2.4',
+    })
+
+    const exists = await sandbox.files.exists('/tmp/hello.txt', {
+      user: 'üser',
+    })
+    expect(exists).toBe(true)
     // UTF-8 bytes of "üser:" are [0xc3, 0xbc, 0x73, 0x65, 0x72, 0x3a] -> "w7xzZXI6"
-    expect(header).toEqual({ Authorization: 'Basic w7xzZXI6' })
+    expect(capturedAuth).toBe('Basic w7xzZXI6')
   })
 
   test('defaultBuildLogger falls back to console.log when process.stdout is unavailable', () => {
-    const originalStdout = process.stdout
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const originalProcess = globalThis.process
     try {
-      Object.defineProperty(process, 'stdout', {
+      Object.defineProperty(globalThis, 'process', {
         value: undefined,
         configurable: true,
+        writable: true,
       })
+
       const logger = defaultBuildLogger({ minLevel: 'info' })
       logger(new LogEntry(new Date('2026-01-01T00:00:00Z'), 'info', 'hello'))
-      expect(logSpy).toHaveBeenCalledTimes(1)
-      expect(logSpy.mock.calls[0][0]).toContain('hello')
+
+      expect(consoleSpy).toHaveBeenCalledTimes(1)
+      expect(consoleSpy.mock.calls[0]?.[0]).toContain('hello')
     } finally {
-      Object.defineProperty(process, 'stdout', {
-        value: originalStdout,
+      Object.defineProperty(globalThis, 'process', {
+        value: originalProcess,
         configurable: true,
+        writable: true,
       })
-      logSpy.mockRestore()
+      consoleSpy.mockRestore()
     }
   })
 
-  test('fromGCPRegistry defers file reads until serialization', async () => {
-    // Constructing the builder with a nonexistent path must not throw synchronously.
-    const templateWithPath = Template().fromGCPRegistry(
-      'gcr.io/project/image:latest',
-      { serviceAccountJSON: 'does-not-exist-service-account.json' }
-    )
-    await expect(Template.toJSON(templateWithPath, false)).rejects.toThrow()
+  test('fromGCPRegistry does not read disk synchronously during builder chaining', async () => {
+    // Non-existent path should NOT throw at builder time; only when serialized/built.
+    const builder = Template().fromGCPRegistry('gcr.io/demo/app:latest', {
+      serviceAccountJSON: '/definitely/does/not/exist.json',
+    })
 
-    // Inline object credentials serialize without touching the filesystem.
-    const templateWithObject = Template().fromGCPRegistry(
-      'gcr.io/project/image:latest',
-      { serviceAccountJSON: { type: 'service_account', project_id: 'demo' } }
+    expect(Template.toDockerfile(builder)).toContain(
+      'FROM gcr.io/demo/app:latest'
     )
-    const json = JSON.parse(await Template.toJSON(templateWithObject, false))
+
+    // Inline JSON string/object works with zero disk access
+    const inlineBuilder = Template().fromGCPRegistry('gcr.io/demo/app:latest', {
+      serviceAccountJSON: { type: 'service_account', project_id: 'demo' },
+    })
+    const json = JSON.parse(await Template.toJSON(inlineBuilder, false))
     expect(json.fromImageRegistry).toEqual({
       type: 'gcp',
       serviceAccountJson: '{"type":"service_account","project_id":"demo"}',

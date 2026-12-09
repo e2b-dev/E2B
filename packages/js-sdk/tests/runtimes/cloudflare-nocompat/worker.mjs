@@ -2,10 +2,10 @@
 // (dist/index.mjs). Proves the SDK can be imported and used in Workers with no
 // Node compatibility flag at all (typeof process === 'undefined', typeof Buffer === 'undefined').
 import {
+  BuildError,
   LogEntry,
   Sandbox,
   Template,
-  TemplateError,
   defaultBuildLogger,
 } from '../../../dist/index.mjs'
 
@@ -33,12 +33,12 @@ export default {
         const gcpJson = JSON.parse(await Template.toJSON(gcp, false))
 
         let copyError = null
-        let copyErrorIsTemplateError = false
+        let copyErrorIsBuildError = false
         try {
           Template().fromBaseImage().copy('a.txt', '/tmp/a.txt')
         } catch (err) {
           copyError = err instanceof Error ? err.message : String(err)
-          copyErrorIsTemplateError = err instanceof TemplateError
+          copyErrorIsBuildError = err instanceof BuildError
         }
 
         const logger = defaultBuildLogger({ minLevel: 'info' })
@@ -53,7 +53,7 @@ export default {
           fromDfDockerfile,
           gcpRegistryType: gcpJson.fromImageRegistry?.type,
           copyError,
-          copyErrorIsTemplateError,
+          copyErrorIsBuildError,
         })
       } catch (err) {
         return Response.json(

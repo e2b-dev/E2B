@@ -5,7 +5,7 @@ import {
   ConnectionConfig,
   ConnectionOpts,
 } from '../connectionConfig'
-import { BuildError, InvalidArgumentError, TemplateError } from '../errors'
+import { BuildError, InvalidArgumentError } from '../errors'
 import { hasLocalFilesystem, runtime, shellQuote } from '../utils'
 import { callableTemplate } from './callable'
 import { TemplateBuildPaginator, TemplatePaginator } from './paginator'
@@ -725,8 +725,9 @@ export class TemplateBase
     }
   ): TemplateBuilder {
     if (!hasLocalFilesystem()) {
-      throw new TemplateError(
-        `Local file copy is not supported in the ${runtime} runtime`
+      throw new BuildError(
+        `Local file copy is not supported in the ${runtime} runtime. Run template builds with local files in Node.js, Bun, or Deno.`,
+        getCallerFrame()
       )
     }
 
@@ -765,8 +766,9 @@ export class TemplateBase
 
   copyItems(items: CopyItem[]): TemplateBuilder {
     if (!hasLocalFilesystem()) {
-      throw new TemplateError(
-        `Local file copy is not supported in the ${runtime} runtime`
+      throw new BuildError(
+        `Local file copy is not supported in the ${runtime} runtime. Run template builds with local files in Node.js, Bun, or Deno.`,
+        getCallerFrame()
       )
     }
 
