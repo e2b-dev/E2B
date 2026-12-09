@@ -165,7 +165,7 @@ describe('Volume CRUD', () => {
     await expect(Volume.create('error-volume')).rejects.toThrow(VolumeError)
   })
 
-  it.skipIf(runtime !== 'node' && runtime !== 'bun' && runtime !== 'deno')(
+  it.skipIf(runtime !== 'node' && runtime !== 'bun')(
     'should keep the proxy on the instance so content calls reuse it',
     async () => {
       const proxy = 'http://user:pass@127.0.0.1:8080'
@@ -181,7 +181,7 @@ describe('Volume CRUD', () => {
     }
   )
 
-  it.skipIf(runtime !== 'node' && runtime !== 'bun' && runtime !== 'deno')(
+  it.skipIf(runtime !== 'node' && runtime !== 'bun')(
     'should let a per-call proxy override the instance proxy',
     async () => {
       const vol = await Volume.create('proxy-volume', {
@@ -192,6 +192,15 @@ describe('Volume CRUD', () => {
         proxy: 'http://127.0.0.1:9090',
       })
       expect(config.proxy).toBe('http://127.0.0.1:9090')
+    }
+  )
+
+  it.skipIf(runtime === 'node' || runtime === 'bun')(
+    'rejects with InvalidArgumentError when proxy is configured on unsupported runtimes',
+    async () => {
+      await expect(
+        Volume.create('proxy-volume', { proxy: 'http://127.0.0.1:8080' })
+      ).rejects.toMatchObject({ name: 'InvalidArgumentError' })
     }
   )
 

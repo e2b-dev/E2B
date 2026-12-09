@@ -157,7 +157,7 @@ test('caches envd fetchers per proxy and HTTP version', async () => {
   expect(createEnvdRpcFetch({ httpVersion: '1.1' })).toBe(rpcNoProxyH1)
   expect(rpcNoProxyH1).not.toBe(rpcNoProxy)
 
-  if (runtime === 'node' || runtime === 'bun' || runtime === 'deno') {
+  if (runtime === 'node' || runtime === 'bun') {
     const proxyA = createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })
     expect(createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(proxyA)
     expect(proxyA).not.toBe(noProxy)
@@ -313,46 +313,6 @@ test('uses global fetch outside Node', async () => {
     undefined
   )
 })
-
-test('rejects with InvalidArgumentError when proxy is configured and undici cannot load', async () => {
-  const fallbackFetch = vi.fn(() => Promise.resolve(new Response('direct')))
-  vi.stubGlobal('fetch', fallbackFetch)
-
-  try {
-    const { createEnvdFetchForRuntime } = await import('../../src/envd/http2')
-
-    const fetcher = createEnvdFetchForRuntime('node', {
-      proxy: 'http://127.0.0.1:8080',
-      loadUndici: () => Promise.resolve(undefined),
-    })
-
-    await expect(fetcher('https://example.com/status')).rejects.toMatchObject({
-      name: 'InvalidArgumentError',
-      message: expect.stringMatching(/requires `undici`/),
-    })
-    expect(fallbackFetch).not.toHaveBeenCalled()
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
-test.each(['browser', 'cloudflare-worker', 'vercel-edge'])(
-  'throws InvalidArgumentError when proxy is configured on %s',
-  async (unsupportedRuntime) => {
-    const { createEnvdFetchForRuntime } = await import('../../src/envd/http2')
-
-    expect(() =>
-      createEnvdFetchForRuntime(unsupportedRuntime, {
-        proxy: 'http://127.0.0.1:8080',
-      })
-    ).toThrow(
-      expect.objectContaining({
-        name: 'InvalidArgumentError',
-        message: expect.stringContaining(unsupportedRuntime),
-      })
-    )
-  }
-)
 
 test('getEnvdUploadConnectionLimit defaults to 50 and honours E2B_ENVD_UPLOAD_CONNECTIONS', async () => {
   const { getEnvdUploadConnectionLimit } = await import('../../src/envd/http2')

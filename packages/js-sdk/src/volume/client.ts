@@ -58,8 +58,8 @@ export interface VolumeApiOpts {
   /**
    * Proxy URL to use for requests.
    *
-   * Supported in Node.js (requires `undici`), Bun, and Deno. Throws an
-   * `InvalidArgumentError` in unsupported runtimes (browser, Cloudflare
+   * Supported in Node.js (requires `undici`) and Bun. Throws an
+   * `InvalidArgumentError` in unsupported runtimes (browser, Deno, Cloudflare
    * Workers, Vercel Edge) or when `undici` cannot be loaded on Node.js.
    *
    * @example 'http://user:pass@127.0.0.1:8080'

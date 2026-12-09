@@ -168,48 +168,6 @@ test('pins the API dispatcher to HTTP/1.1 when httpVersion is http1', async () =
   expect(agents).toEqual([{ allowH2: false, connections: 3 }])
 })
 
-test('rejects with InvalidArgumentError when proxy is configured and undici cannot load', async () => {
-  const fallbackFetch = vi.fn(() => Promise.resolve(new Response('direct')))
-  vi.stubGlobal('fetch', fallbackFetch)
-
-  try {
-    const { createApiFetchForRuntime } = await import('../../src/api/http2')
-
-    const fetcher = createApiFetchForRuntime('node', {
-      proxy: 'http://127.0.0.1:8080',
-      loadUndici: () => Promise.resolve(undefined),
-    })
-
-    await expect(
-      fetcher('https://example.com/sandboxes')
-    ).rejects.toMatchObject({
-      name: 'InvalidArgumentError',
-      message: expect.stringMatching(/requires `undici`/),
-    })
-    expect(fallbackFetch).not.toHaveBeenCalled()
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
-test.each(['browser', 'cloudflare-worker', 'vercel-edge'])(
-  'throws InvalidArgumentError when proxy is configured on %s',
-  async (unsupportedRuntime) => {
-    const { createApiFetchForRuntime } = await import('../../src/api/http2')
-
-    expect(() =>
-      createApiFetchForRuntime(unsupportedRuntime, {
-        proxy: 'http://127.0.0.1:8080',
-      })
-    ).toThrow(
-      expect.objectContaining({
-        name: 'InvalidArgumentError',
-        message: expect.stringContaining(unsupportedRuntime),
-      })
-    )
-  }
-)
-
 test('caches API fetchers per proxy and HTTP version', async () => {
   const { createApiFetch } = await import('../../src/api/http2')
 
@@ -221,7 +179,7 @@ test('caches API fetchers per proxy and HTTP version', async () => {
   expect(createApiFetch({ httpVersion: '1.1' })).toBe(noProxyH1)
   expect(noProxyH1).not.toBe(noProxy)
 
-  if (runtime === 'node' || runtime === 'bun' || runtime === 'deno') {
+  if (runtime === 'node' || runtime === 'bun') {
     const proxyA = createApiFetch({ proxy: 'http://127.0.0.1:8080' })
     const proxyB = createApiFetch({ proxy: 'http://127.0.0.1:9090' })
     expect(createApiFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(proxyA)

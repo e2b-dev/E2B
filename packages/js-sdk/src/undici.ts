@@ -78,11 +78,11 @@ function lateBoundGlobalFetch(): typeof fetch {
 
 /**
  * Create a fetch for the given runtime. Outside Node it late-binds the global
- * fetch (passing Bun's `proxy` option or Deno's `Deno.createHttpClient` when
- * `proxy` is configured, and throwing `InvalidArgumentError` on runtimes that
- * cannot honor `proxy`). On Node it lazily runs `build` on the first request
- * and caches the built fetcher; a failed build is not cached, so the next
- * request retries instead of replaying the same stale rejection forever.
+ * fetch (passing Bun's `proxy` option when `proxy` is configured, and throwing
+ * `InvalidArgumentError` on runtimes that cannot honor `proxy`). On Node it
+ * lazily runs `build` on the first request and caches the built fetcher; a
+ * failed build is not cached, so the next request retries instead of replaying
+ * the same stale rejection forever.
  */
 export function createRuntimeFetch(
   currentRuntime: string,
@@ -124,32 +124,8 @@ export function createRuntimeFetch(
       } as RequestInit)) as typeof fetch
   }
 
-  if (currentRuntime === 'deno') {
-    const deno = (
-      globalThis as {
-        Deno?: {
-          createHttpClient?: (opts: { proxy: { url: string } }) => unknown
-        }
-      }
-    ).Deno
-    if (typeof deno?.createHttpClient !== 'function') {
-      throw new InvalidArgumentError(
-        'The `proxy` option requires `Deno.createHttpClient` on Deno.'
-      )
-    }
-
-    let client: unknown
-    return ((input, init) => {
-      client ??= deno.createHttpClient!({ proxy: { url: proxy } })
-      return globalThis.fetch(input, {
-        ...init,
-        client,
-      } as RequestInit)
-    }) as typeof fetch
-  }
-
   throw new InvalidArgumentError(
-    `The \`proxy\` option is not supported in the '${currentRuntime}' runtime; it is only supported in Node.js, Bun, and Deno.`
+    `The \`proxy\` option is not supported in the '${currentRuntime}' runtime; it is only supported in Node.js and Bun.`
   )
 }
 
