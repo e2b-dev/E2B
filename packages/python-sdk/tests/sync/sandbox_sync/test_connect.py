@@ -1,12 +1,10 @@
 import uuid
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
+from control_plane_mock import mock_control_plane
 from e2b import Sandbox
-from e2b.api.client.api.sandboxes import post_v_2_sandboxes_sandbox_id_connect
-from e2b.api.client.models import Sandbox as SandboxModel
 import e2b.sandbox_sync.main as sandbox_sync_main
 
 
@@ -117,20 +115,22 @@ def test_instance_connect_in_debug_mode_does_not_call_api(monkeypatch, test_api_
 
 def test_connect_normalizes_unset_tokens(monkeypatch, test_api_key):
     # Tokens and domain are absent in the API response for non-secure sandboxes
-    model = SandboxModel(
-        client_id="client-id",
-        envd_version="0.2.4",
-        sandbox_id="sbx-test",
-        template_id="template-id",
-    )
-    mock_request = Mock(return_value=SimpleNamespace(status_code=200, parsed=model))
-    monkeypatch.setattr(
-        post_v_2_sandboxes_sandbox_id_connect, "sync_detailed", mock_request
+    mock = mock_control_plane(
+        monkeypatch,
+        lambda request: (
+            201,
+            {
+                "clientID": "client-id",
+                "envdVersion": "0.2.4",
+                "sandboxID": "sbx-test",
+                "templateID": "template-id",
+            },
+        ),
     )
 
     sbx = Sandbox.connect("sbx-test", debug=False, api_key=test_api_key)
 
-    mock_request.assert_called_once()
+    assert [r.url.path for r in mock.requests] == ["/v2/sandboxes/sbx-test/connect"]
     assert sbx._envd_access_token is None
     assert sbx.traffic_access_token is None
     assert "signature" not in sbx.download_url("test.txt")

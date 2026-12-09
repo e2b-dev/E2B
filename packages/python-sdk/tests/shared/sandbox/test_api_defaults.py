@@ -1,55 +1,38 @@
-from types import SimpleNamespace
 from typing import Any, Dict
-from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from control_plane_mock import mock_control_plane
 from e2b import (
     AsyncSandbox,
     GuestUnresponsiveException,
     InvalidArgumentException,
     Sandbox,
 )
-from e2b.api.client.api.sandboxes import (
-    post_v2_sandboxes,
-    post_v_2_sandboxes_sandbox_id_connect,
-    post_sandboxes_sandbox_id_fork,
-    post_sandboxes_sandbox_id_pause,
-    post_sandboxes_sandbox_id_snapshots,
-)
-from e2b.api.client.models import ListedSandbox, SandboxDetail
-from e2b.api.client.models import Sandbox as SandboxModel
+from e2b.api.fern.types import ListedSandbox, SandboxDetail
 from e2b.sandbox.sandbox_api import SandboxInfo
 
-
-def _created_sandbox():
-    return SimpleNamespace(
-        status_code=200,
-        parsed=SandboxModel(
-            client_id="client-id",
-            envd_version="0.2.4",
-            sandbox_id="sbx-test",
-            template_id="template-id",
-        ),
-    )
+CREATE_PATH = r"/v2/sandboxes"
+FORK_PATH = r"/sandboxes/[^/]+/fork"
+PAUSE_PATH = r"/sandboxes/[^/]+/pause"
+SNAPSHOT_PATH = r"/sandboxes/[^/]+/snapshots"
+CONNECT_PATH = r"/v2/sandboxes/[^/]+/connect"
 
 
 def _sync_create_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
-    request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     Sandbox.create(api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(CREATE_PATH)
 
 
 async def _async_create_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
-    request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     await AsyncSandbox.create(api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(CREATE_PATH)
 
 
 def test_create_omits_api_owned_fields_when_unset(monkeypatch, test_api_key):
@@ -133,21 +116,19 @@ async def test_async_create_ignores_deprecated_secure(monkeypatch, test_api_key)
 
 
 def _sync_fork_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
-    request = Mock(return_value=SimpleNamespace(status_code=200, parsed=[]))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_fork, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     Sandbox.fork("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(FORK_PATH)
 
 
 async def _async_fork_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
-    request = AsyncMock(return_value=SimpleNamespace(status_code=200, parsed=[]))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_fork, "asyncio_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     await AsyncSandbox.fork("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(FORK_PATH)
 
 
 def test_fork_omits_timeout_and_count_when_unset(monkeypatch, test_api_key):
@@ -172,8 +153,7 @@ def test_fork_sends_the_maximum_count(monkeypatch, test_api_key):
 
 @pytest.mark.parametrize("count", [0, -1, 21, 101, 1.5, True, "abc"])
 def test_fork_rejects_count_outside_1_to_20(monkeypatch, test_api_key, count):
-    request = Mock(return_value=SimpleNamespace(status_code=200, parsed=[]))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_fork, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(
         InvalidArgumentException,
@@ -181,7 +161,7 @@ def test_fork_rejects_count_outside_1_to_20(monkeypatch, test_api_key, count):
     ):
         Sandbox.fork("sbx-test", api_key=test_api_key, count=count)
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 async def test_async_fork_omits_timeout_and_count_when_unset(monkeypatch, test_api_key):
@@ -208,8 +188,7 @@ async def test_async_fork_sends_the_maximum_count(monkeypatch, test_api_key):
 async def test_async_fork_rejects_count_outside_1_to_20(
     monkeypatch, test_api_key, count
 ):
-    request = AsyncMock(return_value=SimpleNamespace(status_code=200, parsed=[]))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_fork, "asyncio_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(
         InvalidArgumentException,
@@ -217,25 +196,23 @@ async def test_async_fork_rejects_count_outside_1_to_20(
     ):
         await AsyncSandbox.fork("sbx-test", api_key=test_api_key, count=count)
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 def _sync_pause_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
-    request = Mock(return_value=SimpleNamespace(status_code=204, parsed=None))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_pause, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     Sandbox.pause("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(PAUSE_PATH)
 
 
 async def _async_pause_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
-    request = AsyncMock(return_value=SimpleNamespace(status_code=204, parsed=None))
-    monkeypatch.setattr(post_sandboxes_sandbox_id_pause, "asyncio_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     await AsyncSandbox.pause("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(PAUSE_PATH)
 
 
 MODE_MEMORY = [("filesystem", False), ("full", True)]
@@ -280,13 +257,12 @@ def test_pause_with_strict_requires_a_healthy_guest(monkeypatch, test_api_key):
     ],
 )
 def test_pause_rejects_an_invalid_mode(monkeypatch, test_api_key, kwargs, match):
-    request = Mock()
-    monkeypatch.setattr(post_sandboxes_sandbox_id_pause, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException, match=match):
         Sandbox.pause("sbx-test", api_key=test_api_key, **kwargs)
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 async def test_async_pause_omits_memory_when_mode_unset(monkeypatch, test_api_key):
@@ -326,64 +302,48 @@ async def test_async_pause_with_strict_requires_a_healthy_guest(
     assert body["requireHealthyGuest"] is True
 
 
-def _snapshot_response():
-    return SimpleNamespace(
-        status_code=201,
-        parsed=SimpleNamespace(snapshot_id="snap-test", names=[]),
-    )
-
-
 def test_create_snapshot_omits_memory_when_mode_unset(monkeypatch, test_api_key):
-    request = Mock(return_value=_snapshot_response())
-    monkeypatch.setattr(post_sandboxes_sandbox_id_snapshots, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     Sandbox.create_snapshot("sbx-test", api_key=test_api_key)
 
-    assert "memory" not in request.call_args.kwargs["body"].to_dict()
+    assert "memory" not in mock.body(SNAPSHOT_PATH)
 
 
 @pytest.mark.parametrize("mode, memory", MODE_MEMORY)
 def test_create_snapshot_maps_mode_to_memory(monkeypatch, test_api_key, mode, memory):
-    request = Mock(return_value=_snapshot_response())
-    monkeypatch.setattr(post_sandboxes_sandbox_id_snapshots, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     Sandbox.create_snapshot("sbx-test", mode=mode, api_key=test_api_key)
 
-    assert request.call_args.kwargs["body"].to_dict()["memory"] is memory
+    assert mock.body(SNAPSHOT_PATH)["memory"] is memory
 
 
 @pytest.mark.parametrize("mode, memory", MODE_MEMORY)
 async def test_async_create_snapshot_maps_mode_to_memory(
     monkeypatch, test_api_key, mode, memory
 ):
-    request = AsyncMock(return_value=_snapshot_response())
-    monkeypatch.setattr(
-        post_sandboxes_sandbox_id_snapshots, "asyncio_detailed", request
-    )
+    mock = mock_control_plane(monkeypatch)
 
     await AsyncSandbox.create_snapshot("sbx-test", mode=mode, api_key=test_api_key)
 
-    assert request.call_args.kwargs["body"].to_dict()["memory"] is memory
+    assert mock.body(SNAPSHOT_PATH)["memory"] is memory
 
 
 def _sync_connect_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
-    request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v_2_sandboxes_sandbox_id_connect, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     Sandbox.connect("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(CONNECT_PATH)
 
 
 async def _async_connect_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
-    request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(
-        post_v_2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
-    )
+    mock = mock_control_plane(monkeypatch)
 
     await AsyncSandbox.connect("sbx-test", api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(CONNECT_PATH)
 
 
 def test_connect_omits_timeout_when_unset(monkeypatch, test_api_key):
@@ -454,22 +414,20 @@ async def test_async_connect_sends_on_resume_sizes_flat(
     assert "onResume" not in body
 
 
-def _marked_snapshot_response():
-    return SimpleNamespace(
-        status_code=409,
-        content=(
-            b'{"code": 409, "message": "sandbox snapshot was taken while the guest'
-            b' agent was not responding", "error_code":'
-            b' "sandbox_snapshot_guest_agent_unresponsive"}'
-        ),
-        parsed=None,
-        headers={},
+def _marked_snapshot_response(request):
+    return (
+        409,
+        {
+            "code": 409,
+            "message": "sandbox snapshot was taken while the guest agent was not"
+            " responding",
+            "error_code": "sandbox_snapshot_guest_agent_unresponsive",
+        },
     )
 
 
 def test_connect_raises_guest_unresponsive(monkeypatch, test_api_key):
-    request = Mock(return_value=_marked_snapshot_response())
-    monkeypatch.setattr(post_v_2_sandboxes_sandbox_id_connect, "sync_detailed", request)
+    mock_control_plane(monkeypatch, _marked_snapshot_response)
 
     with pytest.raises(GuestUnresponsiveException, match='on_resume="reboot"') as exc:
         Sandbox.connect("sbx-test", api_key=test_api_key)
@@ -478,10 +436,7 @@ def test_connect_raises_guest_unresponsive(monkeypatch, test_api_key):
 
 
 async def test_async_connect_raises_guest_unresponsive(monkeypatch, test_api_key):
-    request = AsyncMock(return_value=_marked_snapshot_response())
-    monkeypatch.setattr(
-        post_v_2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
-    )
+    mock_control_plane(monkeypatch, _marked_snapshot_response)
 
     with pytest.raises(GuestUnresponsiveException, match='on_resume="reboot"') as exc:
         await AsyncSandbox.connect("sbx-test", api_key=test_api_key)
@@ -511,8 +466,8 @@ def test_sandbox_info_maps_envd_unresponsive_at_pause(state, value, expected):
     if value is not None:
         data["envdUnresponsiveAtPause"] = value
 
-    detail = SandboxInfo._from_sandbox_detail(SandboxDetail.from_dict(data))
-    listed = SandboxInfo._from_listed_sandbox(ListedSandbox.from_dict(data))
+    detail = SandboxInfo._from_sandbox_detail(SandboxDetail.model_validate(data))
+    listed = SandboxInfo._from_listed_sandbox(ListedSandbox.model_validate(data))
 
     assert detail.envd_unresponsive_at_pause is expected
     assert listed.envd_unresponsive_at_pause is expected

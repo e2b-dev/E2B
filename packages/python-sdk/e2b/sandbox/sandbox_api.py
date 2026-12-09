@@ -19,56 +19,24 @@ from typing import (
     cast,
 )
 
-from e2b.api.client.models import (
+from e2b.api import SandboxCreateResponse
+from e2b.api.client.models import SandboxState
+from e2b.api.control_plane import OMIT
+from e2b.api.fern.core.jsonable_encoder import jsonable_encoder
+from e2b.api.fern.types import (
     ListedSandbox,
-    SandboxDetail,
-    SandboxState,
-)
-from e2b.api.client.models import (
+    Sandbox as CreatedSandbox,
     SandboxAutoResumeConfig as ClientSandboxAutoResumeConfig,
-)
-from e2b.api.client.models import (
+    SandboxDetail,
+    SandboxEgressProxyConfig as ClientSandboxEgressProxyConfig,
+    SandboxEgressProxyTlsConfig as ClientSandboxEgressProxyTLSConfig,
+    SandboxIam as ClientSandboxIam,
+    SandboxIamToken as ClientSandboxIamToken,
     SandboxLifecycle as ClientSandboxLifecycle,
-)
-from e2b.api.client.models import (
-    SandboxEgressProxyConfigType0 as ClientSandboxEgressProxyConfig,
-)
-from e2b.api.client.models import (
-    SandboxEgressProxyTLSConfigType0 as ClientSandboxEgressProxyTLSConfig,
-)
-from e2b.api.client.models import (
     SandboxNetworkConfig as ClientSandboxNetworkConfig,
-)
-from e2b.api.client.models import (
-    SandboxNetworkConfigRules,
-)
-from e2b.api.client.models import (
     SandboxNetworkRule as ClientSandboxNetworkRule,
-)
-from e2b.api.client.models import (
     SandboxNetworkTransform as ClientSandboxNetworkTransform,
 )
-from e2b.api.client.models import (
-    SandboxNetworkTransformHeaders as ClientSandboxNetworkTransformHeaders,
-)
-from e2b.api.client.models import (
-    SandboxIam as ClientSandboxIam,
-)
-from e2b.api.client.models import (
-    SandboxIamToken as ClientSandboxIamToken,
-)
-from e2b.api.client.models import (
-    SandboxIamTokens as ClientSandboxIamTokens,
-)
-from e2b.api.client.models import (
-    SandboxNetworkUpdateConfig,
-)
-from e2b.api.client.models import (
-    SandboxNetworkUpdateConfigRules,
-)
-from e2b.api import SandboxCreateResponse
-from e2b.api.client.models.sandbox import Sandbox as CreatedSandbox
-from e2b.api.client.types import UNSET, Unset
 from e2b.connection_config import ApiParams
 from e2b.exceptions import InvalidArgumentException
 from e2b.sandbox.mcp import McpServer as BaseMcpServer
@@ -675,19 +643,20 @@ def resolve_snapshot_memory(
     field: str,
     mode: Optional[SnapshotMode],
     keep_memory: Optional[bool] = None,
-) -> Union[Unset, bool]:
+) -> Any:
     """Resolve ``mode`` (or the deprecated ``keep_memory``) into the API's
     ``memory`` flag.
 
-    Unset, it stays ``UNSET`` so the API default (currently a full snapshot)
-    applies. ``field`` names the option in error messages.
+    Unset, it is ``OMIT`` — left out of the request — so the API default
+    (currently a full snapshot) applies. ``field`` names the option in error
+    messages.
     """
     if mode is not None and keep_memory is not None:
         raise InvalidArgumentException(
             f"Pass either {field} or the deprecated keep_memory, not both."
         )
     if mode is None:
-        return keep_memory if keep_memory is not None else UNSET
+        return keep_memory if keep_memory is not None else OMIT
     # Re-check at runtime for callers that bypass the type.
     allowed = ("full", "filesystem")
     if mode not in allowed:
@@ -865,11 +834,12 @@ class SandboxOnResumeOptions(TypedDict, total=False):
 
 
 class ConnectResume(NamedTuple):
-    """``on_resume`` resolved into the flat ``ConnectSandboxV2`` fields."""
+    """``on_resume`` resolved into the flat connect fields; ``OMIT`` leaves a
+    field out of the request."""
 
-    memory: Union[Unset, bool]
-    memory_mb: Union[Unset, int]
-    cpu_count: Union[Unset, int]
+    memory: Any
+    memory_mb: Any
+    cpu_count: Any
 
 
 def resolve_connect_resume(
@@ -884,13 +854,13 @@ def resolve_connect_resume(
     # be rejected server-side, and resolving it to restore would silently skip
     # the reboot the caller asked for.
     if on_resume is None:
-        return ConnectResume(UNSET, UNSET, UNSET)
+        return ConnectResume(OMIT, OMIT, OMIT)
     if isinstance(on_resume, str):
         if on_resume not in ("restore", "reboot"):
             raise InvalidArgumentException(
                 f"on_resume must be one of: restore, reboot (got {on_resume!r})."
             )
-        return ConnectResume(False if on_resume == "reboot" else UNSET, UNSET, UNSET)
+        return ConnectResume(False if on_resume == "reboot" else OMIT, OMIT, OMIT)
     if not isinstance(on_resume, dict):
         raise InvalidArgumentException(
             f"on_resume must be one of: restore, reboot, or a dict (got {on_resume!r})."
@@ -914,9 +884,9 @@ def resolve_connect_resume(
             raise InvalidArgumentException(
                 f"on_resume['{key}'] must be a positive integer (got {value!r})."
             )
-        sizes[key] = value if value is not None else UNSET
+        sizes[key] = value if value is not None else OMIT
     return ConnectResume(
-        False if action == "reboot" else UNSET,
+        False if action == "reboot" else OMIT,
         sizes["memory_mb"],
         sizes["cpu_count"],
     )
@@ -958,8 +928,8 @@ def _build_transform_context(
 def _build_client_rules(
     rules: SandboxNetworkRules,
     ctx: SandboxNetworkTransformContext,
-) -> SandboxNetworkConfigRules:
-    client_rules = SandboxNetworkConfigRules()
+) -> Dict[str, List[ClientSandboxNetworkRule]]:
+    client_rules: Dict[str, List[ClientSandboxNetworkRule]] = {}
     for host, host_rules in rules.items():
         converted: List[ClientSandboxNetworkRule] = []
         for rule in host_rules:
@@ -989,15 +959,15 @@ def _build_client_rules(
                         f"transform dict, got {type(transform).__name__}."
                     )
 
-            client_transform = ClientSandboxNetworkTransform()
             headers = transform.get("headers")
-            if headers:
-                client_headers = ClientSandboxNetworkTransformHeaders()
-                client_headers.additional_properties = dict(headers)
-                client_transform.headers = client_headers
+            client_transform = (
+                ClientSandboxNetworkTransform(headers=dict(headers))
+                if headers
+                else ClientSandboxNetworkTransform()
+            )
 
             converted.append(ClientSandboxNetworkRule(transform=client_transform))
-        client_rules.additional_properties[host] = converted
+        client_rules[host] = converted
 
     return client_rules
 
@@ -1026,16 +996,18 @@ def _build_egress_proxy(
     # `is not None` also skips a ``None`` credential, which is what reading one
     # out of an unset environment variable yields and what "this proxy takes no
     # credentials" means; the API only accepts a string.
-    body = ClientSandboxEgressProxyConfig(address=egress_proxy["address"])
+    # Only the fields given are set: the generated models serialize set fields
+    # alone, so an unset one stays off the wire.
+    fields: Dict[str, Any] = {"address": egress_proxy["address"]}
     if egress_proxy.get("username") is not None:
-        body.username = egress_proxy["username"]
+        fields["username"] = egress_proxy["username"]
     if egress_proxy.get("password") is not None:
-        body.password = egress_proxy["password"]
+        fields["password"] = egress_proxy["password"]
     tls = egress_proxy.get("tls")
     if tls is not None:
         if isinstance(tls, bool):
             if tls:
-                body.tls = ClientSandboxEgressProxyTLSConfig(enabled=True)
+                fields["tls"] = ClientSandboxEgressProxyTLSConfig(enabled=True)
         elif isinstance(tls, Mapping):
             if "enabled" in tls:
                 raise InvalidArgumentException(
@@ -1043,18 +1015,18 @@ def _build_egress_proxy(
                     "tls=True or tls=False instead."
                 )
 
-            client_tls = ClientSandboxEgressProxyTLSConfig(enabled=True)
+            tls_fields: Dict[str, Any] = {"enabled": True}
             if tls.get("server_name") is not None:
-                client_tls.server_name = tls["server_name"]
+                tls_fields["server_name"] = tls["server_name"]
             if tls.get("ca_cert") is not None:
-                client_tls.ca_cert = tls["ca_cert"]
-            body.tls = client_tls
+                tls_fields["ca_cert"] = tls["ca_cert"]
+            fields["tls"] = ClientSandboxEgressProxyTLSConfig(**tls_fields)
         else:
             raise InvalidArgumentException(
                 "network egress_proxy tls must be a bool or a dict."
             )
 
-    return body
+    return ClientSandboxEgressProxyConfig(**fields)
 
 
 def _build_network_egress(
@@ -1064,9 +1036,8 @@ def _build_network_egress(
     """
     Resolve the shared egress fields (``allow_out`` / ``deny_out`` /
     ``egress_proxy`` / per-host ``rules``) used by both the create and update
-    endpoints. ``rules`` in the returned dict is the inner
-    ``Dict[host, List[ClientSandboxNetworkRule]]`` — callers wrap it in their
-    endpoint-specific rules attrs class.
+    endpoints. ``rules`` in the returned dict is a
+    ``Dict[host, List[ClientSandboxNetworkRule]]``.
     """
     rules = network.get("rules") or {}
     allow_out = _resolve_network_selector(network.get("allow_out"), rules)
@@ -1089,7 +1060,7 @@ def _build_network_egress(
     if network.get("dns_servers") is not None:
         body["dns_servers"] = list(network["dns_servers"])
     if "rules" in network and network["rules"] is not None:
-        body["rules"] = _build_client_rules(network["rules"], ctx).additional_properties
+        body["rules"] = _build_client_rules(network["rules"], ctx)
 
     return body
 
@@ -1107,17 +1078,13 @@ def build_network_config(
         return None
 
     token_names: List[str] = []
-    if iam is not None and not isinstance(iam.tokens, Unset):
-        token_names = iam.tokens.additional_keys
+    if iam is not None and iam.tokens is not None:
+        token_names = list(iam.tokens)
 
     body = _build_network_egress(
         network,
         _build_transform_context(token_names, validate=True),
     )
-    if "rules" in body:
-        client_rules = SandboxNetworkConfigRules()
-        client_rules.additional_properties = body["rules"]
-        body["rules"] = client_rules
     if "allow_public_traffic" in network:
         body["allow_public_traffic"] = network["allow_public_traffic"]
     if "expose_localhost_ports" in network:
@@ -1146,7 +1113,7 @@ def build_iam_config(
     if not tokens:
         return None
 
-    client_tokens = ClientSandboxIamTokens()
+    client_tokens: Dict[str, ClientSandboxIamToken] = {}
     for name, token in tokens.items():
         # Re-check at runtime for callers that bypass the TypedDict — a bare
         # KeyError from deep inside create would not name the option or the
@@ -1168,22 +1135,21 @@ def build_iam_config(
 
         client_tokens[name] = ClientSandboxIamToken(
             audience=token["audience"],
-            token_type=token["token_type"],
+            tokenType=token["token_type"],
         )
 
-    body = ClientSandboxIam()
-    body.tokens = client_tokens
-    return body
+    return ClientSandboxIam(tokens=client_tokens)
 
 
 @dataclass(frozen=True)
 class SandboxLifecycleBody:
-    """Lifecycle fields of a create-sandbox request, as ``NewSandboxV2`` takes them."""
+    """Lifecycle fields of a create-sandbox request, as the create call takes
+    them; ``OMIT`` leaves a field out of the request."""
 
-    auto_pause: Union[Unset, bool]
-    auto_pause_memory: Union[Unset, bool]
-    auto_resume: Union[Unset, ClientSandboxAutoResumeConfig]
-    paused_retention_seconds: Union[Unset, int]
+    auto_pause: Any
+    auto_pause_memory: Any
+    auto_resume: Any
+    paused_retention_seconds: Any
 
 
 def build_lifecycle_config(
@@ -1257,66 +1223,49 @@ def build_lifecycle_config(
         validate_paused_retention('lifecycle["paused_retention"]', paused_retention)
 
     return SandboxLifecycleBody(
-        auto_pause=(on_timeout == "pause") if on_timeout_configured else UNSET,
-        auto_pause_memory=memory if on_timeout == "pause" else UNSET,
+        auto_pause=(on_timeout == "pause") if on_timeout_configured else OMIT,
+        auto_pause_memory=memory if on_timeout == "pause" else OMIT,
         auto_resume=(
             ClientSandboxAutoResumeConfig(enabled=auto_resume)
             if auto_resume is not None
-            else UNSET
+            else OMIT
         ),
         paused_retention_seconds=(
-            paused_retention if paused_retention is not None else UNSET
+            paused_retention if paused_retention is not None else OMIT
         ),
     )
 
 
 def build_network_update_body(
     network: SandboxNetworkUpdate,
-) -> SandboxNetworkUpdateConfig:
-    """Resolve a :class:`SandboxNetworkUpdate` into the API client body."""
-    egress = _build_network_egress(
-        network, _build_transform_context([], validate=False)
-    )
-
-    body = SandboxNetworkUpdateConfig()
-    if "allow_out" in egress:
-        body.allow_out = egress["allow_out"]
-    if "deny_out" in egress:
-        body.deny_out = egress["deny_out"]
-    if "egress_proxy" in egress:
-        body.egress_proxy = egress["egress_proxy"]
-    if "dns_servers" in egress:
-        body.dns_servers = egress["dns_servers"]
-    if "rules" in egress:
-        rules = SandboxNetworkUpdateConfigRules()
-        rules.additional_properties = egress["rules"]
-        body.rules = rules
+) -> Dict[str, Any]:
+    """Resolve a :class:`SandboxNetworkUpdate` into the keyword arguments of
+    the update-network call. Fields the caller did not give are absent, so they
+    stay off the request."""
+    body = _build_network_egress(network, _build_transform_context([], validate=False))
     if "allow_internet_access" in network:
-        body.allow_internet_access = network["allow_internet_access"]
+        body["allow_internet_access"] = network["allow_internet_access"]
 
     return body
 
 
 def _from_client_egress_proxy(
-    egress_proxy: Union[ClientSandboxEgressProxyConfig, None, Unset],
+    egress_proxy: Optional[ClientSandboxEgressProxyConfig],
 ) -> Optional[SandboxEgressProxyInfo]:
     """
     Map the wire proxy config into the SDK-owned shape: ``password`` is dropped
     because the API never returns it, and the wire's ``None`` for "no proxy"
     becomes an absent key.
     """
-    if not isinstance(egress_proxy, ClientSandboxEgressProxyConfig):
+    if egress_proxy is None:
         return None
 
     result: SandboxEgressProxyInfo = {"address": egress_proxy.address}
-    if not isinstance(egress_proxy.username, Unset):
+    if egress_proxy.username is not None:
         result["username"] = egress_proxy.username
-    if (
-        isinstance(egress_proxy.tls, ClientSandboxEgressProxyTLSConfig)
-        and egress_proxy.tls.enabled is True
-    ):
+    if egress_proxy.tls is not None and egress_proxy.tls.enabled is True:
         tls: SandboxEgressProxyTLSInfo = {}
-        if not isinstance(egress_proxy.tls.server_name, Unset):
+        if egress_proxy.tls.server_name is not None:
             tls["server_name"] = egress_proxy.tls.server_name
         result["tls"] = tls
 
@@ -1324,47 +1273,43 @@ def _from_client_egress_proxy(
 
 
 def from_client_network_config(
-    network: Union[Unset, ClientSandboxNetworkConfig],
+    network: Optional[ClientSandboxNetworkConfig],
 ) -> Optional[SandboxNetworkInfo]:
-    if isinstance(network, Unset):
+    if network is None:
         return None
 
     result: SandboxNetworkInfo = {}
 
-    if not isinstance(network.allow_out, Unset):
+    if network.allow_out is not None:
         result["allow_out"] = list(network.allow_out)
-    if not isinstance(network.deny_out, Unset):
+    if network.deny_out is not None:
         result["deny_out"] = list(network.deny_out)
-    if not isinstance(network.rules, Unset):
+    if network.rules is not None:
         result["rules"] = cast(
-            Dict[str, List[SandboxNetworkRuleInfo]], network.rules.to_dict()
+            Dict[str, List[SandboxNetworkRuleInfo]], jsonable_encoder(network.rules)
         )
     egress_proxy = _from_client_egress_proxy(network.egress_proxy)
     if egress_proxy is not None:
         result["egress_proxy"] = egress_proxy
-    if not isinstance(network.dns_servers, Unset):
+    if network.dns_servers is not None:
         result["dns_servers"] = list(network.dns_servers)
-    if network.allow_public_traffic is not None and not isinstance(
-        network.allow_public_traffic, Unset
-    ):
+    if network.allow_public_traffic is not None:
         result["allow_public_traffic"] = network.allow_public_traffic
-    if network.expose_localhost_ports is not None and not isinstance(
-        network.expose_localhost_ports, Unset
-    ):
+    if network.expose_localhost_ports is not None:
         result["expose_localhost_ports"] = network.expose_localhost_ports
-    if not isinstance(network.mask_request_host, Unset):
+    if network.mask_request_host is not None:
         result["mask_request_host"] = network.mask_request_host
-    if not isinstance(network.https_ports, Unset):
+    if network.https_ports is not None:
         result["https_ports"] = list(network.https_ports)
 
     return result
 
 
 def from_client_lifecycle(
-    lifecycle: Union[Unset, ClientSandboxLifecycle],
+    lifecycle: Optional[ClientSandboxLifecycle],
     paused_retention_seconds: Optional[int],
 ) -> Optional[SandboxInfoLifecycle]:
-    if isinstance(lifecycle, Unset):
+    if lifecycle is None:
         return None
 
     result: SandboxInfoLifecycle = {
@@ -1429,20 +1374,17 @@ class SandboxInfo:
             sandbox_id=sandbox.sandbox_id,
             template_id=sandbox.template_id,
             name=(sandbox.alias if isinstance(sandbox.alias, str) else None),
-            metadata=cast(
-                Dict[str, str],
-                sandbox.metadata if isinstance(sandbox.metadata, dict) else {},
-            ),
+            metadata=(sandbox.metadata if isinstance(sandbox.metadata, dict) else {}),
             started_at=sandbox.started_at,
             end_at=sandbox.end_at,
-            state=sandbox.state,
+            state=SandboxState(sandbox.state),
             cpu_count=sandbox.cpu_count,
             memory_mb=sandbox.memory_mb,
             envd_version=sandbox.envd_version,
             volume_mounts=[
                 {"name": vm.name, "path": vm.path} for vm in sandbox.volume_mounts
             ]
-            if not isinstance(sandbox.volume_mounts, Unset)
+            if sandbox.volume_mounts is not None
             else [],
             allow_internet_access=allow_internet_access,
             network=network,

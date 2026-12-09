@@ -1,12 +1,8 @@
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
-
 import pytest
 
+from control_plane_mock import CREATED_SANDBOX, mock_control_plane
 from e2b import AsyncSandbox, Sandbox
-from e2b.api.client.api.sandboxes import post_v2_sandboxes
-from e2b.api.client.models import Sandbox as SandboxModel
-from e2b.api.client.models import SandboxNetworkConfig
+from e2b.api.fern.types import SandboxNetworkConfig
 from e2b.sandbox.sandbox_api import from_client_network_config
 
 
@@ -23,26 +19,20 @@ NETWORK_CASES = [
 ]
 
 
-def _created_sandbox():
-    return SimpleNamespace(
-        status_code=200,
-        parsed=SandboxModel(
-            client_id="client-id",
-            envd_version="0.12.0",
-            sandbox_id="sbx-test",
-            template_id="template-id",
-        ),
+def _mock_create(monkeypatch):
+    return mock_control_plane(
+        monkeypatch,
+        lambda request: (201, {**CREATED_SANDBOX, "envdVersion": "0.12.0"}),
     )
 
 
 @pytest.mark.parametrize("network, expected", NETWORK_CASES)
 def test_create_localhost_ports_payload(monkeypatch, test_api_key, network, expected):
-    request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+    mock = _mock_create(monkeypatch)
 
     Sandbox.create(api_key=test_api_key, network=network)
 
-    body = request.call_args.kwargs["body"].to_dict()
+    body = mock.body("/v2/sandboxes")
     if expected is None:
         assert "network" not in body
     else:
@@ -53,12 +43,11 @@ def test_create_localhost_ports_payload(monkeypatch, test_api_key, network, expe
 async def test_async_create_localhost_ports_payload(
     monkeypatch, test_api_key, network, expected
 ):
-    request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+    mock = _mock_create(monkeypatch)
 
     await AsyncSandbox.create(api_key=test_api_key, network=network)
 
-    body = request.call_args.kwargs["body"].to_dict()
+    body = mock.body("/v2/sandboxes")
     if expected is None:
         assert "network" not in body
     else:
@@ -75,6 +64,6 @@ async def test_async_create_localhost_ports_payload(
     ],
 )
 def test_network_info_localhost_ports(payload, expected):
-    info = from_client_network_config(SandboxNetworkConfig.from_dict(payload))
+    info = from_client_network_config(SandboxNetworkConfig.model_validate(payload))
 
     assert info == expected

@@ -1,16 +1,15 @@
-from typing import Any, cast
+from typing import Any, Dict, cast
 
 import pytest
 
-from e2b import SandboxEgressProxyTLSOpts, SandboxNetworkOpts, SandboxNetworkUpdate
-from e2b.api.client.models import SandboxNetworkConfig
-from e2b.api.client.models import (
-    SandboxEgressProxyConfigType0 as ClientSandboxEgressProxyConfig,
+from control_plane_mock import SANDBOX_ID, mock_control_plane
+from e2b import (
+    Sandbox,
+    SandboxEgressProxyTLSOpts,
+    SandboxNetworkOpts,
+    SandboxNetworkUpdate,
 )
-from e2b.api.client.models import (
-    SandboxEgressProxyTLSConfigType0 as ClientSandboxEgressProxyTLSConfig,
-)
-from e2b.api.client.types import UNSET
+from e2b.api.fern.types import SandboxNetworkConfig
 from e2b.exceptions import InvalidArgumentException
 from e2b.sandbox.sandbox_api import (
     build_network_config,
@@ -19,7 +18,20 @@ from e2b.sandbox.sandbox_api import (
 )
 
 
-def test_create_sends_the_egress_proxy():
+def _create_network(monkeypatch, api_key: str, network: Any) -> Dict[str, Any]:
+    """The ``network`` field of the create request, ``{}`` when it is omitted."""
+    mock = mock_control_plane(monkeypatch)
+    Sandbox.create(api_key=api_key, network=network)
+    return mock.body("/v2/sandboxes").get("network", {})
+
+
+def _update_body(monkeypatch, api_key: str, network: Any) -> Dict[str, Any]:
+    mock = mock_control_plane(monkeypatch)
+    Sandbox.update_network(SANDBOX_ID, network, api_key=api_key)
+    return mock.body(f"/sandboxes/{SANDBOX_ID}/network")
+
+
+def test_create_sends_the_egress_proxy(monkeypatch, test_api_key):
     network: SandboxNetworkOpts = {
         "egress_proxy": {
             "address": "proxy.example.com:1080",
@@ -28,32 +40,35 @@ def test_create_sends_the_egress_proxy():
         },
     }
 
-    body = build_network_config(network)
-    assert body is not None
-    assert body["egress_proxy"].to_dict() == {
+    wire = _create_network(monkeypatch, test_api_key, network)
+    assert wire["egressProxy"] == {
         "address": "proxy.example.com:1080",
         "username": "proxy-user",
         "password": "proxy-password",
     }
 
 
-def test_create_sends_an_address_only_egress_proxy():
-    body = build_network_config({"egress_proxy": {"address": "proxy.example.com:1080"}})
-    assert body is not None
-    assert body["egress_proxy"].to_dict() == {"address": "proxy.example.com:1080"}
+def test_create_sends_an_address_only_egress_proxy(monkeypatch, test_api_key):
+    wire = _create_network(
+        monkeypatch,
+        test_api_key,
+        {"egress_proxy": {"address": "proxy.example.com:1080"}},
+    )
+    assert wire["egressProxy"] == {"address": "proxy.example.com:1080"}
 
 
-def test_create_sends_egress_proxy_tls_options():
+def test_create_sends_egress_proxy_tls_options(monkeypatch, test_api_key):
     tls: SandboxEgressProxyTLSOpts = {
         "server_name": "proxy.example.com",
         "ca_cert": "-----BEGIN CERTIFICATE-----",
     }
-    body = build_network_config(
-        {"egress_proxy": {"address": "proxy.example.com:1080", "tls": tls}}
+    wire = _create_network(
+        monkeypatch,
+        test_api_key,
+        {"egress_proxy": {"address": "proxy.example.com:1080", "tls": tls}},
     )
 
-    assert body is not None
-    assert body["egress_proxy"].to_dict() == {
+    assert wire["egressProxy"] == {
         "address": "proxy.example.com:1080",
         "tls": {
             "enabled": True,
@@ -70,19 +85,22 @@ def test_create_sends_egress_proxy_tls_options():
         pytest.param({}, {"enabled": True}, id="empty-options"),
     ],
 )
-def test_create_sends_tls_settings(tls, wire_tls):
-    body = build_network_config(
-        {"egress_proxy": {"address": "proxy.example.com:1080", "tls": tls}}
+def test_create_sends_tls_settings(monkeypatch, test_api_key, tls, wire_tls):
+    wire = _create_network(
+        monkeypatch,
+        test_api_key,
+        {"egress_proxy": {"address": "proxy.example.com:1080", "tls": tls}},
     )
 
-    assert body is not None
-    assert body["egress_proxy"].to_dict() == {
+    assert wire["egressProxy"] == {
         "address": "proxy.example.com:1080",
         "tls": wire_tls,
     }
 
 
-def test_create_omits_none_tls_options_and_strips_unknown_keys():
+def test_create_omits_none_tls_options_and_strips_unknown_keys(
+    monkeypatch, test_api_key
+):
     network = cast(
         Any,
         {
@@ -97,10 +115,9 @@ def test_create_omits_none_tls_options_and_strips_unknown_keys():
         },
     )
 
-    body = build_network_config(network)
+    wire = _create_network(monkeypatch, test_api_key, network)
 
-    assert body is not None
-    assert body["egress_proxy"].to_dict() == {
+    assert wire["egressProxy"] == {
         "address": "proxy.example.com:1080",
         "tls": {"enabled": True},
     }
@@ -113,30 +130,29 @@ def test_create_omits_none_tls_options_and_strips_unknown_keys():
         pytest.param(None, id="none"),
     ],
 )
-def test_create_omits_false_or_none_tls_options(tls):
-    body = build_network_config(
-        cast(
-            Any,
-            {"egress_proxy": {"address": "proxy.example.com:1080", "tls": tls}},
-        )
+def test_create_omits_false_or_none_tls_options(monkeypatch, test_api_key, tls):
+    wire = _create_network(
+        monkeypatch,
+        test_api_key,
+        {"egress_proxy": {"address": "proxy.example.com:1080", "tls": tls}},
     )
 
-    assert body is not None
-    assert "tls" not in body["egress_proxy"].to_dict()
+    assert "tls" not in wire["egressProxy"]
 
 
-def test_create_combines_the_egress_proxy_with_allow_and_deny_lists():
+def test_create_combines_the_egress_proxy_with_allow_and_deny_lists(
+    monkeypatch, test_api_key
+):
     network: SandboxNetworkOpts = {
         "allow_out": ["api.example.com"],
         "deny_out": lambda ctx: [ctx.all_traffic],
         "egress_proxy": {"address": "proxy.example.com:1080"},
     }
 
-    body = build_network_config(network)
-    assert body is not None
-    assert body["allow_out"] == ["api.example.com"]
-    assert body["deny_out"] == ["0.0.0.0/0"]
-    assert body["egress_proxy"].to_dict() == {"address": "proxy.example.com:1080"}
+    wire = _create_network(monkeypatch, test_api_key, network)
+    assert wire["allowOut"] == ["api.example.com"]
+    assert wire["denyOut"] == ["0.0.0.0/0"]
+    assert wire["egressProxy"] == {"address": "proxy.example.com:1080"}
 
 
 @pytest.mark.parametrize(
@@ -148,10 +164,9 @@ def test_create_combines_the_egress_proxy_with_allow_and_deny_lists():
         pytest.param({"egress_proxy": None}, id="none"),
     ],
 )
-def test_create_omits_the_egress_proxy(network):
-    body = build_network_config(cast(Any, network))
-    assert body is not None
-    assert "egress_proxy" not in body
+def test_create_omits_the_egress_proxy(monkeypatch, test_api_key, network):
+    wire = _create_network(monkeypatch, test_api_key, network)
+    assert "egressProxy" not in wire
 
 
 @pytest.mark.parametrize(
@@ -220,7 +235,7 @@ def test_create_rejects_egress_proxy_tls_enabled_key(tls):
         )
 
 
-def test_create_omits_none_credentials():
+def test_create_omits_none_credentials(monkeypatch, test_api_key):
     # Reading a credential out of an unset environment variable is how a caller
     # lands here, and it means the proxy takes no credentials — the API only
     # accepts a string.
@@ -235,12 +250,11 @@ def test_create_omits_none_credentials():
         },
     )
 
-    body = build_network_config(network)
-    assert body is not None
-    assert body["egress_proxy"].to_dict() == {"address": "proxy.example.com:1080"}
+    wire = _create_network(monkeypatch, test_api_key, network)
+    assert wire["egressProxy"] == {"address": "proxy.example.com:1080"}
 
 
-def test_create_strips_unknown_egress_proxy_keys():
+def test_create_strips_unknown_egress_proxy_keys(monkeypatch, test_api_key):
     # An untyped caller can copy an extra key out of a config file; the API
     # rejects unknown properties.
     network = cast(
@@ -253,26 +267,25 @@ def test_create_strips_unknown_egress_proxy_keys():
         },
     )
 
-    body = build_network_config(network)
-    assert body is not None
-    assert body["egress_proxy"].to_dict() == {"address": "proxy.example.com:1080"}
+    wire = _create_network(monkeypatch, test_api_key, network)
+    assert wire["egressProxy"] == {"address": "proxy.example.com:1080"}
 
 
-def test_update_sets_the_egress_proxy():
+def test_update_sets_the_egress_proxy(monkeypatch, test_api_key):
     network: SandboxNetworkUpdate = {
         "allow_out": ["api.example.com"],
         "deny_out": lambda ctx: [ctx.all_traffic],
         "egress_proxy": {"address": "proxy.example.com:1080"},
     }
 
-    assert build_network_update_body(network).to_dict() == {
+    assert _update_body(monkeypatch, test_api_key, network) == {
         "allowOut": ["api.example.com"],
         "denyOut": ["0.0.0.0/0"],
         "egressProxy": {"address": "proxy.example.com:1080"},
     }
 
 
-def test_update_sends_egress_proxy_tls_options():
+def test_update_sends_egress_proxy_tls_options(monkeypatch, test_api_key):
     network: SandboxNetworkUpdate = {
         "egress_proxy": {
             "address": "proxy.example.com:1080",
@@ -283,7 +296,7 @@ def test_update_sends_egress_proxy_tls_options():
         },
     }
 
-    assert build_network_update_body(network).to_dict() == {
+    assert _update_body(monkeypatch, test_api_key, network) == {
         "egressProxy": {
             "address": "proxy.example.com:1080",
             "tls": {
@@ -295,7 +308,7 @@ def test_update_sends_egress_proxy_tls_options():
     }
 
 
-def test_update_sends_true_tls_as_enabled():
+def test_update_sends_true_tls_as_enabled(monkeypatch, test_api_key):
     network: SandboxNetworkUpdate = {
         "egress_proxy": {
             "address": "proxy.example.com:1080",
@@ -303,7 +316,7 @@ def test_update_sends_true_tls_as_enabled():
         },
     }
 
-    assert build_network_update_body(network).to_dict() == {
+    assert _update_body(monkeypatch, test_api_key, network) == {
         "egressProxy": {
             "address": "proxy.example.com:1080",
             "tls": {"enabled": True},
@@ -343,7 +356,7 @@ def test_update_rejects_egress_proxy_tls_enabled_key(tls):
         pytest.param(None, id="none"),
     ],
 )
-def test_update_omits_false_or_none_tls_options(tls):
+def test_update_omits_false_or_none_tls_options(monkeypatch, test_api_key, tls):
     network = cast(
         Any,
         {
@@ -354,29 +367,31 @@ def test_update_omits_false_or_none_tls_options(tls):
         },
     )
 
-    assert build_network_update_body(network).to_dict() == {
+    assert _update_body(monkeypatch, test_api_key, network) == {
         "egressProxy": {"address": "proxy.example.com:1080"},
     }
 
 
-def test_update_without_the_egress_proxy_clears_it():
+def test_update_without_the_egress_proxy_clears_it(monkeypatch, test_api_key):
     # The update replaces the whole configuration instead of merging into it, so
     # omitting the proxy stops tunneling rather than leaving it in place.
-    assert build_network_update_body({}).to_dict() == {}
+    assert _update_body(monkeypatch, test_api_key, {}) == {}
 
 
 def test_get_info_reports_the_active_egress_proxy_without_the_password():
     info = from_client_network_config(
-        SandboxNetworkConfig(
-            allow_out=["api.example.com"],
-            egress_proxy=ClientSandboxEgressProxyConfig(
-                address="proxy.example.com:1080",
-                username="proxy-user",
-                # SandboxEgressProxyInfo says the password is not there, so it
-                # must not be there even if a future API version starts echoing
-                # it back.
-                password="proxy-password",
-            ),
+        SandboxNetworkConfig.model_validate(
+            {
+                "allowOut": ["api.example.com"],
+                "egressProxy": {
+                    "address": "proxy.example.com:1080",
+                    "username": "proxy-user",
+                    # SandboxEgressProxyInfo says the password is not there, so
+                    # it must not be there even if a future API version starts
+                    # echoing it back.
+                    "password": "proxy-password",
+                },
+            }
         )
     )
 
@@ -389,15 +404,17 @@ def test_get_info_reports_the_active_egress_proxy_without_the_password():
 
 def test_get_info_reports_egress_proxy_tls_without_the_ca_certificate():
     info = from_client_network_config(
-        SandboxNetworkConfig(
-            egress_proxy=ClientSandboxEgressProxyConfig(
-                address="proxy.example.com:1080",
-                tls=ClientSandboxEgressProxyTLSConfig(
-                    enabled=True,
-                    server_name="proxy.example.com",
-                    ca_cert="-----BEGIN CERTIFICATE-----",
-                ),
-            ),
+        SandboxNetworkConfig.model_validate(
+            {
+                "egressProxy": {
+                    "address": "proxy.example.com:1080",
+                    "tls": {
+                        "enabled": True,
+                        "serverName": "proxy.example.com",
+                        "caCert": "-----BEGIN CERTIFICATE-----",
+                    },
+                },
+            }
         )
     )
 
@@ -410,14 +427,13 @@ def test_get_info_reports_egress_proxy_tls_without_the_ca_certificate():
 
 def test_get_info_omits_egress_proxy_tls_when_disabled():
     info = from_client_network_config(
-        SandboxNetworkConfig(
-            egress_proxy=ClientSandboxEgressProxyConfig(
-                address="proxy.example.com:1080",
-                tls=ClientSandboxEgressProxyTLSConfig(
-                    enabled=False,
-                    server_name="proxy.example.com",
-                ),
-            ),
+        SandboxNetworkConfig.model_validate(
+            {
+                "egressProxy": {
+                    "address": "proxy.example.com:1080",
+                    "tls": {"enabled": False, "serverName": "proxy.example.com"},
+                },
+            }
         )
     )
 
@@ -428,14 +444,16 @@ def test_get_info_omits_egress_proxy_tls_when_disabled():
 @pytest.mark.parametrize(
     "egress_proxy",
     [
-        pytest.param(UNSET, id="unset"),
+        pytest.param({}, id="unset"),
         # The wire field is nullable; absence has to read the same either way.
-        pytest.param(None, id="none"),
+        pytest.param({"egressProxy": None}, id="none"),
     ],
 )
 def test_get_info_reports_no_egress_proxy(egress_proxy):
     info = from_client_network_config(
-        SandboxNetworkConfig(allow_out=["api.example.com"], egress_proxy=egress_proxy)
+        SandboxNetworkConfig.model_validate(
+            {"allowOut": ["api.example.com"], **egress_proxy}
+        )
     )
 
     assert info is not None

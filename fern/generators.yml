@@ -40,3 +40,16 @@ groups:
           namespaceExport: ControlPlane
           omitUndefined: true
           includeCredentialsOnCrossOriginRequests: false
+  python-sdk:
+    generators:
+      - name: fernapi/fern-python-sdk
+        version: 5.42.9
+        output:
+          location: local-file-system
+          path: ../packages/python-sdk/e2b/api/fern
+        config:
+          client:
+            class_name: ControlPlane
+          pydantic_config:
+            version: v2
+          default_max_retries: 0

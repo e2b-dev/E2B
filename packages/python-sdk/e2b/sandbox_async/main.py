@@ -40,7 +40,7 @@ from e2b.sandbox_async.git import Git
 from e2b.sandbox_async.sandbox_api import SandboxApi, SandboxInfo
 from e2b.sandbox_async.paginator import AsyncSnapshotPaginator
 from e2b.volume.volume_async import AsyncVolume
-from e2b.api.client.models import SandboxVolumeMount as SandboxVolumeMountAPI
+from e2b.api.fern.types import SandboxVolumeMount as SandboxVolumeMountAPI
 
 logger = logging.getLogger(__name__)
 
