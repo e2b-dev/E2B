@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 
+import { InvalidArgumentError } from '../src/errors'
 import {
   buildDispatchedFetch,
   createRuntimeFetch,
@@ -322,3 +323,181 @@ test('keeps the dispatcher on other fetch failures', async () => {
   expect(agents).toHaveLength(1)
   expect(agents[0].close).not.toHaveBeenCalled()
 })
+
+test('buildDispatchedFetch throws InvalidArgumentError when proxy is set and undici cannot load', async () => {
+  await expect(
+    buildDispatchedFetch({
+      connections: 1,
+      proxy: 'http://127.0.0.1:8080',
+      loadUndici: async () => undefined,
+    })
+  ).rejects.toThrow(InvalidArgumentError)
+})
+
+test.each(['browser', 'cloudflare-worker', 'vercel-edge', 'unknown'])(
+  'createRuntimeFetch throws InvalidArgumentError when proxy is set on %s',
+  (unsupportedRuntime) => {
+    expect(() =>
+      createRuntimeFetch(unsupportedRuntime, vi.fn(), {
+        proxy: 'http://127.0.0.1:8080',
+      })
+    ).toThrow(InvalidArgumentError)
+  }
+)
+
+test('createRuntimeFetch passes proxy in fetch init on Bun', async () => {
+  const proxy = 'http://user:pass@127.0.0.1:8080'
+  const fetcher = createRuntimeFetch('bun', vi.fn(), { proxy })
+
+  const seen: Array<{
+    input: unknown
+    init?: RequestInit & { proxy?: string }
+  }> = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input, init) => {
+      seen.push({ input, init })
+      return Promise.resolve(new Response('ok'))
+    })
+  )
+  try {
+    await fetcher('https://example.com/sandboxes', { method: 'POST' })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+
+  expect(seen).toEqual([
+    {
+      input: 'https://example.com/sandboxes',
+      init: { method: 'POST', proxy },
+    },
+  ])
+})
+
+test('createRuntimeFetch uses Deno.createHttpClient lazily and reuses it on Deno', async () => {
+  const proxy = 'http://user:pass@127.0.0.1:8080'
+  const fakeClient = { close: vi.fn() }
+  const createHttpClient = vi.fn(() => fakeClient)
+  const seen: Array<{
+    input: unknown
+    init?: RequestInit & { client?: unknown }
+  }> = []
+
+  vi.stubGlobal('Deno', { createHttpClient })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input, init) => {
+      seen.push({ input, init })
+      return Promise.resolve(new Response('ok'))
+    })
+  )
+  try {
+    const fetcher = createRuntimeFetch('deno', vi.fn(), { proxy })
+    expect(createHttpClient).not.toHaveBeenCalled()
+
+    await fetcher('https://example.com/a', { method: 'GET' })
+    await fetcher('https://example.com/b')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+
+  expect(createHttpClient).toHaveBeenCalledOnce()
+  expect(createHttpClient).toHaveBeenCalledWith({ proxy: { url: proxy } })
+  expect(seen).toEqual([
+    {
+      input: 'https://example.com/a',
+      init: { method: 'GET', client: fakeClient },
+    },
+    {
+      input: 'https://example.com/b',
+      init: { client: fakeClient },
+    },
+  ])
+})
+
+test('createRuntimeFetch throws InvalidArgumentError on Deno when Deno.createHttpClient is missing', () => {
+  vi.stubGlobal('Deno', {})
+  try {
+    expect(() =>
+      createRuntimeFetch('deno', vi.fn(), { proxy: 'http://127.0.0.1:8080' })
+    ).toThrow(InvalidArgumentError)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test.skipIf(runtime !== 'bun')(
+  'routes requests through a real proxy on Bun',
+  async () => {
+    const BunRuntime = (
+      globalThis as unknown as {
+        Bun: {
+          serve: (opts: {
+            port: number
+            fetch: (req: Request) => Response
+          }) => { port: number; stop: () => void }
+        }
+      }
+    ).Bun
+    const server = BunRuntime.serve({
+      port: 0,
+      fetch: (req) =>
+        new Response(
+          JSON.stringify({
+            url: req.url,
+            auth: req.headers.get('proxy-authorization'),
+          })
+        ),
+    })
+    try {
+      const fetcher = createRuntimeFetch('bun', vi.fn(), {
+        proxy: `http://user:pass@127.0.0.1:${server.port}`,
+      })
+      const res = await fetcher('http://example.invalid/ping')
+      expect(await res.json()).toEqual({
+        url: 'http://example.invalid/ping',
+        auth: 'Basic dXNlcjpwYXNz',
+      })
+    } finally {
+      server.stop()
+    }
+  }
+)
+
+test.skipIf(runtime !== 'deno')(
+  'routes requests through a real proxy on Deno',
+  async () => {
+    const DenoRuntime = (
+      globalThis as unknown as {
+        Deno: {
+          serve: (
+            opts: { port: number; onListen: () => void },
+            handler: (req: Request) => Response
+          ) => { addr: { port: number }; shutdown: () => Promise<void> }
+        }
+      }
+    ).Deno
+    const server = DenoRuntime.serve(
+      { port: 0, onListen() {} },
+      (req) =>
+        new Response(
+          JSON.stringify({
+            url: req.url,
+            auth: req.headers.get('proxy-authorization'),
+          })
+        )
+    )
+    try {
+      const fetcher = createRuntimeFetch('deno', vi.fn(), {
+        proxy: `http://user:pass@127.0.0.1:${server.addr.port}`,
+      })
+      const res = await fetcher('http://example.invalid/ping')
+      expect(await res.json()).toEqual({
+        url: 'http://example.invalid/ping',
+        auth: 'Basic dXNlcjpwYXNz',
+      })
+    } finally {
+      await server.shutdown()
+    }
+  }
+)

@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
+import { runtime } from '../../src/utils'
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.resetModules()
@@ -141,25 +143,38 @@ test('caches envd fetchers per proxy and HTTP version', async () => {
     await import('../../src/envd/http2')
 
   const noProxy = createEnvdFetch()
-  const proxyA = createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })
   const noProxyH1 = createEnvdFetch({ httpVersion: '1.1' })
 
   expect(createEnvdFetch()).toBe(noProxy)
   expect(createEnvdFetch({ httpVersion: '2' })).toBe(noProxy)
-  expect(createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(proxyA)
   expect(createEnvdFetch({ httpVersion: '1.1' })).toBe(noProxyH1)
-  expect(proxyA).not.toBe(noProxy)
   expect(noProxyH1).not.toBe(noProxy)
 
   const rpcNoProxy = createEnvdRpcFetch()
-  const rpcProxyA = createEnvdRpcFetch({ proxy: 'http://127.0.0.1:8080' })
   const rpcNoProxyH1 = createEnvdRpcFetch({ httpVersion: '1.1' })
 
   expect(createEnvdRpcFetch()).toBe(rpcNoProxy)
-  expect(createEnvdRpcFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(rpcProxyA)
   expect(createEnvdRpcFetch({ httpVersion: '1.1' })).toBe(rpcNoProxyH1)
-  expect(rpcProxyA).not.toBe(rpcNoProxy)
   expect(rpcNoProxyH1).not.toBe(rpcNoProxy)
+
+  if (runtime === 'node' || runtime === 'bun' || runtime === 'deno') {
+    const proxyA = createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })
+    expect(createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(proxyA)
+    expect(proxyA).not.toBe(noProxy)
+
+    const rpcProxyA = createEnvdRpcFetch({ proxy: 'http://127.0.0.1:8080' })
+    expect(createEnvdRpcFetch({ proxy: 'http://127.0.0.1:8080' })).toBe(
+      rpcProxyA
+    )
+    expect(rpcProxyA).not.toBe(rpcNoProxy)
+  } else {
+    expect(() => createEnvdFetch({ proxy: 'http://127.0.0.1:8080' })).toThrow(
+      expect.objectContaining({ name: 'InvalidArgumentError' })
+    )
+    expect(() =>
+      createEnvdRpcFetch({ proxy: 'http://127.0.0.1:8080' })
+    ).toThrow(expect.objectContaining({ name: 'InvalidArgumentError' }))
+  }
 })
 
 test('passes Request objects to undici as URL plus init', async () => {
@@ -298,6 +313,46 @@ test('uses global fetch outside Node', async () => {
     undefined
   )
 })
+
+test('rejects with InvalidArgumentError when proxy is configured and undici cannot load', async () => {
+  const fallbackFetch = vi.fn(() => Promise.resolve(new Response('direct')))
+  vi.stubGlobal('fetch', fallbackFetch)
+
+  try {
+    const { createEnvdFetchForRuntime } = await import('../../src/envd/http2')
+
+    const fetcher = createEnvdFetchForRuntime('node', {
+      proxy: 'http://127.0.0.1:8080',
+      loadUndici: () => Promise.resolve(undefined),
+    })
+
+    await expect(fetcher('https://example.com/status')).rejects.toMatchObject({
+      name: 'InvalidArgumentError',
+      message: expect.stringMatching(/requires `undici`/),
+    })
+    expect(fallbackFetch).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test.each(['browser', 'cloudflare-worker', 'vercel-edge'])(
+  'throws InvalidArgumentError when proxy is configured on %s',
+  async (unsupportedRuntime) => {
+    const { createEnvdFetchForRuntime } = await import('../../src/envd/http2')
+
+    expect(() =>
+      createEnvdFetchForRuntime(unsupportedRuntime, {
+        proxy: 'http://127.0.0.1:8080',
+      })
+    ).toThrow(
+      expect.objectContaining({
+        name: 'InvalidArgumentError',
+        message: expect.stringContaining(unsupportedRuntime),
+      })
+    )
+  }
+)
 
 test('getEnvdUploadConnectionLimit defaults to 50 and honours E2B_ENVD_UPLOAD_CONNECTIONS', async () => {
   const { getEnvdUploadConnectionLimit } = await import('../../src/envd/http2')
