@@ -565,7 +565,7 @@ describe('getAllFilesInPath', () => {
         join(testDir, '.dockerignore'),
         '\uFEFF.env\n# comment\n\nsrc\n'
       )
-      expect(readDockerignore(testDir)).toEqual(['.env', 'src'])
+      expect(await readDockerignore(testDir)).toEqual(['.env', 'src'])
     })
   })
 })

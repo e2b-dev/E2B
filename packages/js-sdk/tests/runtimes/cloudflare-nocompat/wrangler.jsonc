@@ -1,0 +1,5 @@
+{
+  "name": "e2b-js-sdk-nocompat",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-03-01",
+}

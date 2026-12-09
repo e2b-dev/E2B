@@ -1,6 +1,3 @@
-import fs from 'node:fs'
-import stream from 'node:stream'
-
 import { ApiClient, handleApiError, components } from '../api'
 import { createApiFetch } from '../api/http2'
 import { buildRequestSignal, type HttpVersion } from '../connectionConfig'
@@ -13,8 +10,9 @@ import {
   TemplateNotFoundError,
 } from '../errors'
 import { FILE_UPLOAD_TIMEOUT_MS } from './consts'
+import { createLocalFileReadStream, spoolTarArchive } from './localFiles'
 import { LogEntry } from './logger'
-import { getBuildStepIndex, isTemplateNotFound, spoolTarArchive } from './utils'
+import { getBuildStepIndex, isTemplateNotFound } from './utils'
 import {
   BuildStatusReason,
   convertTemplateDetail,
@@ -226,16 +224,18 @@ async function putFileStream(
   // fetch ignores the header and falls back to chunked. Where undici doesn't
   // load (e.g. bundled apps), the global fetch is used — Node's and Bun's
   // native fetch also honor Content-Length on stream bodies.
-  const fetchImpl =
-    proxyFetch ??
-    ((await loadUndici())?.fetch as typeof fetch | undefined) ??
-    fetch
+  const [fetchImpl, body] = await Promise.all([
+    proxyFetch
+      ? Promise.resolve(proxyFetch)
+      : loadUndici().then(
+          (undici) => (undici?.fetch as typeof fetch | undefined) ?? fetch
+        ),
+    createLocalFileReadStream(filePath),
+  ])
 
   return await fetchImpl(url, {
     method: 'PUT',
-    body: stream.Readable.toWeb(
-      fs.createReadStream(filePath)
-    ) as ReadableStream,
+    body,
     // API-returned headers applied as given (Azure needs x-ms-blob-type, which a SAS cannot carry); Content-Length stays ours, dropped case-insensitively since fetch header names are not case-sensitive.
     headers: {
       ...Object.fromEntries(
