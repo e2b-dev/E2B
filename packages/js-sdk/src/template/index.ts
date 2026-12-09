@@ -724,13 +724,6 @@ export class TemplateBase
       gzip?: boolean
     }
   ): TemplateBuilder {
-    if (!hasLocalFilesystem()) {
-      throw new BuildError(
-        `Local file copy is not supported in the ${runtime} runtime. Run template builds with local files in Node.js, Bun, or Deno.`,
-        getCallerFrame()
-      )
-    }
-
     const srcs = Array.isArray(src) ? src : [src]
     const stackTrace = getCallerFrame()
 
@@ -765,13 +758,6 @@ export class TemplateBase
   }
 
   copyItems(items: CopyItem[]): TemplateBuilder {
-    if (!hasLocalFilesystem()) {
-      throw new BuildError(
-        `Local file copy is not supported in the ${runtime} runtime. Run template builds with local files in Node.js, Bun, or Deno.`,
-        getCallerFrame()
-      )
-    }
-
     // Stack trace that will be used to re-throw the error with
     const stackTrace = getCallerFrame()
 
@@ -1366,6 +1352,13 @@ export class TemplateBase
           stackTrace = this.stackTraces[index + 1]
         }
 
+        if (!hasLocalFilesystem()) {
+          throw new BuildError(
+            `Local file copy is not supported in the ${runtime} runtime. Run template builds with local files in Node.js, Bun, or Deno.`,
+            stackTrace
+          )
+        }
+
         return {
           ...instruction,
           filesHash: await calculateFilesHash(
@@ -1373,9 +1366,7 @@ export class TemplateBase
             dest,
             this.fileContextPath.toString(),
             [
-              ...(hasLocalFilesystem()
-                ? await readDockerignore(this.fileContextPath.toString())
-                : []),
+              ...(await readDockerignore(this.fileContextPath.toString())),
               ...this.fileIgnorePatterns,
             ],
             instruction.resolveSymlinks ?? RESOLVE_SYMLINKS,

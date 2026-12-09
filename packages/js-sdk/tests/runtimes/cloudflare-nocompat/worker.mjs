@@ -23,9 +23,10 @@ export default {
         const json = JSON.parse(await Template.toJSON(fluent, false))
 
         const fromDf = Template().fromDockerfile(
-          'FROM ubuntu:22.04\nRUN echo from-df'
+          'FROM ubuntu:22.04\nCOPY package.json /app/\nRUN echo from-df'
         )
         const fromDfDockerfile = Template.toDockerfile(fromDf)
+        const fromDfJson = JSON.parse(await Template.toJSON(fromDf, false))
 
         const gcp = Template().fromGCPRegistry('gcr.io/demo/app:latest', {
           serviceAccountJSON: { type: 'service_account' },
@@ -35,7 +36,10 @@ export default {
         let copyError = null
         let copyErrorIsBuildError = false
         try {
-          Template().fromBaseImage().copy('a.txt', '/tmp/a.txt')
+          await Template.toJSON(
+            Template().fromBaseImage().copy('a.txt', '/tmp/a.txt'),
+            true
+          )
         } catch (err) {
           copyError = err instanceof Error ? err.message : String(err)
           copyErrorIsBuildError = err instanceof BuildError
@@ -51,6 +55,7 @@ export default {
           dockerfile,
           fromImage: json.fromImage,
           fromDfDockerfile,
+          fromDfStepTypes: fromDfJson.steps?.map((s) => s.type),
           gcpRegistryType: gcpJson.fromImageRegistry?.type,
           copyError,
           copyErrorIsBuildError,
