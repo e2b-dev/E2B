@@ -318,21 +318,18 @@ describe('Template.build proxy handling', () => {
   )
 
   test.skipIf(runtime === 'node' || runtime === 'bun')(
-    'rejects uploadFile with InvalidArgumentError when proxy is configured on unsupported runtimes',
+    'rejects Template.build with InvalidArgumentError when proxy is configured on unsupported runtimes',
     async () => {
+      const template = Template({ fileContextPath: testDir })
+        .fromBaseImage()
+        .copy('*.txt', '/app/')
+
       await expect(
-        uploadFile(
-          {
-            fileName: '*.txt',
-            fileContextPath: testDir,
-            url: 'http://storage.invalid/upload',
-            ignorePatterns: [],
-            resolveSymlinks: false,
-            gzip: true,
-            proxy: 'http://127.0.0.1:8080',
-          },
-          undefined
-        )
+        Template.build(template, 'proxy-test', {
+          apiKey: 'test-key',
+          apiUrl: 'http://api.invalid',
+          proxy: 'http://127.0.0.1:8080',
+        })
       ).rejects.toThrow(InvalidArgumentError)
     }
   )
