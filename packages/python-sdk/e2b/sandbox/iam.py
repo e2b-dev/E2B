@@ -18,8 +18,7 @@ from e2b.exceptions import InvalidArgumentException
 # open another one, minting a token the caller never referenced. Control
 # characters are rejected separately because they cannot appear in an HTTP
 # header value at all — the API would answer with an opaque 400. The class is
-# the Unicode Control category (U+0000-U+001F, U+007F-U+009F), spelled
-# `\p{Cc}` in the JS SDK.
+# the Unicode Control category (U+0000-U+001F, U+007F-U+009F).
 INVALID_IAM_TOKEN_NAME_CHARS = re.compile(r"[{}\x00-\x1f\x7f-\x9f]")
 
 
