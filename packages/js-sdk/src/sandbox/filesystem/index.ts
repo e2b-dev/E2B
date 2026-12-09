@@ -53,8 +53,10 @@ import {
   TemplateError,
 } from '../../errors'
 import {
+  assertReadFormat,
   BufferedUploadData,
   isStreamableData,
+  type ReadFormat,
   toBlob,
   toUploadBody,
   UploadData,
@@ -470,10 +472,11 @@ export class Filesystem {
   async read(
     path: string,
     opts?: FilesystemReadOpts & {
-      format?: 'text' | 'bytes' | 'blob' | 'stream'
+      format?: ReadFormat
     }
   ): Promise<unknown> {
-    const format = opts?.format ?? 'text'
+    const format = opts?.format === undefined ? 'text' : opts.format
+    assertReadFormat(format)
 
     let user = opts?.user
     if (

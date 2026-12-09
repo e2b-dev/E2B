@@ -42,6 +42,7 @@ from e2b.exceptions import (
 from e2b.sandbox.filesystem.filesystem import (
     EntryInfo,
     FileStreamReader,
+    ReadFormat,
     WriteData,
     SyncWriteEntry,
     WriteEntry,
@@ -54,6 +55,7 @@ from e2b.sandbox.filesystem.filesystem import (
     metadata_to_headers,
     to_upload_body,
     validate_metadata,
+    validate_read_format,
 )
 from e2b.sandbox_sync.filesystem.watch_handle import WatchHandle
 
@@ -200,12 +202,13 @@ class Filesystem:
     def read(
         self,
         path: str,
-        format: Literal["text", "bytes", "stream"] = "text",
+        format: ReadFormat = "text",
         user: Optional[Username] = None,
         request_timeout: Optional[float] = None,
         gzip: bool = False,
         stream_idle_timeout: Optional[float] = None,
     ):
+        validate_read_format(format)
         username = user
         if username is None and self._envd_version < ENVD_DEFAULT_USER:
             username = default_username
