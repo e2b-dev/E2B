@@ -453,7 +453,12 @@ export class ConnectionConfig {
    * Call once at startup, before any `ConnectionConfig` is constructed —
    * configs read the value at construction time. Pass `undefined` to clear.
    *
-   * @internal
+   * For packages that wrap the E2B SDK (framework integrations, plugins,
+   * templates). It is left out of the SDK reference because applications
+   * calling the SDK directly don't need it.
+   *
+   * @param integration `<name>/<version>` identifier appended to the `User-Agent` header, or `undefined` to clear it.
+   *
    * @hidden
    * @hide
    */
