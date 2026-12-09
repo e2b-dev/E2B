@@ -1263,6 +1263,8 @@ export class TemplateBase
               ],
               resolveSymlinks: instruction.resolveSymlinks ?? RESOLVE_SYMLINKS,
               gzip: instruction.gzip ?? GZIP,
+              proxy: config.proxy,
+              httpVersion: config.httpVersion,
             },
             stackTrace,
             // Forward `requestTimeoutMs` only when the caller set it — we
