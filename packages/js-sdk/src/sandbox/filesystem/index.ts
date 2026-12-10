@@ -148,6 +148,14 @@ export interface EntryInfo extends WriteInfo {
    * If the filesystem object is a symlink, this is the target of the symlink.
    */
   symlinkTarget?: string
+
+  /**
+   * If the filesystem object is a symlink, the type of the object it points to
+   * (`FileType.FILE` or `FileType.DIR`). `undefined` when the object is not a
+   * symlink, when the target does not exist, or when the sandbox runs an envd
+   * that does not report target types.
+   */
+  symlinkTargetType?: FileType.FILE | FileType.DIR
 }
 
 /**
@@ -240,6 +248,22 @@ function metadataHeaders(
 }
 
 /**
+ * The type of a symlink's target, as reported by envd. Newer envd puts it in
+ * `type` when it sets `isSymlink`; older envd reports only FILE_TYPE_SYMLINK.
+ */
+function mapSymlinkTargetType(
+  entry: FsEntryInfo
+): FileType.FILE | FileType.DIR | undefined {
+  if (!entry.isSymlink) return undefined
+  switch (entry.type) {
+    case FsFileType.DIRECTORY:
+      return FileType.DIR
+    case FsFileType.FILE:
+      return FileType.FILE
+  }
+}
+
+/**
  * Map a protobuf `EntryInfo` to the SDK `EntryInfo`.
  */
 export function mapEntryInfo(entry: FsEntryInfo): EntryInfo {
@@ -256,6 +280,7 @@ export function mapEntryInfo(entry: FsEntryInfo): EntryInfo {
     group: entry.group,
     modifiedTime: mapModifiedTime(entry.modifiedTime),
     symlinkTarget: entry.symlinkTarget,
+    symlinkTargetType: mapSymlinkTargetType(entry),
     metadata: mapMetadata(entry.metadata),
   }
 }
