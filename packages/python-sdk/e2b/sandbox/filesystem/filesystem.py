@@ -139,6 +139,25 @@ class EntryInfo(WriteInfo):
     Target of the symlink if the filesystem object is a symlink.
     If the filesystem object is not a symlink, this field is None.
     """
+    symlink_target_type: Optional[FileType] = None
+    """
+    Type of the object the symlink points to (`FileType.FILE` or `FileType.DIR`)
+    if the filesystem object is a symlink. None when the object is not a symlink,
+    when the target does not exist, or when the sandbox runs an envd that does
+    not report target types.
+    """
+
+
+def map_symlink_target_type(entry: filesystem_pb.EntryInfo) -> Optional[FileType]:
+    # Newer envd puts a symlink's target type in `type` when it sets
+    # `is_symlink`; older envd reports only SYMLINK.
+    if not entry.is_symlink:
+        return None
+    if entry.type == filesystem_pb.FileType.FILE:
+        return FileType.FILE
+    if entry.type == filesystem_pb.FileType.DIRECTORY:
+        return FileType.DIR
+    return None
 
 
 def map_entry_info(entry: filesystem_pb.EntryInfo) -> EntryInfo:
@@ -158,6 +177,7 @@ def map_entry_info(entry: filesystem_pb.EntryInfo) -> EntryInfo:
         symlink_target=(
             entry.symlink_target if entry.has_field("symlink_target") else None
         ),
+        symlink_target_type=map_symlink_target_type(entry),
         metadata=map_metadata(entry.metadata),
     )
 
