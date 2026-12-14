@@ -28,6 +28,7 @@ from e2b import (
     Volume,
 )
 from e2b.connection_config import ApiParams
+from e2b.sandbox.main import SandboxOpts
 
 MOUSE_BUTTONS = {"left": 1, "right": 3, "middle": 2}
 
@@ -247,6 +248,19 @@ class Sandbox(SandboxBase):
     _last_xfce4_pid: Optional[str] = None
     _display: str
 
+    def __init__(self, **opts: Unpack[SandboxOpts]):
+        """
+        :deprecated: This constructor is deprecated
+
+        Use `Sandbox.create()` to create a new sandbox instead.
+        """
+        super().__init__(**opts)
+
+        # Set here, not in `create()`: `connect()` and `fork()` build the
+        # sandbox through the constructor too, and need a stream as well.
+        self._display = ":0"
+        self.__vnc_server = _VNCServer(self)
+
     @classmethod
     def create(
         cls,
@@ -323,7 +337,6 @@ class Sandbox(SandboxBase):
             ):
                 raise TimeoutException("Could not start Xvfb")
 
-            sbx.__vnc_server = _VNCServer(sbx)
             sbx._start_xfce4()
         except Exception:
             try:
