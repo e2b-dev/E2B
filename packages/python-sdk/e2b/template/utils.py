@@ -236,21 +236,21 @@ def _glob_segment_to_dockerignore(segment: str) -> str:
             if j < n and segment[j] == "]":
                 j += 1
             while j < n and segment[j] != "]":
-                j += 1
+                j += 2 if segment[j] == "\\" else 1
             if j < n:
                 body = segment[start:j]
                 if body.startswith("]"):
                     body = "\\" + body
                 if body.startswith("-"):
                     body = "\\" + body
-                if body.endswith("-"):
+                if body.endswith("-") and not body.endswith("\\-"):
                     body = body[:-1] + "\\-"
                 out.append("[" + ("^" if negated else "") + body + "]")
                 i = j + 1
                 continue
             out.append("\\[")
-        elif ch == "]":
-            out.append("\\]")
+        elif ch in "]\\":
+            out.append("\\" + ch)
         else:
             out.append(ch)
         i += 1

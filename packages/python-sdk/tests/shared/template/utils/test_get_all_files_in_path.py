@@ -665,6 +665,9 @@ class TestDockerignoreSemantics:
             ("data[1.txt", ["data[1.txt"]),
             ("data[1*", ["data[1.txt"]),
             ("x[]]", ["x]"]),
+            ("x[\\]]", ["x]"]),
+            ("dat[\\-a][1.txt", ["data[1.txt"]),
+            ("data[1\\", []),
         ],
     )
     def test_should_match_glob_special_characters_literally(
@@ -675,6 +678,8 @@ class TestDockerignoreSemantics:
             names += [" space.txt", "trailing.txt "]
         elif src.strip() != src:
             pytest.skip("Windows doesn't allow leading or trailing spaces in names")
+        elif "\\" in src:
+            pytest.skip("Backslash is a path separator on Windows")
         for name in names:
             with open(os.path.join(test_dir, name), "w") as f:
                 f.write("x")
