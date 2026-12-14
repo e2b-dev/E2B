@@ -148,6 +148,9 @@ export class CommandHandle<Output extends string | undefined = string>
     private readonly checkHealth?: SandboxHealthCheck,
     retainOutput = true,
     private readonly logger?: Logger,
+    /**
+     * Per-call correlation ID sent in the `X-E2B-Request-Id` header.
+     */
     readonly requestId?: string,
     private readonly signal?: AbortSignal
   ) {
