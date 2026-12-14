@@ -130,6 +130,11 @@ export interface ConnectionOpts {
    * Proxy URL to use for requests. In case of a sandbox it applies to all
    * requests made to the returned sandbox.
    *
+   * Supported in Node.js (requires `undici`) and Bun. Throws an
+   * {@link InvalidArgumentError} in unsupported runtimes (browser, Deno,
+   * Cloudflare Workers, Vercel Edge) or when `undici` cannot be loaded on
+   * Node.js.
+   *
    * @example 'http://user:pass@127.0.0.1:8080'
    */
   proxy?: string
@@ -451,7 +456,12 @@ export class ConnectionConfig {
    * Call once at startup, before any `ConnectionConfig` is constructed —
    * configs read the value at construction time. Pass `undefined` to clear.
    *
-   * @internal
+   * For packages that wrap the E2B SDK (framework integrations, plugins,
+   * templates). It is left out of the SDK reference because applications
+   * calling the SDK directly don't need it.
+   *
+   * @param integration `<name>/<version>` identifier appended to the `User-Agent` header, or `undefined` to clear it.
+   *
    * @hidden
    * @hide
    */

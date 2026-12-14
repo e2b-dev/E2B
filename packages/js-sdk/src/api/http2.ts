@@ -46,13 +46,16 @@ export function createApiFetchForRuntime(
 ): typeof fetch {
   // Defaults resolve inside the thunk so env vars are read lazily, at the
   // first request rather than at factory creation.
-  return createRuntimeFetch(currentRuntime, () =>
-    buildDispatchedFetch({
-      connections: options.connectionLimit ?? getApiConnectionLimit(),
-      proxy: options.proxy,
-      httpVersion: options.httpVersion,
-      loadUndici: options.loadUndici,
-    })
+  return createRuntimeFetch(
+    currentRuntime,
+    () =>
+      buildDispatchedFetch({
+        connections: options.connectionLimit ?? getApiConnectionLimit(),
+        proxy: options.proxy,
+        httpVersion: options.httpVersion,
+        loadUndici: options.loadUndici,
+      }),
+    { proxy: options.proxy }
   )
 }
 

@@ -12,7 +12,7 @@ import {
 import { Paginator } from './paginator'
 import type { SandboxIamToken } from './sandbox/sandboxApi'
 
-const INVALID_SECRET_NAME_CHARS = /[{}\p{Cc}]/u
+const INVALID_SECRET_NAME_CHARS = /[{}\u0000-\u001f\u007f-\u009f]/
 
 function validateSecretName(name: string): void {
   if (name.length === 0 || INVALID_SECRET_NAME_CHARS.test(name)) {
