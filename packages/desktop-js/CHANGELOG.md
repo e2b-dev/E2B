@@ -1,5 +1,26 @@
 # @e2b/desktop
 
+## 2.5.1
+
+### Patch Changes
+
+- 89e1ba4: Faster, more reliable input: clicking where the pointer already is no longer stalls for ~15 s (`xdotool mousemove` without `--sync`), single clicks no longer sleep 100 ms, `press()` resolves mixed-case X keysyms such as `Return`, `KP_Enter` and `Control_L` in any casing (and maps each part of a combo string like `ctrl+Return`), and clicks at x or y = 0 move the pointer (`null` or `NaN` coordinates in JS still mean the current position).
+- Updated dependencies [595fe4b]
+- Updated dependencies [8e2bc95]
+- Updated dependencies [5ec1bab]
+- Updated dependencies [77a14d5]
+- Updated dependencies [2986681]
+- Updated dependencies [2a6afdc]
+- Updated dependencies [88b50cf]
+- Updated dependencies [776aa8f]
+- Updated dependencies [03dda62]
+- Updated dependencies [e1421f5]
+- Updated dependencies [9577e02]
+- Updated dependencies [5ade9f0]
+- Updated dependencies [c43cb95]
+- Updated dependencies [d5dbee8]
+  - e2b@2.68.0
+
 ## 2.5.0
 
 ### Minor Changes

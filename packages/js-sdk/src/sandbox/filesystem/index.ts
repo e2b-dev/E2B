@@ -53,8 +53,10 @@ import {
   TemplateError,
 } from '../../errors'
 import {
+  assertReadFormat,
   BufferedUploadData,
   isStreamableData,
+  type ReadFormat,
   toBlob,
   toUploadBody,
   UploadData,
@@ -148,6 +150,14 @@ export interface EntryInfo extends WriteInfo {
    * If the filesystem object is a symlink, this is the target of the symlink.
    */
   symlinkTarget?: string
+
+  /**
+   * If the filesystem object is a symlink, the type of the object it points to
+   * (`FileType.FILE` or `FileType.DIR`). `undefined` when the object is not a
+   * symlink, when the target does not exist, or when the sandbox runs an envd
+   * that does not report target types.
+   */
+  symlinkTargetType?: FileType.FILE | FileType.DIR
 }
 
 /**
@@ -240,6 +250,22 @@ function metadataHeaders(
 }
 
 /**
+ * The type of a symlink's target, as reported by envd. Newer envd puts it in
+ * `type` when it sets `isSymlink`; older envd reports only FILE_TYPE_SYMLINK.
+ */
+function mapSymlinkTargetType(
+  entry: FsEntryInfo
+): FileType.FILE | FileType.DIR | undefined {
+  if (!entry.isSymlink) return undefined
+  switch (entry.type) {
+    case FsFileType.DIRECTORY:
+      return FileType.DIR
+    case FsFileType.FILE:
+      return FileType.FILE
+  }
+}
+
+/**
  * Map a protobuf `EntryInfo` to the SDK `EntryInfo`.
  */
 export function mapEntryInfo(entry: FsEntryInfo): EntryInfo {
@@ -256,6 +282,7 @@ export function mapEntryInfo(entry: FsEntryInfo): EntryInfo {
     group: entry.group,
     modifiedTime: mapModifiedTime(entry.modifiedTime),
     symlinkTarget: entry.symlinkTarget,
+    symlinkTargetType: mapSymlinkTargetType(entry),
     metadata: mapMetadata(entry.metadata),
   }
 }
@@ -412,6 +439,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`text` by default.
    *
    * @returns file content as string
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -427,6 +455,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`bytes`.
    *
    * @returns file content as `Uint8Array`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -442,6 +471,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`blob`.
    *
    * @returns file content as `Blob`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -462,6 +492,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`stream`.
    *
    * @returns file content as `ReadableStream`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -470,10 +501,11 @@ export class Filesystem {
   async read(
     path: string,
     opts?: FilesystemReadOpts & {
-      format?: 'text' | 'bytes' | 'blob' | 'stream'
+      format?: ReadFormat
     }
   ): Promise<unknown> {
-    const format = opts?.format ?? 'text'
+    const format = opts?.format === undefined ? 'text' : opts.format
+    assertReadFormat(format)
 
     let user = opts?.user
     if (

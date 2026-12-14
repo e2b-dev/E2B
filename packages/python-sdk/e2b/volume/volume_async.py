@@ -43,6 +43,7 @@ from e2b.exceptions import (
     VolumeNotFoundException,
     VolumePathNotFoundException,
 )
+from e2b.sandbox.filesystem.filesystem import ReadFormat, validate_read_format
 from e2b.volume.client.api.volumes import (
     get_volumecontent_volume_id_path as get_path,
     get_volumecontent_volume_id_dir as get_dir,
@@ -502,7 +503,7 @@ class AsyncVolume(ClientFactory):
     async def read_file(
         self,
         path: str,
-        format: Literal["text", "bytes", "stream"] = "text",
+        format: ReadFormat = "text",
         stream_idle_timeout: Optional[float] = None,
         **opts: Unpack[VolumeApiParams],
     ) -> Union[str, bytes, AsyncIterator[bytes]]:
@@ -523,12 +524,15 @@ class AsyncVolume(ClientFactory):
         :param opts: Connection options
 
         :return: File content as string, bytes, or async iterator of bytes
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
+        validate_read_format(format)
         config = self._get_volume_config(**opts)
         api_client = get_volume_api_client(config)
 
         params = {"path": path}
-        timeout = VolumeConnectionConfig._get_request_timeout(
+        timeout = ConnectionConfig._get_request_timeout(
             FILE_TIMEOUT, opts.get("request_timeout")
         )
 
@@ -538,7 +542,7 @@ class AsyncVolume(ClientFactory):
             # streamed read is sent with one only when the caller set
             # `request_timeout` explicitly (making it the total-transfer
             # deadline).
-            stream_timeout = VolumeConnectionConfig._get_request_timeout(
+            stream_timeout = ConnectionConfig._get_request_timeout(
                 None, opts.get("request_timeout")
             )
             # By default a stalled stream is bounded by the streaming
@@ -649,7 +653,7 @@ class AsyncVolume(ClientFactory):
         :return: Information about the written file
         """
         config = self._get_volume_config(**opts)
-        upload_timeout = VolumeConnectionConfig._get_request_timeout(
+        upload_timeout = ConnectionConfig._get_request_timeout(
             FILE_TIMEOUT, opts.get("request_timeout")
         )
         api_client = get_volume_api_client(config)
