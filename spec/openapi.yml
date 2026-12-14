@@ -709,6 +709,7 @@ components:
         allowPublicTraffic:
           type: boolean
           nullable: true
+          x-omitempty: true
           description: >-
             Whether sandbox URLs accept traffic without the sandbox's traffic access token.
             When omitted or null on create, the project's default applies, which is true
@@ -716,6 +717,7 @@ components:
         exposeLocalhostPorts:
           type: boolean
           nullable: true
+          x-omitempty: true
           description: >-
             Whether services listening only on loopback (127.0.0.1, localhost, ::1) inside
             the sandbox are reachable through sandbox URLs. Services listening on all
@@ -742,7 +744,9 @@ components:
           items:
             type: string
         egressProxy:
-          $ref: "#/components/schemas/SandboxEgressProxyConfig"
+          allOf:
+            - $ref: "#/components/schemas/SandboxEgressProxyConfig"
+          x-omitempty: true
         maskRequestHost:
           type: string
           description: Specify host mask which will be used for all sandbox requests
@@ -793,7 +797,9 @@ components:
           items:
             type: string
         egressProxy:
-          $ref: "#/components/schemas/SandboxEgressProxyConfig"
+          allOf:
+            - $ref: "#/components/schemas/SandboxEgressProxyConfig"
+          x-omitempty: true
         rules:
           type: object
           description: >
@@ -830,8 +836,18 @@ components:
           type: object
           description: >
             HTTP headers to inject or override in matching requests.
-            An existing header with the same name is replaced. Values are plain strings;
-            secret resolution happens client-side before sending to the API.
+            An existing header with the same name is replaced. A value may
+            contain secret placeholders, which the egress proxy resolves when it
+            forwards the request. A value that contains a randomized placeholder
+            (${e2b.secrets.v2.<random>}) is applied only to a request that sends
+            this header with exactly the configured value, and the header is
+            removed from any other request. The API trims spaces and tabs from
+            the ends of the configured value before matching. The value must not
+            reference a workload identity token, and its header name must not
+            repeat in the domain's rules in any
+            letter case. The API stores the complete value and sends it to the
+            sandbox's node, which compares it with the header of the request.
+            Sandbox details omit the header.
           additionalProperties:
             type: string
 
@@ -860,7 +876,9 @@ components:
           description: >-
             Optional SOCKS5 password (RFC 1929), max 255 bytes.
         tls:
-          $ref: "#/components/schemas/SandboxEgressProxyTLSConfig"
+          allOf:
+            - $ref: "#/components/schemas/SandboxEgressProxyTLSConfig"
+          x-omitempty: true
 
     SandboxEgressProxyTLSConfig:
       type: object
@@ -926,6 +944,7 @@ components:
     SandboxOnTimeout:
       type: string
       description: Action taken when the sandbox times out.
+      default: kill
       enum:
         - kill
         - pause
@@ -1121,10 +1140,12 @@ components:
         trafficAccessToken:
           type: string
           nullable: true
+          x-omitempty: true
           description: Token required for accessing sandbox via proxy.
         domain:
           type: string
           nullable: true
+          x-omitempty: true
           description: Base domain where the sandbox traffic is accessible
         cpuCount:
           allOf:
@@ -1139,8 +1160,10 @@ components:
           description: >-
             Memory the sandbox runs with in MiB. A connect reports the size of
             the sandbox it returns, which differs from a requested memoryMB
-            when the request was ignored. While the API does not know a
-            sandbox's size (it was started by an older API version, for
+            when the request was ignored. A resume or connect that asked for
+            less memory than the sandbox paused with reports the size the
+            sandbox kept, which can be more than asked. While the API does not
+            know a sandbox's size (it was started by an older API version, for
             example), this reports its boot RAM. Absent from older API
             versions.
 
@@ -1190,15 +1213,25 @@ components:
         allowInternetAccess:
           type: boolean
           nullable: true
+          x-omitempty: true
           description: Whether internet access was explicitly enabled or disabled for the sandbox. Null means it was not explicitly set.
         domain:
           type: string
           nullable: true
+          x-omitempty: true
           description: Base domain where the sandbox traffic is accessible
         cpuCount:
           $ref: "#/components/schemas/CPUCount"
+        maxCpuCount:
+          allOf:
+            - $ref: "#/components/schemas/CPUCount"
+          description: "Maximum CPU count for a sandbox of a resizable template; absent for fixed-size templates."
         memoryMB:
           $ref: "#/components/schemas/MemoryMB"
+        maxMemoryMB:
+          allOf:
+            - $ref: "#/components/schemas/MemoryMB"
+          description: "Memory the sandbox can grow to, in MiB; absent for templates whose memory cannot grow."
         diskSizeMB:
           $ref: "#/components/schemas/DiskSizeMB"
         metadata:
@@ -1258,10 +1291,12 @@ components:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
           description: Time when the sandbox was stopped
         domain:
           type: string
           nullable: true
+          x-omitempty: true
           description: Base domain where the sandbox traffic is accessible
         cpuCount:
           $ref: "#/components/schemas/CPUCount"
@@ -1413,7 +1448,9 @@ components:
         envVars:
           $ref: "#/components/schemas/EnvVars"
         mcp:
-          $ref: "#/components/schemas/Mcp"
+          allOf:
+            - $ref: "#/components/schemas/Mcp"
+          x-omitempty: true
         iam:
           $ref: "#/components/schemas/SandboxIam"
         volumeMounts:
@@ -1469,7 +1506,9 @@ components:
         autoResume:
           $ref: "#/components/schemas/SandboxAutoResumeConfig"
         pausedRetentionSeconds:
-          $ref: "#/components/schemas/SandboxPausedRetentionSeconds"
+          allOf:
+            - $ref: "#/components/schemas/SandboxPausedRetentionSeconds"
+          x-omitempty: true
         allow_internet_access:
           type: boolean
           description:
@@ -1482,7 +1521,9 @@ components:
         envVars:
           $ref: "#/components/schemas/EnvVars"
         mcp:
-          $ref: "#/components/schemas/Mcp"
+          allOf:
+            - $ref: "#/components/schemas/Mcp"
+          x-omitempty: true
         iam:
           $ref: "#/components/schemas/SandboxIam"
         volumeMounts:
@@ -1539,8 +1580,13 @@ components:
             - $ref: "#/components/schemas/MemoryMB"
           description: >-
             Memory for the resumed sandbox in MiB. Defaults to the memory the
-            sandbox had when it was paused; at least that, and at most the
-            template's maxMemoryMB, in steps of 128 MiB above its memoryMB.
+            sandbox had when it was paused; at most the template's
+            maxMemoryMB, in steps of 128 MiB above its memoryMB. A size below
+            the one the sandbox paused with, down to the template's memoryMB,
+            is accepted only where resuming with less memory is enabled, and
+            is refused with 400 elsewhere. It is best effort: the sandbox may
+            keep more memory than asked for, never less, and the response's
+            memoryMB reports the size it kept.
         autoPause:
           type: boolean
           deprecated: true
@@ -1605,16 +1651,19 @@ components:
           allOf:
             - $ref: "#/components/schemas/MemoryMB"
           description: >-
-            Memory for the sandbox in MiB when this connect resumes it, from its
-            memory snapshot or by cold-booting (memory false). Defaults to the
-            memory the sandbox had when it was paused; at least that, and at most
-            the template's maxMemoryMB, in steps of 128 MiB above its memoryMB.
-            A sandbox that is already running keeps its size and the field is
-            ignored. For a paused sandbox, a size the snapshot or the team
-            cannot take is refused with 400; a size it can take applies only
-            when this connect resumes the sandbox, and is ignored when another
-            request is already resuming it. The response's memoryMB reports
-            the size the sandbox runs with.
+            Memory for the sandbox in MiB when this connect resumes it, from
+            its memory snapshot or by cold-booting (memory false). Defaults to
+            the memory the sandbox had when it was paused; at most the
+            template's maxMemoryMB, in steps of 128 MiB above its memoryMB. A
+            size below the one the sandbox paused with, down to the template's
+            memoryMB, is accepted only where resuming with less memory is
+            enabled, and is best effort: the sandbox may keep more memory than
+            asked for, never less. A sandbox that is already running keeps its
+            size and the field is ignored. For a paused sandbox, a size the
+            snapshot or the team cannot take is refused with 400; a size it
+            can take applies only when this connect resumes the sandbox, and
+            is ignored when another request is already resuming it. The
+            response's memoryMB reports the size the sandbox runs with.
         cpuCount:
           allOf:
             - $ref: "#/components/schemas/CPUCount"
@@ -1889,9 +1938,11 @@ components:
         name:
           type: string
           nullable: true
+          x-omitempty: true
         slug:
           type: string
           nullable: true
+          x-omitempty: true
         isBanned:
           type: boolean
         createdAt:
@@ -2423,6 +2474,7 @@ components:
         blockedReason:
           type: string
           nullable: true
+          x-omitempty: true
         sandboxSchedulingLabels:
           type: array
           items:
@@ -2431,9 +2483,11 @@ components:
           type: string
           format: uuid
           nullable: true
+          x-omitempty: true
         clusterName:
           type: string
           nullable: true
+          x-omitempty: true
 
     AdminTeamSchedulingLabels:
       type: object
@@ -2578,27 +2632,6 @@ components:
           type: boolean
           description: Whether building the template under another name replaces the alias
 
-    AdminTemplateAliases:
-      required:
-        - templateID
-        - public
-        - team
-        - aliases
-      properties:
-        templateID:
-          type: string
-          description: Identifier of the template
-        public:
-          type: boolean
-          description: Whether the template is public
-        team:
-          $ref: "#/components/schemas/AdminTemplateTeam"
-        aliases:
-          type: array
-          description: All aliases of the template, those without a namespace first
-          items:
-            $ref: "#/components/schemas/AdminTemplateAlias"
-
     AdminTemplateAliasResolveRequest:
       required:
         - namespace
@@ -2734,6 +2767,7 @@ components:
         description:
           type: string
           nullable: true
+          x-omitempty: true
           maxLength: 1000
           description: Description of the default template; blank is stored as none
 
@@ -2983,10 +3017,20 @@ components:
           type: integer
           format: int64
           description: CPU cores configured for the build.
+        maxCpuCount:
+          type: integer
+          format: int64
+          description: Maximum CPU count for resizable templates; absent for fixed-size builds.
         memoryMB:
           type: integer
           format: int64
-          description: Memory in MiB configured for the build.
+          description: >-
+            Memory in MiB a sandbox created from this build starts with: the build's
+            memory, or for a snapshot of a grown sandbox the size it was taken at.
+        maxMemoryMB:
+          type: integer
+          format: int64
+          description: Memory sandboxes of this build can grow to, in MiB; absent for builds whose memory cannot grow.
         diskSizeMB:
           type: integer
           format: int64
@@ -3054,12 +3098,15 @@ components:
         - finishedAt
         - status
         - statusMessage
+        - cpuCount
+        - memoryMB
       properties:
         names:
           type: array
           items:
             type: string
           nullable: true
+          x-omitempty: true
           description: Template names related to this build, if available.
         createdAt:
           type: string
@@ -3076,6 +3123,24 @@ components:
           type: string
           nullable: true
           description: Failure message when status is `failed`, otherwise `null`.
+        cpuCount:
+          type: integer
+          format: int64
+          description: CPU cores configured for the build.
+        maxCpuCount:
+          type: integer
+          format: int64
+          description: Maximum CPU count for resizable templates; absent for fixed-size builds.
+        memoryMB:
+          type: integer
+          format: int64
+          description: >-
+            Memory in MiB a sandbox created from this build starts with: the build's
+            memory, or for a snapshot of a grown sandbox the size it was taken at.
+        maxMemoryMB:
+          type: integer
+          format: int64
+          description: Memory sandboxes of this build can grow to, in MiB; absent for builds whose memory cannot grow.
 
     TemplateRequestResponseV3:
       required:
@@ -3931,11 +3996,13 @@ components:
           allOf:
             - $ref: "#/components/schemas/TeamUser"
           nullable: true
+          x-omitempty: true
         lastUsed:
           type: string
           format: date-time
           description: Last time this API key was used
           nullable: true
+          x-omitempty: true
 
     CreatedTeamAPIKey:
       required:
@@ -3965,11 +4032,13 @@ components:
           allOf:
             - $ref: "#/components/schemas/TeamUser"
           nullable: true
+          x-omitempty: true
         lastUsed:
           type: string
           format: date-time
           description: Last time this API key was used
           nullable: true
+          x-omitempty: true
 
     NewTeamAPIKey:
       required:
@@ -4260,7 +4329,10 @@ components:
 
     Secret:
       type: object
-      description: Metadata of a secret. It never carries the secret value.
+      description: >
+        Secret metadata. Creates, reads and lists also return the placeholder
+        to callers with write access. The secret value is never
+        returned.
       required:
         - secretID
         - name
@@ -4289,6 +4361,22 @@ components:
           type: string
           format: date-time
           description: Time when the secret was last updated
+        randomizedPlaceholder:
+          type: boolean
+          description: Whether the secret uses a randomized placeholder. Omitted when the mode is unavailable.
+        placeholder:
+          type: string
+          description: >
+            String that stands for the secret in sandbox environment variables
+            and in network rule headers. A secret created without
+            randomizedPlaceholder returns its name reference,
+            ${e2b.secrets.<name>}. A secret created with it returns its
+            randomized placeholder, ${e2b.secrets.v2.<random>}, and resolves
+            only through it, never through its name. Treat a randomized
+            placeholder like a credential. Returned on create, list and single-secret
+            reads for callers with write access. A single-secret read omits it
+            when includePlaceholder is false or the backend does not report it.
+            Updates return metadata only.
 
     NewSecret:
       type: object
@@ -4311,6 +4399,12 @@ components:
           description: Runtime marker stored as the secret's first version. The runtime resolves it to a value at sandbox egress.
         metadata:
           $ref: "#/components/schemas/SecretMetadata"
+        randomizedPlaceholder:
+          type: boolean
+          description: >
+            Give the secret a randomized placeholder instead of its name
+            reference. The secret keeps it until it is deleted, and updates
+            cannot change it. Omitted or false keeps the name reference.
 
     SecretUpdate:
       type: object
@@ -4358,6 +4452,7 @@ components:
         eventData:
           type: object
           nullable: true
+          x-omitempty: true
           description: Optional JSON data associated with the event
 
         timestamp:
@@ -4553,15 +4648,18 @@ components:
         responseBody:
           type: string
           nullable: true
+          x-omitempty: true
           description: Truncated response body, if a response was received
         responseHeaders:
           type: string
           nullable: true
+          x-omitempty: true
           description: JSON-encoded response headers, if a response was received
         responseHttpStatusCode:
           type: integer
           format: int32
           nullable: true
+          x-omitempty: true
           description: HTTP response status code, if a response was received
         errorClass:
           type: string
@@ -4578,6 +4676,7 @@ components:
         errorMessage:
           type: string
           nullable: true
+          x-omitempty: true
           description: Error message for failures without a useful response body
         timestamp:
           type: string
@@ -5880,6 +5979,7 @@ paths:
           AdminTeamAuth: []
       parameters:
         - $ref: "#/components/parameters/sandboxID"
+        - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
         required: false
         content:
@@ -5897,18 +5997,79 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SandboxForkResult"
+        "400":
+          description: Bad request
+          headers:
+            Should-Retry:
+              $ref: "#/components/headers/ShouldRetry"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "409":
-          $ref: "#/components/responses/409"
+          description: The sandbox is paused or in a state that cannot be forked
+          headers:
+            Should-Retry:
+              $ref: "#/components/headers/ShouldRetry"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The matching original request has no recorded response and its expected response deadline has passed or is unknown (error_code idempotency_outcome_unknown); this request was not executed again
+          headers:
+            Should-Retry:
+              $ref: "#/components/headers/ShouldRetry"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
-          $ref: "#/components/responses/404"
+          description: Sandbox not found
+          headers:
+            Should-Retry:
+              $ref: "#/components/headers/ShouldRetry"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/401"
+        "403":
+          description: Forbidden
+          headers:
+            Should-Retry:
+              $ref: "#/components/headers/ShouldRetry"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: Request body exceeds the size limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/429"
         "500":
-          $ref: "#/components/responses/500"
+          description: Server error. Unclassified checkpoint failures omit Should-Retry and are replay-only because their outcome is uncertain.
+          headers:
+            Should-Retry:
+              $ref: "#/components/headers/ShouldRetry"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "503":
-          $ref: "#/components/responses/503"
+          description: Service unavailable. A draining API refuses before side effects and permits retry; a node checkpoint refusal follows a committed snapshot build and is replay-only.
+          headers:
+            Should-Retry:
+              $ref: "#/components/headers/ShouldRetry"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /sandboxes/{sandboxID}/connect:
     post:
@@ -7593,6 +7754,10 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Node"
+        "400":
+          $ref: "#/components/responses/400"
+        "409":
+          $ref: "#/components/responses/409"
         "401":
           $ref: "#/components/responses/401"
         "429":
@@ -7624,6 +7789,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NodeDetail"
+        "400":
+          $ref: "#/components/responses/400"
+        "409":
+          $ref: "#/components/responses/409"
         "401":
           $ref: "#/components/responses/401"
         "404":
@@ -8790,44 +8959,6 @@ paths:
           $ref: "#/components/responses/503"
 
   /unstable/admin/templates/aliases:
-    get:
-      summary: Search template aliases as admin
-      description: >
-        Finds the templates whose ID equals `search`, or that own an alias equal to `search` in any
-        namespace, with their owning team and all their aliases. Deleted templates are left out.
-        Results are ordered by template ID; the next page's token is returned in `X-Next-Token`.
-      tags: [admin]
-      security:
-        - AdminApiKeyAuth: []
-        - AdminJWTAuth: []
-      parameters:
-        - name: search
-          in: query
-          required: true
-          description: Exact template ID or alias
-          schema:
-            type: string
-            minLength: 1
-        - $ref: "#/components/parameters/paginationNextToken"
-        - $ref: "#/components/parameters/paginationLimit"
-      responses:
-        "200":
-          description: Successfully returned the matching templates
-          headers:
-            X-Next-Token:
-              $ref: "#/components/headers/XNextToken"
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/AdminTemplateAliases"
-        "400":
-          $ref: "#/components/responses/400"
-        "401":
-          $ref: "#/components/responses/401"
-        "500":
-          $ref: "#/components/responses/500"
     post:
       summary: Add a template alias without a namespace as admin
       description: >
@@ -9281,7 +9412,10 @@ paths:
     get:
       summary: List project secrets
       x-api-group: list
-      description: List the project's secrets. No response carries a secret value.
+      description: >-
+        List the project's secrets. Callers with write access receive each available
+        placeholder. An entry with a missing or unrecognized placeholder contains
+        only metadata. Read-only callers receive metadata only. Secret values are never returned.
       tags: [secrets]
       security:
         - ApiKeyAuth: []
@@ -9329,9 +9463,9 @@ paths:
       summary: Create a secret
       description: >-
         Create a secret by storing a runtime marker as its first version. The
-        response carries metadata only. The value is not part of the
-        Idempotency-Key comparison: reusing a key with a different value
-        replays the first result.
+        response carries the secret's metadata and its placeholder, never the
+        value. The value is not part of the Idempotency-Key comparison: reusing
+        a key with a different value replays the first result unchanged.
       tags: [secrets]
       security:
         - ApiKeyAuth: []
@@ -9462,7 +9596,10 @@ paths:
   /secrets/{secretID}:
     get:
       summary: Get a secret
-      description: Get one secret's metadata, selected by identifier or name.
+      description: >-
+        Get one secret by ID or name. A caller with write access also receives
+        the placeholder unless includePlaceholder is false. A read-only caller
+        receives metadata only.
       tags: [secrets]
       security:
         - ApiKeyAuth: []
@@ -9474,6 +9611,15 @@ paths:
           AdminTeamAuth: []
       parameters:
         - $ref: "#/components/parameters/secretID"
+        - name: includePlaceholder
+          in: query
+          description: >-
+            Whether to include the placeholder. When omitted, the placeholder is
+            included for a caller with write access. false returns metadata
+            only. true requires write access and fails when the backend does
+            not report the placeholder.
+          schema:
+            type: boolean
       responses:
         "200":
           description: Successfully retrieved the secret

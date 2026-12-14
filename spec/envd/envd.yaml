@@ -278,6 +278,36 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+  /memory/reclaim:
+    post:
+      summary: Report the memory the guest's workload needs resident and, when asked, reclaim page cache first, so the host can pick a memory size to shrink the guest to without the guest, or the limit envd recomputes, landing below what the processes use. Best-effort.
+      x-internal: true
+      parameters:
+        - name: bytes
+          in: query
+          required: false
+          description: |
+            How much memory to reclaim before reading, in bytes, through the root
+            cgroup's memory.reclaim: only inactive page cache, and only what is not free
+            already, so the call may reclaim less; that is reported, not failed. A guest
+            with swap reclaims nothing, because there the kernel would also swap out the
+            processes' memory. Omitted or non-positive reclaims nothing.
+          schema:
+            type: integer
+            format: int64
+      security:
+        - AccessTokenAuth: []
+        - {}
+      responses:
+        "200":
+          description: The memory the guest holds, after any reclaim
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryReclaimResult"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
   /fsfreeze:
     post:
       summary: Freeze the guest rootfs (FIFREEZE) before a filesystem-only pause so it is flushed to a consistent on-disk state, closing the sync->pause race. Idempotent. On a successful filesystem-only pause the VM is rebooted, so no thaw is needed; the orchestrator thaws only on the pause-failure path.
@@ -749,6 +779,38 @@ components:
           type: integer
           format: int64
           description: Wall-clock time spent collapsing, in milliseconds
+    MemoryReclaimResult:
+      type: object
+      description: The guest memory envd's limit is computed from and what the user and PTY cgroups hold, after any reclaim
+      required: [memTotal, used, reserve]
+      properties:
+        memTotal:
+          type: integer
+          format: int64
+          description: MemTotal now, in bytes
+        used:
+          type: integer
+          format: int64
+          description: What the guest's workload needs resident, in bytes, after the reclaim - the larger of the user and PTY cgroups' memory.current less their clean page cache, active or inactive (kept on a guest with swap) and the guest's MemTotal less MemAvailable, plus swapped-out memory
+        reserve:
+          type: integer
+          format: int64
+          description: What envd's limit holds back from MemTotal now, in bytes; at a smaller size it holds back no more
+        reclaimed:
+          type: integer
+          format: int64
+          description: How much the user and PTY cgroups' memory.current fell during the reclaim, in bytes
+        mapped:
+          type: integer
+          format: int64
+          description: The user and PTY cgroups' page cache mapped into a process (memory.stat's file_mapped), in bytes - program text, libraries and mmapped files, which fault back in on every touch once dropped - that used does not count, so all of it without swap and 0 on a guest with swap, where used counts every page cache page; it includes mapped shared memory, so it is an upper bound
+        reclaimError:
+          type: string
+          description: Why the reclaim stopped short, empty when it reclaimed what was asked or nothing was asked
+        elapsedMs:
+          type: integer
+          format: int64
+          description: Wall-clock time of the call, in milliseconds
     ComposeRequest:
       type: object
       required:

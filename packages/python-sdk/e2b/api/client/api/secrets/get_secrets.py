@@ -105,7 +105,9 @@ def sync_detailed(
 ) -> Response[Union[Error, list["Secret"]]]:
     """List project secrets
 
-     List the project's secrets. No response carries a secret value.
+     List the project's secrets. Callers with write access receive each available placeholder. An entry
+    with a missing or unrecognized placeholder contains only metadata. Read-only callers receive
+    metadata only. Secret values are never returned.
 
     Args:
         next_token (Union[Unset, str]):
@@ -139,7 +141,9 @@ def sync(
 ) -> Optional[Union[Error, list["Secret"]]]:
     """List project secrets
 
-     List the project's secrets. No response carries a secret value.
+     List the project's secrets. Callers with write access receive each available placeholder. An entry
+    with a missing or unrecognized placeholder contains only metadata. Read-only callers receive
+    metadata only. Secret values are never returned.
 
     Args:
         next_token (Union[Unset, str]):
@@ -168,7 +172,9 @@ async def asyncio_detailed(
 ) -> Response[Union[Error, list["Secret"]]]:
     """List project secrets
 
-     List the project's secrets. No response carries a secret value.
+     List the project's secrets. Callers with write access receive each available placeholder. An entry
+    with a missing or unrecognized placeholder contains only metadata. Read-only callers receive
+    metadata only. Secret values are never returned.
 
     Args:
         next_token (Union[Unset, str]):
@@ -200,7 +206,9 @@ async def asyncio(
 ) -> Optional[Union[Error, list["Secret"]]]:
     """List project secrets
 
-     List the project's secrets. No response carries a secret value.
+     List the project's secrets. Callers with write access receive each available placeholder. An entry
+    with a missing or unrecognized placeholder contains only metadata. Read-only callers receive
+    metadata only. Secret values are never returned.
 
     Args:
         next_token (Union[Unset, str]):

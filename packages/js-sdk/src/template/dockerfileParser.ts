@@ -99,7 +99,15 @@ function withTrailingNewline(content: string): string {
   return content === '' || content.endsWith('\n') ? content : content + '\n'
 }
 
-const VARIABLE_NAME = /\p{Nd}+|[@*#?\-$!0]|[\p{L}\p{Nd}_]+/uy
+// Falls back to ASCII names on engines without ICU, like StarlingMonkey under
+// Jco, that reject Unicode property escapes.
+const VARIABLE_NAME = (() => {
+  try {
+    return new RegExp('\\p{Nd}+|[@*#?\\-$!0]|[\\p{L}\\p{Nd}_]+', 'uy')
+  } catch {
+    return /[0-9]+|[@*#?\-$!0]|[A-Za-z0-9_]+/y
+  }
+})()
 
 function shellLiteral(ch: string, stopChar?: string): string {
   return ch === '\\' || ch === '`' || ch === '$' || ch === stopChar
