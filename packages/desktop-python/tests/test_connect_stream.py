@@ -1,122 +1,50 @@
-import json
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import List
-
 import pytest
 from e2b import CommandExitException
-from e2b.sandbox_sync.commands.command import Commands
 
 from e2b_desktop import Sandbox
 
-API_KEY = "e2b_" + "a" * 40
+STREAM_PORT = 6080
 
 
-def sandbox_response(sandbox_id: str) -> dict:
-    return {
-        "templateID": "desktop",
-        "sandboxID": sandbox_id,
-        "clientID": "client-test",
-        "envdVersion": "0.2.0",
-        "domain": "sandbox.example.com",
-    }
+def assert_stream_url(url: str, sandbox_id: str):
+    assert url.startswith(f"https://{STREAM_PORT}-{sandbox_id}.")
+    assert url.endswith("/vnc.html?autoconnect=true&resize=scale")
 
 
-class _Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):  # noqa: A003 - silence the default stderr log
-        pass
+@pytest.mark.skip_debug()
+def test_connected_sandbox_has_a_stream(sandbox: Sandbox):
+    connected = Sandbox.connect(sandbox.sandbox_id)
 
-    def _respond(self, status: int, body):
-        payload = json.dumps(body).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
-
-    def do_POST(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
-
-        if self.path.endswith("/sandboxes/sbx-test/connect"):
-            self._respond(200, sandbox_response("sbx-test"))
-        elif self.path.endswith("/sandboxes/sbx-test/fork"):
-            self._respond(201, [{"sandbox": sandbox_response("sbx-fork")}])
-        else:
-            self._respond(404, {"code": 404, "message": "not found"})
+    assert_stream_url(connected.stream.get_url(), sandbox.sandbox_id)
 
 
-class _StubResult:
-    pid = 1
-    exit_code = 0
-    stdout = "tcp 0 0 0.0.0.0:6080 0.0.0.0:* LISTEN"
-    stderr = ""
-
-    def disconnect(self):
-        pass
-
-    def kill(self):
-        return True
-
-
-@pytest.fixture
-def api_url(monkeypatch):
-    """Local API server answering the connect and fork requests."""
-    monkeypatch.delenv("E2B_DEBUG", raising=False)
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
+@pytest.mark.skip_debug()
+def test_forked_sandbox_has_a_stream(sandbox: Sandbox):
+    [fork] = sandbox.fork()
     try:
-        yield f"http://127.0.0.1:{server.server_port}"
+        assert isinstance(fork, Sandbox)
+        assert_stream_url(fork.stream.get_url(), fork.sandbox_id)
     finally:
-        server.shutdown()
-        server.server_close()
-        thread.join()
+        if isinstance(fork, Sandbox):
+            fork.kill()
 
 
-@pytest.fixture
-def commands(monkeypatch) -> List[str]:
-    """Commands sent to the sandbox, which has no envd behind a mocked API."""
-    sent: List[str] = []
+@pytest.mark.skip_debug()
+def test_connected_sandbox_starts_a_stream(sandbox: Sandbox):
+    connected = Sandbox.connect(sandbox.sandbox_id)
 
-    def run(self, cmd, *args, **kwargs):
-        sent.append(cmd)
-        if cmd == "pgrep -x x11vnc":
-            # No stream is running yet.
-            raise CommandExitException(stderr="", stdout="", exit_code=1, error=None)
-        return _StubResult()
+    connected.stream.start()
 
-    monkeypatch.setattr(Commands, "run", run)
-    return sent
+    assert_stream_url(connected.stream.get_url(), sandbox.sandbox_id)
 
 
-def test_connected_sandbox_has_a_stream(api_url):
-    sandbox = Sandbox.connect("sbx-test", api_key=API_KEY, api_url=api_url)
-
-    assert (
-        sandbox.stream.get_url()
-        == "https://6080-sbx-test.sandbox.example.com/vnc.html?autoconnect=true&resize=scale"
-    )
-
-
-def test_forked_sandbox_has_a_stream(api_url):
-    [fork] = Sandbox.fork("sbx-test", api_key=API_KEY, api_url=api_url)
-
-    assert isinstance(fork, Sandbox)
-    assert (
-        fork.stream.get_url()
-        == "https://6080-sbx-fork.sandbox.example.com/vnc.html?autoconnect=true&resize=scale"
-    )
-
-
-def test_connected_sandbox_starts_a_stream_on_the_default_display(api_url, commands):
-    sandbox = Sandbox.connect("sbx-test", api_key=API_KEY, api_url=api_url)
-
+@pytest.mark.skip_debug()
+def test_connected_sandbox_stops_a_stream_started_elsewhere(sandbox: Sandbox):
     sandbox.stream.start()
+    connected = Sandbox.connect(sandbox.sandbox_id)
 
-    assert (
-        "x11vnc -bg -display :0 -forever -wait 50 -shared -rfbport 5900 -nopw"
-        " 2>/tmp/x11vnc_stderr.log "
-    ) in commands
+    connected.stream.stop()
+
+    # Nothing serves the stream any more: grep finds no listener and exits 1.
+    with pytest.raises(CommandExitException):
+        connected.commands.run(f'netstat -tuln | grep ":{STREAM_PORT} "')

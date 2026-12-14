@@ -241,6 +241,14 @@ class _VNCServer:
             self.__novnc_handle.kill()
             self.__novnc_handle = None
 
+        # Killing the handle only ends the shell that launched the proxy, and
+        # a stream started through another sandbox object has no handle here.
+        # Stop the proxy itself, or it keeps the port and serves a dead stream.
+        # The brackets keep pkill from matching the shell running this command.
+        self.__desktop.commands.run(
+            'pkill -f "[n]ovnc_proxy"; pkill -f "[w]ebsockify --web /opt/noVNC"; true'
+        )
+
 
 class Sandbox(SandboxBase):
     default_template = "desktop"
