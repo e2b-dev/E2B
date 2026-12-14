@@ -2,11 +2,13 @@ import fs from 'node:fs'
 import stream from 'node:stream'
 
 import { ApiClient, handleApiError, components } from '../api'
-import { buildRequestSignal } from '../connectionConfig'
+import { createApiFetch } from '../api/http2'
+import { buildRequestSignal, type HttpVersion } from '../connectionConfig'
 import { loadUndici } from '../undici'
 import {
   BuildError,
   FileUploadError,
+  InvalidArgumentError,
   TemplateError,
   TemplateNotFoundError,
 } from '../errors'
@@ -136,6 +138,8 @@ export async function uploadFile(
     ignorePatterns: string[]
     resolveSymlinks: boolean
     gzip: boolean
+    proxy?: string
+    httpVersion?: HttpVersion
   },
   stackTrace: string | undefined,
   // Uploads (PUT to S3 presigned URL) can take a long time for large
@@ -153,7 +157,13 @@ export async function uploadFile(
     ignorePatterns,
     resolveSymlinks,
     gzip,
+    proxy,
+    httpVersion,
   } = options
+  // Resolve the proxy-aware fetcher before spooling the archive so
+  // unsupported runtimes fail fast with `InvalidArgumentError`.
+  const proxyFetch = proxy ? createApiFetch({ proxy, httpVersion }) : undefined
+
   // Spool the archive to a temporary file and stream it from disk instead of
   // buffering it in memory. S3 presigned PUT URLs reject Transfer-Encoding:
   // chunked with 501 NotImplemented (see e2b-dev/e2b#1243), so the upload
@@ -175,7 +185,14 @@ export async function uploadFile(
       abortOpts?.signal
     )
 
-    const res = await putFileStream(url, tar.path, tar.size, signal, headers)
+    const res = await putFileStream(
+      url,
+      tar.path,
+      tar.size,
+      signal,
+      headers,
+      proxyFetch
+    )
 
     if (!res.ok) {
       throw new FileUploadError(
@@ -184,7 +201,10 @@ export async function uploadFile(
       )
     }
   } catch (error) {
-    if (error instanceof FileUploadError) {
+    if (
+      error instanceof FileUploadError ||
+      error instanceof InvalidArgumentError
+    ) {
       throw error
     }
     throw new FileUploadError(`Failed to upload file: ${error}`, stackTrace)
@@ -198,15 +218,18 @@ async function putFileStream(
   filePath: string,
   size: number,
   signal: AbortSignal | undefined,
-  headers?: Record<string, string>
+  headers?: Record<string, string>,
+  proxyFetch?: typeof fetch
 ): Promise<{ ok: boolean; statusText: string }> {
-  // Prefer undici's fetch: it honors the explicit Content-Length on stream
-  // bodies on every runtime, while Deno's native fetch ignores the header and
-  // falls back to chunked. Where undici doesn't load (e.g. bundled apps),
-  // the global fetch is used — Node's and Bun's native fetch also honor
-  // Content-Length on stream bodies.
-  const undici = await loadUndici()
-  const fetchImpl = (undici?.fetch as typeof fetch | undefined) ?? fetch
+  // When no proxy is configured, prefer undici's fetch: it honors the explicit
+  // Content-Length on stream bodies on every runtime, while Deno's native
+  // fetch ignores the header and falls back to chunked. Where undici doesn't
+  // load (e.g. bundled apps), the global fetch is used — Node's and Bun's
+  // native fetch also honor Content-Length on stream bodies.
+  const fetchImpl =
+    proxyFetch ??
+    ((await loadUndici())?.fetch as typeof fetch | undefined) ??
+    fetch
 
   return await fetchImpl(url, {
     method: 'PUT',

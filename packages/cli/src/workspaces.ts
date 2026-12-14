@@ -45,7 +45,7 @@ export enum ProjectStatus {
 }
 
 /** The workspace `kind` values the CLI acts on. */
-export enum WorkspaceKind {
+enum WorkspaceKind {
   Personal = 'personal',
 }
 

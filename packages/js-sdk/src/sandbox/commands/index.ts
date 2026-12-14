@@ -30,7 +30,6 @@ import { InvalidArgumentError, SandboxError } from '../../errors'
 import { CommandHandle, CommandOutput, CommandResult } from './commandHandle'
 import { CommandInputHandle, CommandStreamInputOpts } from './inputHandle'
 export { Pty } from './pty'
-export type { CommandStreamInputOpts }
 
 const DEFAULT_SHELL = ['/bin/bash', '-l', '-c']
 

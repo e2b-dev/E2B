@@ -47,7 +47,7 @@
     "format": "prettier --write src/ tests/"
   },
   "devDependencies": {
-    "@redocly/cli": "2.84.0",
+    "@redocly/cli": "2.87.0",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
     "@vitest/browser-playwright": "catalog:",
@@ -58,11 +58,11 @@
     "msw": "^2.15.0",
     "npm-run-all2": "^9.1.0",
     "openapi-typescript": "^7.13.0",
-    "playwright": "^1.65.1",
+    "playwright": "^1.65.2",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.171.0"
   },
   "files": [
     "dist",
@@ -89,9 +89,9 @@
     "@connectrpc/connect-web": "^2.3.0",
     "@e2b/dockerfile-utils": "workspace:^",
     "chalk": "^5.6.2",
-    "glob": "^14.0.7",
-    "tar": "^8.0.3",
-    "undici": "^8.14.0"
+    "glob": "^14.0.8",
+    "tar": "^8.1.4",
+    "undici": "^8.14.1"
   },
   "engines": {
     "node": ">=22.19.0"
