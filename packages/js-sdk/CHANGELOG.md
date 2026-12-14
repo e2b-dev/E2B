@@ -1,5 +1,37 @@
 # e2b
 
+## 2.68.0
+
+### Minor Changes
+
+- 8e2bc95: Replace `openapi-fetch` with a minimal internal HTTP client typed by the `openapi-typescript` schemas; `e2b` no longer depends on `openapi-fetch`.
+
+  Breaking: `ApiClient.api` is now an `HttpClient<paths>` (exported with `ApiResponse`) instead of an `openapi-fetch` client. It supports `GET`/`PUT`/`POST`/`DELETE`/`PATCH` and `use`/`eject` middleware, but not `HEAD`/`OPTIONS`/`TRACE`, `bodySerializer`, or per-request `middleware`.
+
+  Sandbox methods now detect not-found and already-paused responses by HTTP status, so they also handle a 404 or 409 that has no body.
+
+- 2986681: Support the `proxy` option natively on Bun (`fetch(..., { proxy })`), and throw `InvalidArgumentError` instead of silently bypassing the proxy on unsupported runtimes (browser, Deno, Cloudflare Workers, Vercel Edge) or on Node.js when `undici` cannot be loaded.
+- 88b50cf: `lifecycle.onTimeout` / `lifecycle["on_timeout"]` is now optional and documented as defaulting to `kill`
+- 776aa8f: Reject an unrecognized `format` on `files.read` / `Volume.readFile` (`read_file`) with `InvalidArgumentError` / `InvalidArgumentException` instead of returning None or the file as text. An explicit `format: null` (JS) / `format=None` (Python) is now rejected too; omit `format` to read as text.
+- 5ade9f0: Support randomized secret placeholders: `Secret.create` takes `randomizedPlaceholder` / `randomized_placeholder`, `Secret.create`, and for a caller with write access `Secret.getInfo` / `get_info` and `Secret.list`, return the secret's placeholder, `getInfo` / `get_info` takes an optional `includePlaceholder` / `include_placeholder`, and `SecretInfo` carries `placeholder` and `randomizedPlaceholder` / `randomized_placeholder`.
+
+  `Secret.fill` now also takes a `SecretInfo` and returns its `placeholder`, falling back to `${e2b.secrets.<name>}` only when `randomizedPlaceholder` / `randomized_placeholder` is `false`; otherwise it throws `InvalidArgumentError` / `InvalidArgumentException`. A secret name still returns `${e2b.secrets.<name>}`.
+
+- d5dbee8: Add `symlinkTargetType` / `symlink_target_type` to `EntryInfo`. For a symlink, it is the type of the object the link points to (`FileType.FILE` or `FileType.DIR`), as reported by envd. Since `type` now reports `FileType.SYMLINK` for every link, this lets callers such as recursive file browsers follow links to directories without an extra `getInfo()` / `get_info()` call per link. It is unset when the entry is not a symlink, when the target does not exist, or when the sandbox runs an envd that does not report target types.
+
+### Patch Changes
+
+- 595fe4b: Bump `tar` dependency from `^7.5.23` to `^8.0.2` to address security advisories (CVE-2026-140234 through CVE-2026-140252).
+- 5ec1bab: Load on JavaScript engines without Unicode property escapes in regular expressions, like StarlingMonkey under Jco. Dockerfile variable names fall back to ASCII letters and digits on such engines.
+- 77a14d5: Drop the `compare-versions` dependency: envd and Node.js version checks use a built-in `compareVersions`.
+- 2a6afdc: Route `Template.build` build-context file uploads through the configured `proxy` (with the same Node.js/Bun support and fail-closed `InvalidArgumentError` behavior as API requests).
+- 03dda62: Remove dead internal code and de-duplicate file URL signing and volume connection config helpers across the JS SDK, Python SDK, and CLI.
+- e1421f5: Bump `undici` to `^8.14.1`, `glob` to `^14.0.8` and `tar` to `^8.1.4` in the JS SDK, and `jose` to `^6.3.0` in the CLI.
+- 9577e02: Bump `undici` to `^8.14.0`, `tar` to `^8.0.3` and `glob` to `^14.0.7` in the JS SDK, and `ws` to `^8.23.1` in the CLI.
+- c43cb95: Document `ConnectionConfig.setIntegration` / `set_integration` as supported for packages that wrap the SDK
+- Updated dependencies [5ec1bab]
+  - @e2b/dockerfile-utils@0.1.3
+
 ## 2.67.1
 
 ### Patch Changes

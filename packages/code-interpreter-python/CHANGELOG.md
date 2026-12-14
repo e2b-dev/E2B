@@ -1,5 +1,22 @@
 # @e2b/code-interpreter-python
 
+## 2.11.15
+
+### Patch Changes
+
+- 0f14e0a: Drop the unused `attrs` dependency.
+- b0b52c8: Fix type annotations surfaced by ty 1.0 (`run_code` overloads, `serialize_results` return type, volume API params)
+- Updated dependencies [88b50cf]
+- Updated dependencies [ed9ffa6]
+- Updated dependencies [776aa8f]
+- Updated dependencies [03dda62]
+- Updated dependencies [5ade9f0]
+- Updated dependencies [c43cb95]
+- Updated dependencies [d5dbee8]
+- Updated dependencies [bb00968]
+- Updated dependencies [b0b52c8]
+  - @e2b/python-sdk@2.68.0
+
 ## 2.11.14
 
 ### Patch Changes
