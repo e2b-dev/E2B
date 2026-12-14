@@ -194,6 +194,38 @@ def test_map_entry_info_reports_symlink_when_envd_marks_the_entry():
     )
 
 
+def test_symlink_target_type_is_none_for_older_envd_symlink():
+    entry = filesystem_pb.EntryInfo(
+        name="link",
+        type=filesystem_pb.FileType.SYMLINK,
+        path="/home/user/link",
+        size=0,
+        mode=0o777,
+        permissions="lrwxrwxrwx",
+        owner="user",
+        group="user",
+        symlink_target="/home/user/target",
+        is_symlink=False,
+    )
+    assert map_entry_info(entry).symlink_target_type is None
+
+
+def test_symlink_target_type_is_none_for_unspecified_target_type():
+    entry = filesystem_pb.EntryInfo(
+        name="link",
+        type=filesystem_pb.FileType.UNSPECIFIED,
+        path="/home/user/link",
+        size=0,
+        mode=0o777,
+        permissions="lrwxrwxrwx",
+        owner="user",
+        group="user",
+        symlink_target="/home/user/gone",
+        is_symlink=True,
+    )
+    assert map_entry_info(entry).symlink_target_type is None
+
+
 def test_to_upload_body_streams_an_iterable_of_bytes():
     chunks = iter([b"hel", bytearray(b"lo")])
     body = to_upload_body(chunks)  # ty: ignore[invalid-argument-type]
