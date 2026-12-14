@@ -721,7 +721,10 @@ async def test_copy_to_downloads_file_symlinks_when_target_type_is_none(tmp_path
                 status_code=500,
             )
         if path == "/home/user/legacy_src/perm_link":
-            raise SandboxException("permission denied", status_code=500)
+            raise SandboxException(
+                "error opening file '/home/user/not a directory/perm_link': permission denied",
+                status_code=500,
+            )
         return orig_read(
             path,
             format=format,

@@ -18,8 +18,10 @@ function isBrokenSymlinkError(err: unknown): boolean {
     return true
   }
   if (err instanceof SandboxError) {
-    const msg = err.message.toLowerCase()
-    return BROKEN_SYMLINK_MARKERS.some((marker) => msg.includes(marker))
+    const msg = err.message.toLowerCase().trim()
+    const idx = msg.lastIndexOf(': ')
+    const reason = (idx === -1 ? msg : msg.slice(idx + 2)).trim()
+    return BROKEN_SYMLINK_MARKERS.includes(reason)
   }
   return false
 }

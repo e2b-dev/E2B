@@ -50,8 +50,11 @@ def is_broken_symlink_error(err: Exception) -> bool:
     if isinstance(err, (FileNotFoundException, InvalidArgumentException)):
         return True
     if isinstance(err, SandboxException):
-        msg = str(err).lower()
-        return any(marker in msg for marker in _BROKEN_SYMLINK_MARKERS)
+        msg = str(err).lower().strip()
+        # envd wraps OS errors as "<context> '<path>': <errno>"; inspect only
+        # the trailing error reason so path segments never match a marker.
+        reason = msg.rsplit(": ", 1)[-1].strip()
+        return reason in _BROKEN_SYMLINK_MARKERS
     return False
 
 

@@ -362,7 +362,9 @@ describe('SandboxPath', () => {
         throw new SandboxError('not a directory')
       }
       if (path === '/home/user/legacy_src/perm_link') {
-        throw new SandboxError('permission denied')
+        throw new SandboxError(
+          "error opening file '/home/user/not a directory/perm_link': permission denied"
+        )
       }
       return origRead(path, opts)
     }
