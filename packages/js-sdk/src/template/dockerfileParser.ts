@@ -701,19 +701,38 @@ function getNodeFsSync(): typeof fsType | undefined {
 
 function readDockerfile(dockerfileContentOrPath: string): string {
   const fs = getNodeFsSync()
-  if (!fs) {
+  if (fs) {
+    try {
+      if (
+        fs.existsSync(dockerfileContentOrPath) &&
+        fs.statSync(dockerfileContentOrPath).isFile()
+      ) {
+        return fs.readFileSync(dockerfileContentOrPath, 'utf-8')
+      }
+    } catch {
+      // If there's any error checking the file, treat as content
+    }
     return dockerfileContentOrPath
   }
-  try {
-    if (
-      fs.existsSync(dockerfileContentOrPath) &&
-      fs.statSync(dockerfileContentOrPath).isFile()
-    ) {
-      return fs.readFileSync(dockerfileContentOrPath, 'utf-8')
+
+  const deno = (
+    globalThis as {
+      Deno?: {
+        statSync?: (path: string) => { isFile?: boolean }
+        readTextFileSync?: (path: string) => string
+      }
     }
-  } catch {
-    // If there's any error checking the file, treat as content
+  ).Deno
+  if (deno?.statSync && deno?.readTextFileSync) {
+    try {
+      if (deno.statSync(dockerfileContentOrPath).isFile) {
+        return deno.readTextFileSync(dockerfileContentOrPath)
+      }
+    } catch {
+      // If there's any error checking the file, treat as content
+    }
   }
+
   return dockerfileContentOrPath
 }
 
