@@ -21,6 +21,7 @@ export const DEFAULT_RETRIES = 3
 export const KEEPALIVE_PING_INTERVAL_SEC = 50 // 50 seconds
 
 export const KEEPALIVE_PING_HEADER = 'Keepalive-Ping-Interval'
+export const REQUEST_ID_HEADER = 'X-E2B-Request-Id'
 
 /**
  * HTTP version the SDK speaks to the E2B API and to sandboxes.

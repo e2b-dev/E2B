@@ -1,9 +1,12 @@
 from dataclasses import dataclass
-from typing import Generic, List, Optional
+import logging
+from typing import Generic, List, Optional, Tuple
 
+from connectrpc.code import Code
+from connectrpc.errors import ConnectError
 from typing_extensions import TypeVar
 
-from e2b.exceptions import SandboxException
+from e2b.exceptions import SandboxException, TimeoutException
 
 Stdout = str
 """
@@ -87,3 +90,35 @@ class CommandExitException(SandboxException, CommandResult[OutputT]):
         if self.stderr is None:
             return f"Command exited with code {self.exit_code}"
         return f"Command exited with code {self.exit_code} and error:\n{self.stderr}"
+
+
+def classify_stream_error(err: BaseException) -> Tuple[str, int, str]:
+    """Classify a command stream exception into (cause, log_level, detail)."""
+    if isinstance(err, (TimeoutException, TimeoutError)) or (
+        isinstance(err, ConnectError) and err.code is Code.DEADLINE_EXCEEDED
+    ):
+        return ("timeout", logging.WARNING, str(err))
+
+    if isinstance(err, ConnectError) and err.code is Code.CANCELED:
+        return ("canceled", logging.WARNING, str(err))
+
+    return ("rpc_error", logging.ERROR, str(err))
+
+
+def log_stream_cancel(
+    logger: Optional[logging.Logger],
+    cause: str,
+    pid: int,
+    request_id: Optional[str] = None,
+    level: int = logging.INFO,
+    detail: Optional[str] = None,
+) -> None:
+    """Log a command stream cancellation or premature termination event."""
+    if logger is None:
+        return
+    parts = [f"Command stream closed: cause={cause} pid={pid}"]
+    if request_id:
+        parts.append(f"request_id={request_id}")
+    if detail:
+        parts.append(f"detail={detail}")
+    logger.log(level, " ".join(parts))

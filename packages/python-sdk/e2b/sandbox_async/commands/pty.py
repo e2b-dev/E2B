@@ -1,3 +1,4 @@
+import uuid
 from typing import Dict, Optional
 
 import httpx
@@ -13,6 +14,7 @@ from e2b.connection_config import (
     ConnectionConfig,
     KEEPALIVE_PING_HEADER,
     KEEPALIVE_PING_INTERVAL_SEC,
+    REQUEST_ID_HEADER,
     STREAM_INPUT_TIMEOUT,
 )
 from e2b.envd.api import acheck_sandbox_health
@@ -163,6 +165,7 @@ class Pty:
         envs.setdefault("TERM", "xterm-256color")
         envs.setdefault("LANG", "C.UTF-8")
         envs.setdefault("LC_ALL", "C.UTF-8")
+        request_id = str(uuid.uuid4())
         events = as_stream(
             self._rpc.start(
                 process_pb.StartRequest(
@@ -179,6 +182,7 @@ class Pty:
                 headers={
                     **authentication_header(self._envd_version, user),
                     KEEPALIVE_PING_HEADER: str(KEEPALIVE_PING_INTERVAL_SEC),
+                    REQUEST_ID_HEADER: request_id,
                 },
                 timeout_ms=timeout_to_ms(timeout),
             )
@@ -196,8 +200,14 @@ class Pty:
                 events=events,
                 on_pty=on_data,
                 check_health=self._check_health,
+                logger=self._connection_config.logger,
+                request_id=request_id,
             )
         except Exception as e:
+            if self._connection_config.logger is not None:
+                self._connection_config.logger.error(
+                    f"Command stream failed before start: request_id={request_id} detail={e}"
+                )
             try:
                 await events.aclose()
             except Exception:
@@ -221,6 +231,7 @@ class Pty:
 
         :return: Handle to interact with the PTY
         """
+        request_id = str(uuid.uuid4())
         events = as_stream(
             self._rpc.connect(
                 process_pb.ConnectRequest(
@@ -229,6 +240,7 @@ class Pty:
                 timeout_ms=timeout_to_ms(timeout),
                 headers={
                     KEEPALIVE_PING_HEADER: str(KEEPALIVE_PING_INTERVAL_SEC),
+                    REQUEST_ID_HEADER: request_id,
                 },
             )
         )
@@ -245,8 +257,14 @@ class Pty:
                 events=events,
                 on_pty=on_data,
                 check_health=self._check_health,
+                logger=self._connection_config.logger,
+                request_id=request_id,
             )
         except Exception as e:
+            if self._connection_config.logger is not None:
+                self._connection_config.logger.error(
+                    f"Command stream failed before start: request_id={request_id} detail={e}"
+                )
             try:
                 await events.aclose()
             except Exception:

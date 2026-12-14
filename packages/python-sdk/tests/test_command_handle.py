@@ -1,14 +1,24 @@
 import asyncio
+import logging
 from typing import Any, cast
 
 import pytest
 
+from connectrpc.code import Code
+from connectrpc.errors import ConnectError
+from packaging.version import Version
 from protobuf import Oneof
 
+from e2b.connection_config import REQUEST_ID_HEADER, ConnectionConfig
 from e2b.envd.process import process_pb
-from e2b.sandbox.commands.command_handle import CommandExitException
+from e2b.exceptions import TimeoutException
+from e2b.sandbox.commands.command_handle import CommandExitException, PtySize
+from e2b.sandbox_async.commands.command import Commands as AsyncCommands
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
+from e2b.sandbox_async.commands.pty import Pty as AsyncPty
+from e2b.sandbox_sync.commands.command import Commands as SyncCommands
 from e2b.sandbox_sync.commands.command_handle import CommandHandle
+from e2b.sandbox_sync.commands.pty import Pty as SyncPty
 
 EMOJI = "😀"
 EMOJI_BYTES = EMOJI.encode("utf-8")  # 4 bytes
@@ -365,3 +375,359 @@ async def test_async_exit_exception_without_retained_output():
 
     assert exc_info.value.stdout is None
     assert exc_info.value.stderr is None
+
+
+def test_sync_logs_disconnect_with_request_id(caplog):
+    def events():
+        yield _stdout_event(b"hello")
+        yield _end_event()
+
+    logger = logging.getLogger("test.command_handle.sync.disconnect")
+    handle = CommandHandle(
+        pid=42,
+        handle_kill=lambda: True,
+        events=events(),
+        logger=logger,
+        request_id="req-sync-disconnect",
+    )
+
+    assert REQUEST_ID_HEADER == "X-E2B-Request-Id"
+    assert handle.request_id == "req-sync-disconnect"
+
+    with caplog.at_level(logging.INFO, logger=logger.name):
+        handle.disconnect()
+
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelno == logging.INFO
+    assert "req-sync-disconnect" in caplog.text
+    assert "pid=42" in caplog.text
+    assert "disconnect" in caplog.text
+
+
+def test_sync_logs_caller_exit_with_request_id(caplog):
+    def events():
+        yield _stdout_event(b"hello")
+        yield _end_event()
+
+    logger = logging.getLogger("test.command_handle.sync.caller_exit")
+    handle = CommandHandle(
+        pid=43,
+        handle_kill=lambda: True,
+        events=events(),
+        logger=logger,
+        request_id="req-sync-caller-exit",
+    )
+
+    with caplog.at_level(logging.INFO, logger=logger.name):
+        it = iter(handle)
+        next(it)
+        it.close()
+
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelno == logging.INFO
+    assert "req-sync-caller-exit" in caplog.text
+    assert "pid=43" in caplog.text
+    assert "caller_exit" in caplog.text
+
+
+def test_sync_logs_timeout_and_rpc_error_with_request_id(caplog):
+    def timeout_events():
+        if False:
+            yield _end_event()
+        raise ConnectError(Code.DEADLINE_EXCEEDED, "timed out")
+
+    logger = logging.getLogger("test.command_handle.sync.errors")
+    handle = CommandHandle(
+        pid=44,
+        handle_kill=lambda: True,
+        events=timeout_events(),
+        logger=logger,
+        request_id="req-sync-timeout",
+    )
+
+    with (
+        caplog.at_level(logging.INFO, logger=logger.name),
+        pytest.raises(TimeoutException),
+    ):
+        handle.wait()
+
+    assert any(
+        r.levelno == logging.WARNING
+        and "req-sync-timeout" in r.getMessage()
+        and "timeout" in r.getMessage()
+        for r in caplog.records
+    )
+
+    caplog.clear()
+
+    def error_events():
+        if False:
+            yield _end_event()
+        raise RuntimeError("boom")
+
+    handle_err = CommandHandle(
+        pid=45,
+        handle_kill=lambda: True,
+        events=error_events(),
+        logger=logger,
+        request_id="req-sync-rpc-err",
+    )
+
+    with (
+        caplog.at_level(logging.INFO, logger=logger.name),
+        pytest.raises(RuntimeError),
+    ):
+        handle_err.wait()
+
+    assert any(
+        r.levelno == logging.ERROR
+        and "req-sync-rpc-err" in r.getMessage()
+        and "rpc_error" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_sync_logs_stream_ended_without_result(caplog):
+    def events():
+        yield _stdout_event(b"partial")
+
+    logger = logging.getLogger("test.command_handle.sync.eof")
+    handle = CommandHandle(
+        pid=46,
+        handle_kill=lambda: True,
+        events=events(),
+        logger=logger,
+        request_id="req-sync-eof",
+    )
+
+    with (
+        caplog.at_level(logging.INFO, logger=logger.name),
+        pytest.raises(Exception, match="Command ended without an end event"),
+    ):
+        handle.wait()
+
+    assert any(
+        r.levelno == logging.WARNING
+        and "req-sync-eof" in r.getMessage()
+        and "stream_ended_without_result" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+async def test_async_logs_disconnect_with_request_id(caplog):
+    async def events():
+        await asyncio.sleep(10)
+        yield _end_event()
+
+    logger = logging.getLogger("test.command_handle.async.disconnect")
+    handle = AsyncCommandHandle(
+        pid=52,
+        handle_kill=_kill,
+        events=events(),
+        logger=logger,
+        request_id="req-async-disconnect",
+    )
+
+    assert handle.request_id == "req-async-disconnect"
+
+    with caplog.at_level(logging.INFO, logger=logger.name):
+        await handle.disconnect()
+
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelno == logging.INFO
+    assert "req-async-disconnect" in caplog.text
+    assert "pid=52" in caplog.text
+    assert "disconnect" in caplog.text
+
+
+async def test_async_logs_sibling_cancel_with_request_id(caplog):
+    async def events():
+        await asyncio.sleep(10)
+        yield _end_event()
+
+    logger = logging.getLogger("test.command_handle.async.cancel")
+    handle = AsyncCommandHandle(
+        pid=53,
+        handle_kill=_kill,
+        events=events(),
+        logger=logger,
+        request_id="req-async-cancel",
+    )
+
+    with caplog.at_level(logging.INFO, logger=logger.name):
+        handle._wait.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await handle.wait()
+
+    assert any(
+        r.levelno == logging.WARNING
+        and "req-async-cancel" in r.getMessage()
+        and "pid=53" in r.getMessage()
+        and "cancelled" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+async def test_async_logs_timeout_rpc_error_and_eof(caplog):
+    async def timeout_events():
+        if False:
+            yield _end_event()
+        raise ConnectError(Code.DEADLINE_EXCEEDED, "timed out")
+
+    logger = logging.getLogger("test.command_handle.async.errors")
+    handle = AsyncCommandHandle(
+        pid=54,
+        handle_kill=_kill,
+        events=timeout_events(),
+        logger=logger,
+        request_id="req-async-timeout",
+    )
+
+    with (
+        caplog.at_level(logging.INFO, logger=logger.name),
+        pytest.raises(TimeoutException),
+    ):
+        await handle.wait()
+
+    assert any(
+        r.levelno == logging.WARNING
+        and "req-async-timeout" in r.getMessage()
+        and "timeout" in r.getMessage()
+        for r in caplog.records
+    )
+
+    caplog.clear()
+
+    async def eof_events():
+        yield _stdout_event(b"partial")
+
+    handle_eof = AsyncCommandHandle(
+        pid=55,
+        handle_kill=_kill,
+        events=eof_events(),
+        logger=logger,
+        request_id="req-async-eof",
+    )
+
+    with (
+        caplog.at_level(logging.INFO, logger=logger.name),
+        pytest.raises(Exception, match="Command ended without an end event"),
+    ):
+        await handle_eof.wait()
+
+    assert any(
+        r.levelno == logging.WARNING
+        and "req-async-eof" in r.getMessage()
+        and "stream_ended_without_result" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def _start_response_event(pid: int) -> process_pb.StartResponse:
+    return process_pb.StartResponse(
+        event=process_pb.ProcessEvent(
+            event=Oneof("start", process_pb.ProcessEvent.StartEvent(pid=pid))
+        )
+    )
+
+
+def _connect_response_event(pid: int) -> process_pb.ConnectResponse:
+    return process_pb.ConnectResponse(
+        event=process_pb.ProcessEvent(
+            event=Oneof("start", process_pb.ProcessEvent.StartEvent(pid=pid))
+        )
+    )
+
+
+def test_sync_commands_and_pty_send_request_id_header():
+    seen_headers: list[str] = []
+
+    class _FakeSyncRpc:
+        def start(self, _req, headers=None, timeout_ms=None):
+            assert headers is not None
+            seen_headers.append(headers[REQUEST_ID_HEADER])
+            yield _start_response_event(201)
+            yield _end_event(0)
+
+        def connect(self, _req, headers=None, timeout_ms=None):
+            assert headers is not None
+            seen_headers.append(headers[REQUEST_ID_HEADER])
+            yield _connect_response_event(202)
+            yield process_pb.ConnectResponse(
+                event=process_pb.ProcessEvent(
+                    event=Oneof(
+                        "end",
+                        process_pb.ProcessEvent.EndEvent(
+                            exit_code=0, exited=True, status="exited"
+                        ),
+                    )
+                )
+            )
+
+    config = ConnectionConfig(api_key="e2b_" + "0" * 40)
+    fake_api = cast(Any, object())
+    cmds = SyncCommands("https://example.com", config, Version("1.0.0"), fake_api)
+    cmds._rpc = cast(Any, _FakeSyncRpc())
+
+    h1 = cmds.run("echo hi", background=True)
+    h1.wait()
+    h2 = cmds.connect(202)
+    h2.wait()
+
+    pty = SyncPty("https://example.com", config, Version("1.0.0"), fake_api)
+    pty._rpc = cast(Any, _FakeSyncRpc())
+    h3 = pty.create(PtySize(rows=24, cols=80))
+    h3.wait()
+    h4 = pty.connect(202)
+    h4.wait()
+
+    assert len(seen_headers) == 4
+    assert len(set(seen_headers)) == 4
+    assert [h1.request_id, h2.request_id, h3.request_id, h4.request_id] == seen_headers
+
+
+async def test_async_commands_and_pty_send_request_id_header():
+    seen_headers: list[str] = []
+
+    class _FakeAsyncRpc:
+        async def start(self, _req, headers=None, timeout_ms=None):
+            assert headers is not None
+            seen_headers.append(headers[REQUEST_ID_HEADER])
+            yield _start_response_event(301)
+            yield _end_event(0)
+
+        async def connect(self, _req, headers=None, timeout_ms=None):
+            assert headers is not None
+            seen_headers.append(headers[REQUEST_ID_HEADER])
+            yield _connect_response_event(302)
+            yield process_pb.ConnectResponse(
+                event=process_pb.ProcessEvent(
+                    event=Oneof(
+                        "end",
+                        process_pb.ProcessEvent.EndEvent(
+                            exit_code=0, exited=True, status="exited"
+                        ),
+                    )
+                )
+            )
+
+    config = ConnectionConfig(api_key="e2b_" + "0" * 40)
+    fake_api = cast(Any, object())
+    cmds = AsyncCommands("https://example.com", config, Version("1.0.0"), fake_api)
+    cmds._rpc = cast(Any, _FakeAsyncRpc())
+
+    h1 = await cmds.run("echo hi", background=True)
+    await h1.wait()
+    h2 = await cmds.connect(302)
+    await h2.wait()
+
+    pty = AsyncPty("https://example.com", config, Version("1.0.0"), fake_api)
+    pty._rpc = cast(Any, _FakeAsyncRpc())
+    h3 = await pty.create(PtySize(rows=24, cols=80), on_data=lambda _: None)
+    await h3.wait()
+    h4 = await pty.connect(302, on_data=lambda _: None)
+    await h4.wait()
+
+    assert len(seen_headers) == 4
+    assert len(set(seen_headers)) == 4
+    assert [h1.request_id, h2.request_id, h3.request_id, h4.request_id] == seen_headers

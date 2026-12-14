@@ -7,6 +7,7 @@ import {
   Username,
   KEEPALIVE_PING_HEADER,
   KEEPALIVE_PING_INTERVAL_SEC,
+  REQUEST_ID_HEADER,
   setupRequestController,
 } from '../../connectionConfig'
 import { CommandHandle } from './commandHandle'
@@ -114,6 +115,8 @@ export class Pty {
       opts?.signal
     )
 
+    const requestId = crypto.randomUUID()
+
     const events = this.rpc.start(
       {
         process: {
@@ -133,6 +136,7 @@ export class Pty {
         headers: {
           ...authenticationHeader(this.envdVersion, opts?.user),
           [KEEPALIVE_PING_HEADER]: KEEPALIVE_PING_INTERVAL_SEC.toString(),
+          [REQUEST_ID_HEADER]: requestId,
         },
         signal: controller.signal,
         timeoutMs: opts?.timeoutMs ?? this.defaultPtyConnectionTimeout,
@@ -153,9 +157,16 @@ export class Pty {
         opts.onData,
         undefined,
         undefined,
-        this.checkHealth
+        this.checkHealth,
+        true,
+        this.connectionConfig.logger,
+        requestId,
+        controller.signal
       )
     } catch (err) {
+      this.connectionConfig.logger?.error?.(
+        `Command stream failed before start: requestId=${requestId} detail=${err instanceof Error ? err.message : String(err)}`
+      )
       cleanup()
       throw await handleRpcErrorWithHealthCheck(err, this.checkHealth)
     }
@@ -178,6 +189,8 @@ export class Pty {
       opts?.signal
     )
 
+    const requestId = crypto.randomUUID()
+
     const events = this.rpc.connect(
       {
         process: {
@@ -191,6 +204,7 @@ export class Pty {
         signal: controller.signal,
         headers: {
           [KEEPALIVE_PING_HEADER]: KEEPALIVE_PING_INTERVAL_SEC.toString(),
+          [REQUEST_ID_HEADER]: requestId,
         },
         timeoutMs: opts?.timeoutMs ?? this.defaultPtyConnectionTimeout,
       }
@@ -210,9 +224,16 @@ export class Pty {
         opts?.onData,
         undefined,
         undefined,
-        this.checkHealth
+        this.checkHealth,
+        true,
+        this.connectionConfig.logger,
+        requestId,
+        controller.signal
       )
     } catch (err) {
+      this.connectionConfig.logger?.error?.(
+        `Command stream failed before start: requestId=${requestId} detail=${err instanceof Error ? err.message : String(err)}`
+      )
       cleanup()
       throw await handleRpcErrorWithHealthCheck(err, this.checkHealth)
     }

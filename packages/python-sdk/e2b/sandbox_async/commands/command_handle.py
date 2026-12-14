@@ -1,6 +1,7 @@
 import asyncio
 import codecs
 import inspect
+import logging
 from typing import (
     Optional,
     Callable,
@@ -24,7 +25,9 @@ from e2b.sandbox.commands.command_handle import (
     CommandExitException,
     CommandResult,
     OutputT,
+    classify_stream_error,
     join_output,
+    log_stream_cancel,
     Stderr,
     Stdout,
     PtyOutput,
@@ -45,6 +48,13 @@ class AsyncCommandHandle(Generic[OutputT]):
         Command process ID.
         """
         return self._pid
+
+    @property
+    def request_id(self) -> Optional[str]:
+        """
+        Per-call correlation ID sent in the `X-E2B-Request-Id` header.
+        """
+        return self._request_id
 
     @property
     def stdout(self) -> OutputT:
@@ -104,6 +114,8 @@ class AsyncCommandHandle(Generic[OutputT]):
         ] = None,
         check_health: Optional[Callable[[], Awaitable[Optional[bool]]]] = None,
         retain_output: bool = True,
+        logger: Optional[logging.Logger] = None,
+        request_id: Optional[str] = None,
     ):
         self._pid = pid
         self._handle_kill = handle_kill
@@ -111,6 +123,10 @@ class AsyncCommandHandle(Generic[OutputT]):
         self._handle_close_stdin = handle_close_stdin
         self._check_health = check_health
         self._events = events
+        self._logger = logger
+        self._request_id = request_id
+        self._disconnect_requested = False
+        self._cancel_logged = False
 
         self._stdout_chunks: Optional[List[str]] = [] if retain_output else None
         self._stderr_chunks: Optional[List[str]] = [] if retain_output else None
@@ -219,6 +235,24 @@ class AsyncCommandHandle(Generic[OutputT]):
             for flushed in self._flush_decoders():
                 yield flushed
 
+    def _log_cancel(
+        self,
+        cause: str,
+        level: int = logging.INFO,
+        detail: Optional[str] = None,
+    ) -> None:
+        if self._cancel_logged:
+            return
+        self._cancel_logged = True
+        log_stream_cancel(
+            self._logger,
+            cause=cause,
+            pid=self._pid,
+            request_id=self._request_id,
+            level=level,
+            detail=detail,
+        )
+
     async def disconnect(self) -> None:
         """
         Disconnects from the command.
@@ -226,6 +260,8 @@ class AsyncCommandHandle(Generic[OutputT]):
         The command is not killed, but SDK stops receiving events from the command.
         You can reconnect to the command using `sandbox.commands.connect` method.
         """
+        self._disconnect_requested = True
+        self._log_cancel("disconnect", logging.INFO)
         self._wait.cancel()
         await asyncio.wait([self._wait])
         try:
@@ -248,9 +284,19 @@ class AsyncCommandHandle(Generic[OutputT]):
                     cb = self._on_pty(pty)
                     if inspect.isawaitable(cb):
                         await cb
+            if self._result is None and not self._disconnect_requested:
+                self._log_cancel("stream_ended_without_result", logging.WARNING)
+        except asyncio.CancelledError:
+            if not self._disconnect_requested:
+                self._log_cancel("cancelled", logging.WARNING)
+            raise
         except StopAsyncIteration:
-            pass
+            if self._result is None and not self._disconnect_requested:
+                self._log_cancel("stream_ended_without_result", logging.WARNING)
         except Exception as e:
+            if not self._disconnect_requested:
+                cause, level, detail = classify_stream_error(e)
+                self._log_cancel(cause, level, detail)
             self._iteration_exception = await ahandle_rpc_exception_with_health(
                 e, self._check_health
             )
@@ -262,7 +308,12 @@ class AsyncCommandHandle(Generic[OutputT]):
 
         :return: `CommandResult` result of command execution
         """
-        await self._wait
+        try:
+            await self._wait
+        except asyncio.CancelledError:
+            if not self._disconnect_requested:
+                self._log_cancel("cancelled", logging.WARNING)
+            raise
         if self._iteration_exception:
             raise self._iteration_exception
 

@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
+import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect'
 
 import {
   CommandExitError,
   CommandHandle,
 } from '../../../src/sandbox/commands/commandHandle'
+import { Commands, Pty } from '../../../src/sandbox/commands'
+import {
+  ConnectionConfig,
+  REQUEST_ID_HEADER,
+} from '../../../src/connectionConfig'
+import { Process as ProcessService } from '../../../src/envd/process/process_pb'
+import type { EnvdApiClient } from '../../../src/envd/api'
 
 type EventKind = 'stdout' | 'stderr' | 'pty'
 
@@ -540,5 +548,265 @@ describe('CommandHandle', () => {
     expect(err.exitCode).toBe(1)
     expect(err.stdout).toBeUndefined()
     expect(err.stderr).toBeUndefined()
+  })
+
+  it('logs explicit disconnect with requestId and pid', async () => {
+    const controllable = createControllableEvents()
+    const logger = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    }
+
+    const handle = new CommandHandle(
+      42,
+      () => {},
+      async () => true,
+      controllable.events,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      logger,
+      'req-disconnect-1'
+    )
+
+    expect(handle.requestId).toBe('req-disconnect-1')
+    expect(REQUEST_ID_HEADER).toBe('X-E2B-Request-Id')
+
+    await handle.disconnect()
+
+    expect(logger.info).toHaveBeenCalledTimes(1)
+    expect(logger.info.mock.calls[0]?.join(' ')).toContain('req-disconnect-1')
+    expect(logger.info.mock.calls[0]?.join(' ')).toContain('42')
+    expect(logger.info.mock.calls[0]?.join(' ')).toContain('disconnect')
+    expect(logger.warn).not.toHaveBeenCalled()
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  it('logs timeout cause with requestId and pid', async () => {
+    async function* events() {
+      throw new ConnectError('deadline exceeded', Code.DeadlineExceeded)
+    }
+
+    const logger = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    }
+
+    const handle = new CommandHandle(
+      7,
+      () => {},
+      async () => true,
+      events(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      logger,
+      'req-timeout-1'
+    )
+
+    await expect(handle.wait()).rejects.toThrow()
+
+    expect(logger.warn).toHaveBeenCalledTimes(1)
+    expect(logger.warn.mock.calls[0]?.join(' ')).toContain('req-timeout-1')
+    expect(logger.warn.mock.calls[0]?.join(' ')).toContain('7')
+    expect(logger.warn.mock.calls[0]?.join(' ')).toContain('timeout')
+  })
+
+  it('logs abort cause with requestId and pid', async () => {
+    const controller = new AbortController()
+    async function* events() {
+      controller.abort(new Error('sibling cancelled'))
+      const err = new Error('The operation was aborted')
+      err.name = 'AbortError'
+      throw err
+    }
+
+    const logger = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    }
+
+    const handle = new CommandHandle(
+      9,
+      () => {},
+      async () => true,
+      events(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      logger,
+      'req-abort-1',
+      controller.signal
+    )
+
+    await expect(handle.wait()).rejects.toThrow()
+
+    expect(logger.warn).toHaveBeenCalledTimes(1)
+    expect(logger.warn.mock.calls[0]?.join(' ')).toContain('req-abort-1')
+    expect(logger.warn.mock.calls[0]?.join(' ')).toContain('9')
+    expect(logger.warn.mock.calls[0]?.join(' ')).toContain('aborted')
+  })
+
+  it('logs rpc_error cause with requestId and pid', async () => {
+    async function* events() {
+      throw new ConnectError('internal failure', Code.Internal)
+    }
+
+    const logger = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    }
+
+    const handle = new CommandHandle(
+      11,
+      () => {},
+      async () => true,
+      events(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      logger,
+      'req-rpc-1'
+    )
+
+    await expect(handle.wait()).rejects.toThrow()
+
+    expect(logger.error).toHaveBeenCalledTimes(1)
+    expect(logger.error.mock.calls[0]?.join(' ')).toContain('req-rpc-1')
+    expect(logger.error.mock.calls[0]?.join(' ')).toContain('11')
+    expect(logger.error.mock.calls[0]?.join(' ')).toContain('rpc_error')
+  })
+
+  it('logs stream_ended_without_result when stream closes without end event', async () => {
+    async function* events() {
+      yield dataEvent('stdout', new TextEncoder().encode('partial'))
+    }
+
+    const logger = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    }
+
+    const handle = new CommandHandle(
+      13,
+      () => {},
+      async () => true,
+      events(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      logger,
+      'req-eof-1'
+    )
+
+    await expect(handle.wait()).rejects.toThrow(
+      'Process exited without a result'
+    )
+
+    expect(logger.warn).toHaveBeenCalledTimes(1)
+    expect(logger.warn.mock.calls[0]?.join(' ')).toContain('req-eof-1')
+    expect(logger.warn.mock.calls[0]?.join(' ')).toContain('13')
+    expect(logger.warn.mock.calls[0]?.join(' ')).toContain(
+      'stream_ended_without_result'
+    )
+  })
+
+  it('sends X-E2B-Request-Id header from Commands and Pty and passes requestId to CommandHandle', async () => {
+    const seenHeaders: string[] = []
+    const transport = createRouterTransport(({ service }) => {
+      service(ProcessService, {
+        async *start(_req, context) {
+          const reqId = context.requestHeader.get(REQUEST_ID_HEADER)
+          if (reqId) seenHeaders.push(reqId)
+          yield {
+            event: {
+              event: {
+                case: 'start',
+                value: { pid: 101 },
+              },
+            },
+          }
+          yield {
+            event: {
+              event: {
+                case: 'end',
+                value: { exitCode: 0, exited: true, status: 'exited' },
+              },
+            },
+          }
+        },
+        async *connect(_req, context) {
+          const reqId = context.requestHeader.get(REQUEST_ID_HEADER)
+          if (reqId) seenHeaders.push(reqId)
+          yield {
+            event: {
+              event: {
+                case: 'start',
+                value: { pid: 102 },
+              },
+            },
+          }
+          yield {
+            event: {
+              event: {
+                case: 'end',
+                value: { exitCode: 0, exited: true, status: 'exited' },
+              },
+            },
+          }
+        },
+      })
+    })
+
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const config = new ConnectionConfig({
+      apiKey: 'e2b_' + '0'.repeat(40),
+      logger,
+    })
+    const envdApi = { version: '1.0.0', api: {} } as unknown as EnvdApiClient
+
+    const commands = new Commands(transport, envdApi, config, transport)
+    const cmdStart = await commands.run('echo hi', { background: true })
+    await cmdStart.wait()
+    const cmdConnect = await commands.connect(102)
+    await cmdConnect.wait()
+
+    const pty = new Pty(transport, envdApi, config, transport)
+    const ptyStart = await pty.create({ cols: 80, rows: 24 })
+    await ptyStart.wait()
+    const ptyConnect = await pty.connect(102)
+    await ptyConnect.wait()
+
+    expect(seenHeaders).toHaveLength(4)
+    expect(new Set(seenHeaders).size).toBe(4)
+    expect(cmdStart.requestId).toBe(seenHeaders[0])
+    expect(cmdConnect.requestId).toBe(seenHeaders[1])
+    expect(ptyStart.requestId).toBe(seenHeaders[2])
+    expect(ptyConnect.requestId).toBe(seenHeaders[3])
   })
 })
