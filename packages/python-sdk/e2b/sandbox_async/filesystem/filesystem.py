@@ -802,7 +802,8 @@ class Filesystem:
 
     def path(
         self,
-        path: str = "/home/user",
+        path: str,
+        *,
         user: Optional[Username] = None,
     ) -> AsyncSandboxPath:
         """
