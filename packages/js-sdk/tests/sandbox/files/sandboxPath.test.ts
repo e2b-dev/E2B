@@ -16,6 +16,7 @@ import {
   Filesystem,
   FileType,
   InvalidArgumentError,
+  SandboxError,
   SandboxPath,
   WriteEntry,
   WriteInfo,
@@ -339,5 +340,21 @@ describe('SandboxPath', () => {
 
     expect(readFileSync(join(baseTmp, 'file_link'), 'utf-8')).toBe('linked')
     expect(existsSync(join(baseTmp, 'dir_link'))).toBe(false)
+
+    // HTTP 500 permission errors on symlinks without target type must propagate
+    fake.symlinks.set('/home/user/legacy_src/perm_link', '/root/secret.txt')
+    const origRead = fake.read.bind(fake)
+    fake.read = async (
+      path: string,
+      opts?: { format?: 'text' | 'bytes' }
+    ): Promise<string | Uint8Array> => {
+      if (path === '/home/user/legacy_src/perm_link') {
+        throw new SandboxError('permission denied')
+      }
+      return origRead(path, opts)
+    }
+    const permTmp = mkdtempSync(join(tmpdir(), 'e2b-jspath-perm-'))
+    tempDirs.push(permTmp)
+    await expect(src.copyTo(permTmp)).rejects.toThrow('permission denied')
   })
 })

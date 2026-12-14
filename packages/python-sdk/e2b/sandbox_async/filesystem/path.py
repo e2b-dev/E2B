@@ -7,14 +7,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Generic, Literal, Self, TypeVar, overload
 
 from e2b.connection_config import Username
-from e2b.exceptions import (
-    AuthenticationException,
-    FileNotFoundException,
-    SandboxException,
-    SandboxNotRunningException,
-    SandboxUnreachableException,
-    TimeoutException,
-)
+from e2b.exceptions import FileNotFoundException, InvalidArgumentException
 from e2b.sandbox.filesystem.filesystem import AsyncWriteEntry, EntryInfo, FileType
 from e2b.sandbox.filesystem.path import (
     _BaseSandboxPath,
@@ -723,14 +716,7 @@ class AsyncSandboxPath(_BaseSandboxPath[Any]):
                         data = await child_remote.read_bytes(
                             request_timeout=request_timeout
                         )
-                    except (
-                        AuthenticationException,
-                        SandboxNotRunningException,
-                        SandboxUnreachableException,
-                        TimeoutException,
-                    ):
-                        raise
-                    except SandboxException:
+                    except (FileNotFoundException, InvalidArgumentException):
                         continue
                     child_local.write_bytes(data)
         return dst

@@ -7,14 +7,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from e2b.connection_config import Username
-from e2b.exceptions import (
-    AuthenticationException,
-    FileNotFoundException,
-    SandboxException,
-    SandboxNotRunningException,
-    SandboxUnreachableException,
-    TimeoutException,
-)
+from e2b.exceptions import FileNotFoundException, InvalidArgumentException
 from e2b.sandbox.filesystem.filesystem import EntryInfo, FileType, SyncWriteEntry
 from e2b.sandbox.filesystem.path import (
     _BaseSandboxPath,
@@ -554,14 +547,7 @@ class SandboxPath(_BaseSandboxPath[Any]):
                     # attempt to read as a file and skip if it is a dir/dangling link.
                     try:
                         data = child_remote.read_bytes(request_timeout=request_timeout)
-                    except (
-                        AuthenticationException,
-                        SandboxNotRunningException,
-                        SandboxUnreachableException,
-                        TimeoutException,
-                    ):
-                        raise
-                    except SandboxException:
+                    except (FileNotFoundException, InvalidArgumentException):
                         continue
                     child_local.write_bytes(data)
         return dst

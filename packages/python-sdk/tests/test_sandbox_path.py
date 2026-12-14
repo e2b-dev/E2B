@@ -10,7 +10,11 @@ from packaging.version import Version
 
 from e2b import AsyncSandboxPath, SandboxPath
 from e2b.connection_config import ConnectionConfig, Username
-from e2b.exceptions import FileNotFoundException, InvalidArgumentException
+from e2b.exceptions import (
+    FileNotFoundException,
+    InvalidArgumentException,
+    SandboxException,
+)
 from e2b.sandbox.filesystem.filesystem import EntryInfo, FileType, WriteInfo
 from e2b.sandbox_async.filesystem.filesystem import Filesystem as AsyncFilesystem
 from e2b.sandbox_sync.filesystem.filesystem import Filesystem as SyncFilesystem
@@ -692,3 +696,30 @@ async def test_copy_to_downloads_file_symlinks_when_target_type_is_none(tmp_path
     await async_src.copy_to(async_dst)
     assert (async_dst / "file_link").read_text(encoding="utf-8") == "linked_content"
     assert not (async_dst / "dir_link").exists()
+
+    # HTTP 500 permission errors on symlinks without target type must propagate
+    fake.symlinks["/home/user/legacy_src/perm_link"] = "/root/secret.txt"
+    orig_read = fake.read
+
+    def read_with_perm_error(
+        path: str,
+        format: Literal["text", "bytes"] = "text",
+        user: Username | None = None,
+        request_timeout: float | None = None,
+        gzip: bool = False,
+    ) -> str | bytearray:
+        if path == "/home/user/legacy_src/perm_link":
+            raise SandboxException("permission denied", status_code=500)
+        return orig_read(
+            path,
+            format=format,
+            user=user,
+            request_timeout=request_timeout,
+            gzip=gzip,
+        )
+
+    fake.read = read_with_perm_error
+    with pytest.raises(SandboxException, match="permission denied"):
+        src.copy_to(tmp_path / "perm_sync_dl")
+    with pytest.raises(SandboxException, match="permission denied"):
+        await async_src.copy_to(tmp_path / "perm_async_dl")

@@ -1,13 +1,5 @@
 import { defaultUsername, Username } from '../../connectionConfig'
-import {
-  AuthenticationError,
-  FileNotFoundError,
-  InvalidArgumentError,
-  SandboxError,
-  SandboxNotRunningError,
-  SandboxUnreachableError,
-  TimeoutError,
-} from '../../errors'
+import { FileNotFoundError, InvalidArgumentError } from '../../errors'
 import { EntryInfo, Filesystem, FileType, WriteEntry } from '.'
 
 export interface FilesystemOpts {
@@ -458,11 +450,8 @@ export class SandboxPath {
             await fsPromises.writeFile(childLocal, bytes)
           } catch (err) {
             if (
-              err instanceof AuthenticationError ||
-              err instanceof SandboxNotRunningError ||
-              err instanceof SandboxUnreachableError ||
-              err instanceof TimeoutError ||
-              !(err instanceof SandboxError)
+              !(err instanceof FileNotFoundError) &&
+              !(err instanceof InvalidArgumentError)
             ) {
               throw err
             }
