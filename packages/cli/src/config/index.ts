@@ -5,7 +5,7 @@ import * as path from 'path'
 
 const configName = 'e2b.toml'
 
-export const configSchema = z.object({
+const configSchema = z.object({
   template_id: z.string().min(1),
   template_name: z.string().optional(),
   dockerfile: z.string().min(1),
