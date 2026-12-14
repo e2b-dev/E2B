@@ -634,6 +634,52 @@ class TestDockerignoreSemantics:
         assert "a.txt" in files
         assert "b.{txt,md}" not in files
 
+    @pytest.mark.parametrize(
+        "src,expected",
+        [
+            ("report**.txt", ["report-final.txt", "reportfinal.txt"]),
+            ("**.txt", ["report-final.txt", "reportfinal.txt"]),
+            ("sub/**.txt", ["sub/a.txt"]),
+        ],
+    )
+    def test_should_treat_adjacent_stars_as_one_star(self, test_dir, src, expected):
+        for name in [
+            "report-final.txt",
+            "reportfinal.txt",
+            "sub/a.txt",
+            "sub/deep/b.txt",
+        ]:
+            os.makedirs(os.path.dirname(os.path.join(test_dir, name)), exist_ok=True)
+            with open(os.path.join(test_dir, name), "w") as f:
+                f.write("x")
+        assert self.relative_paths(src, test_dir, []) == expected
+
+    @pytest.mark.parametrize(
+        "src,expected",
+        [
+            ("#config", ["#config"]),
+            ("!important.txt", ["!important.txt"]),
+            ("#*", ["#config"]),
+            (" space.txt", [" space.txt"]),
+            ("trailing.txt ", ["trailing.txt "]),
+            ("data[1.txt", ["data[1.txt"]),
+            ("data[1*", ["data[1.txt"]),
+            ("x[]]", ["x]"]),
+        ],
+    )
+    def test_should_match_glob_special_characters_literally(
+        self, test_dir, src, expected
+    ):
+        names = ["#config", "!important.txt", "data[1.txt", "x]", "plain.txt"]
+        if sys.platform != "win32":
+            names += [" space.txt", "trailing.txt "]
+        elif src.strip() != src:
+            pytest.skip("Windows doesn't allow leading or trailing spaces in names")
+        for name in names:
+            with open(os.path.join(test_dir, name), "w") as f:
+                f.write("x")
+        assert self.relative_paths(src, test_dir, []) == expected
+
 
 class TestCalculateFilesHash:
     @pytest.fixture

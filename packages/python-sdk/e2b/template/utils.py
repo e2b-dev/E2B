@@ -56,8 +56,10 @@ def validate_relative_path(
     - Current directory prefix: ./foo, ./foo/bar
     - Internal parent refs that don't escape: foo/../bar (stays within context)
     """
-    # Check for absolute paths using Python's cross-platform implementation
-    if os.path.isabs(src):
+    # Check for absolute paths using Python's cross-platform implementation.
+    # A drive-relative path like `C:foo` isn't absolute but can still leave
+    # the context, so any drive or UNC prefix is rejected too.
+    if os.path.isabs(src) or os.path.splitdrive(src)[0]:
         raise TemplateException(
             f'Invalid source path "{src}": absolute paths are not allowed. '
             "Use a relative path within the context directory."
@@ -206,6 +208,70 @@ _CASE_SENSITIVE = os.path.normcase("A") != os.path.normcase("a")
 _WILDCARD_CHARS = re.compile(r"[*?\[\\]")
 
 
+def _glob_segment_to_dockerignore(segment: str) -> str:
+    # Rewrites one glob path segment so the `.dockerignore` matcher reads it
+    # the way glob does: a run of stars inside a segment is a single `*`,
+    # `[!...]` negates, and a `[` that doesn't open a class is literal
+    if segment == "**":
+        return segment
+    out = []
+    i, n = 0, len(segment)
+    while i < n:
+        ch = segment[i]
+        if ch == "*":
+            while i < n and segment[i] == "*":
+                i += 1
+            out.append("*")
+            continue
+        if ch == "\\" and i + 1 < n:
+            out.append(segment[i : i + 2])
+            i += 2
+            continue
+        if ch == "[":
+            j = i + 1
+            negated = j < n and segment[j] in "!^"
+            if negated:
+                j += 1
+            start = j
+            if j < n and segment[j] == "]":
+                j += 1
+            while j < n and segment[j] != "]":
+                j += 1
+            if j < n:
+                body = segment[start:j]
+                if body.startswith("]"):
+                    body = "\\" + body
+                if body.startswith("-"):
+                    body = "\\" + body
+                if body.endswith("-"):
+                    body = body[:-1] + "\\-"
+                out.append("[" + ("^" if negated else "") + body + "]")
+                i = j + 1
+                continue
+            out.append("\\[")
+        elif ch == "]":
+            out.append("\\]")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _glob_to_dockerignore(pattern: str) -> str:
+    pattern = "/".join(_glob_segment_to_dockerignore(s) for s in pattern.split("/"))
+    # The matcher reads a leading `#` as a comment, a leading `!` as an
+    # exclusion and strips surrounding whitespace
+    if pattern[:1] in ("#", "!"):
+        pattern = "\\" + pattern
+    start = len(pattern) - len(pattern.lstrip())
+    end = len(pattern.rstrip())
+    return (
+        "".join(f"[{c}]" for c in pattern[:start])
+        + pattern[start:end]
+        + "".join(f"[{c}]" for c in pattern[end:])
+    )
+
+
 def _glob(pattern: str, root_dir: str) -> List[str]:
     """
     Match `pattern` against the tree under `root_dir`, returning paths relative to it.
@@ -238,9 +304,8 @@ def _glob(pattern: str, root_dir: str) -> List[str]:
     if pattern in ("", "."):
         return [base or "."]
 
-    # `.dockerignore` negates classes only with `[^...]`, globs also with `[!...]`
-    pattern = pattern.replace("[!", "[^")
     segments = pattern.split("/")
+    pattern = _glob_to_dockerignore(pattern)
     if not _CASE_SENSITIVE:
         pattern = pattern.lower()
     patterns = [pattern]
