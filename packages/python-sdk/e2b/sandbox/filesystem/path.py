@@ -1,9 +1,12 @@
-from pathlib import PurePosixPath
+import os
+import posixpath
+from pathlib import Path, PurePosixPath
 from typing import Any, Generic, Self, TypeVar, Union
 
 from wcmatch import glob as wcglob
 
 from e2b.connection_config import Username, default_username
+from e2b.exceptions import InvalidArgumentException
 
 _FS = TypeVar("_FS")
 
@@ -23,6 +26,56 @@ def match_glob_pattern(rel_path: str, pattern: str) -> bool:
         pattern,
         flags=wcglob.GLOBSTAR | wcglob.DOTGLOB,
     )
+
+
+def collect_local_tree(
+    local_path: str | Path,
+) -> tuple[bool, list[str], list[tuple[str, bytes]]]:
+    """
+    Collect directories and regular files under ``local_path`` without
+    following symlinks.
+
+    Returns ``(is_file, rel_dirs, rel_files)`` where ``rel_files`` is a list
+    of ``(relative_posix_path, bytes)`` pairs. Symlinks are skipped (or
+    rejected if ``local_path`` itself is a symlink).
+    """
+    src = Path(local_path)
+    if src.is_symlink():
+        raise InvalidArgumentException(f"Refusing to copy symlink: {src}")
+    if not src.exists():
+        raise FileNotFoundError(f"Local path does not exist: {src}")
+
+    if src.is_file():
+        return True, [], [("", src.read_bytes())]
+
+    src_resolved = src.resolve()
+    rel_dirs: list[str] = []
+    rel_files: list[tuple[str, bytes]] = []
+
+    for root, dirnames, filenames in os.walk(src, followlinks=False):
+        root_path = Path(root)
+        # Prune symlinked directories so os.walk never descends into them,
+        # and skip any symlinked entries.
+        kept_dirs: list[str] = []
+        for dname in dirnames:
+            dpath = root_path / dname
+            if dpath.is_symlink():
+                continue
+            if not dpath.resolve().is_relative_to(src_resolved):
+                continue
+            kept_dirs.append(dname)
+            rel_dirs.append(dpath.relative_to(src).as_posix())
+        dirnames[:] = kept_dirs
+
+        for fname in filenames:
+            fpath = root_path / fname
+            if fpath.is_symlink():
+                continue
+            if not fpath.resolve().is_relative_to(src_resolved):
+                continue
+            rel_files.append((fpath.relative_to(src).as_posix(), fpath.read_bytes()))
+
+    return False, rel_dirs, rel_files
 
 
 def _coerce_path_part(
@@ -158,6 +211,17 @@ class _BaseSandboxPath(Generic[_FS]):
         """Return ``True`` if this path matches the given glob-style pattern."""
         return self._path.match(path_pattern)
 
+    def _resolved_posix_path(self) -> PurePosixPath:
+        """
+        Return the normalized absolute POSIX path in sandbox coordinates.
+
+        Relative paths are anchored at :func:`resolve_user_home(self._user)`.
+        """
+        if self._path.is_absolute():
+            return PurePosixPath(posixpath.normpath(self._path.as_posix()))
+        home = resolve_user_home(self._user)
+        return PurePosixPath(posixpath.normpath(f"{home}/{self._path.as_posix()}"))
+
     def __str__(self) -> str:
         return self._path.as_posix()
 
@@ -167,8 +231,6 @@ class _BaseSandboxPath(Generic[_FS]):
     def __eq__(self, other: object) -> bool:
         if isinstance(other, _BaseSandboxPath):
             return self._path == other._path and self._fs is other._fs
-        if isinstance(other, PurePosixPath):
-            return self._path == other
         return NotImplemented
 
     def __hash__(self) -> int:

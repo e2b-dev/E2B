@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import posixpath
 from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
@@ -8,7 +9,11 @@ from typing import TYPE_CHECKING, Any
 from e2b.connection_config import Username
 from e2b.exceptions import FileNotFoundException
 from e2b.sandbox.filesystem.filesystem import EntryInfo, FileType, SyncWriteEntry
-from e2b.sandbox.filesystem.path import _BaseSandboxPath, match_glob_pattern
+from e2b.sandbox.filesystem.path import (
+    _BaseSandboxPath,
+    collect_local_tree,
+    match_glob_pattern,
+)
 
 if TYPE_CHECKING:
     from e2b.sandbox_sync.filesystem.filesystem import Filesystem
@@ -40,11 +45,13 @@ class _SandboxTextFile(io.StringIO):
     def flush(self) -> None:
         super().flush()
         if self._writable and not self.closed:
+            # io.StringIO already translated newlines when buffering writes;
+            # pass newline=None so write_text does not translate them a second time.
             self._sandbox_path.write_text(
                 self.getvalue(),
                 encoding=self._encoding,
                 errors=self._errors,
-                newline=self._newline,
+                newline=None,
             )
 
     def close(self) -> None:
@@ -314,14 +321,14 @@ class SandboxPath(_BaseSandboxPath[Any]):
         self, pattern: str, request_timeout: float | None = None
     ) -> Iterator[SandboxPath]:
         """Iterate over this subtree and yield all existing files matching ``pattern``."""
-        base = self._path
+        base = self._resolved_posix_path()
         if "**" in pattern:
             for dirpath, dirnames, filenames in self.walk(
                 request_timeout=request_timeout
             ):
                 for name in (*dirnames, *filenames):
                     candidate = dirpath / name
-                    rel = candidate.relative_to(base).as_posix()
+                    rel = candidate._resolved_posix_path().relative_to(base).as_posix()
                     if match_glob_pattern(rel, pattern):
                         yield candidate
             return
@@ -333,7 +340,7 @@ class SandboxPath(_BaseSandboxPath[Any]):
             request_timeout=request_timeout,
         )
         for entry in entries:
-            entry_path = PurePosixPath(entry.path)
+            entry_path = PurePosixPath(posixpath.normpath(entry.path))
             rel = entry_path.relative_to(base).as_posix()
             if match_glob_pattern(rel, pattern):
                 yield self._with_path(entry_path)
@@ -359,17 +366,16 @@ class SandboxPath(_BaseSandboxPath[Any]):
             user=self._user,
             request_timeout=request_timeout,
         )
-        subdirs: list[SandboxPath] = []
         for entry in entries:
             if entry.type == FileType.DIR:
                 dirnames.append(entry.name)
-                subdirs.append(self._with_path(PurePosixPath(entry.path)))
             else:
                 filenames.append(entry.name)
 
         if top_down:
             yield self, dirnames, filenames
-        for subdir in subdirs:
+        for dirname in dirnames:
+            subdir = self / dirname
             yield from subdir.walk(top_down=top_down, request_timeout=request_timeout)
         if not top_down:
             yield self, dirnames, filenames
@@ -395,7 +401,7 @@ class SandboxPath(_BaseSandboxPath[Any]):
             self.as_posix(), user=self._user, request_timeout=request_timeout
         )
         if not created and not exist_ok:
-            raise FileExistsException(f"Directory already exists: {self}")
+            raise FileExistsError(f"Directory already exists: {self}")
 
     def touch(
         self,
@@ -417,8 +423,14 @@ class SandboxPath(_BaseSandboxPath[Any]):
         request_timeout: float | None = None,
     ) -> None:
         """Remove this file or symbolic link."""
-        if missing_ok and not self.exists(request_timeout=request_timeout):
-            return
+        try:
+            info = self.stat(request_timeout=request_timeout)
+        except FileNotFoundException:
+            if missing_ok:
+                return
+            raise
+        if info.type == FileType.DIR:
+            raise IsADirectoryError(f"Is a directory: {self}")
         self._fs.remove(
             self.as_posix(), user=self._user, request_timeout=request_timeout
         )
@@ -468,28 +480,23 @@ class SandboxPath(_BaseSandboxPath[Any]):
     ) -> SandboxPath:
         """
         Copy a local file or directory tree recursively into this sandbox path.
-        """
-        src = Path(local_path)
-        if not src.exists():
-            raise FileNotFoundError(f"Local path does not exist: {src}")
 
-        if src.is_file():
-            self.write_bytes(src.read_bytes(), request_timeout=request_timeout)
+        Symlinks are not followed.
+        """
+        is_file, rel_dirs, rel_files = collect_local_tree(local_path)
+        if is_file:
+            self.write_bytes(rel_files[0][1], request_timeout=request_timeout)
             return self
 
         self.mkdir(parents=True, exist_ok=True, request_timeout=request_timeout)
-        entries: list[SyncWriteEntry] = []
-        for item in src.rglob("*"):
-            rel = item.relative_to(src).as_posix()
-            remote = self / rel
-            if item.is_dir():
-                remote.mkdir(
-                    parents=True, exist_ok=True, request_timeout=request_timeout
-                )
-            elif item.is_file():
-                entries.append(
-                    SyncWriteEntry(path=remote.as_posix(), data=item.read_bytes())
-                )
+        for rel_dir in rel_dirs:
+            (self / rel_dir).mkdir(
+                parents=True, exist_ok=True, request_timeout=request_timeout
+            )
+        entries = [
+            SyncWriteEntry(path=(self / rel_file).as_posix(), data=data)
+            for rel_file, data in rel_files
+        ]
         if entries:
             self._fs.write_files(
                 entries, user=self._user, request_timeout=request_timeout
@@ -510,9 +517,10 @@ class SandboxPath(_BaseSandboxPath[Any]):
             dst.write_bytes(self.read_bytes(request_timeout=request_timeout))
             return dst
 
+        base = self._resolved_posix_path()
         dst.mkdir(parents=True, exist_ok=True)
         for dirpath, _, filenames in self.walk(request_timeout=request_timeout):
-            rel_dir = dirpath.relative_to(self._path)
+            rel_dir = dirpath._resolved_posix_path().relative_to(base)
             local_dir = dst / rel_dir
             local_dir.mkdir(parents=True, exist_ok=True)
             for fname in filenames:

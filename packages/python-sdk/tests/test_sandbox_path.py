@@ -1,14 +1,15 @@
 import datetime
 from collections.abc import Sequence
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal, cast
 from unittest.mock import MagicMock
 
+import pytest
 from packaging.version import Version
 
 from e2b import AsyncSandboxPath, SandboxPath
 from e2b.connection_config import ConnectionConfig, Username
-from e2b.exceptions import FileNotFoundException
+from e2b.exceptions import FileNotFoundException, InvalidArgumentException
 from e2b.sandbox.filesystem.filesystem import EntryInfo, FileType, WriteInfo
 from e2b.sandbox_async.filesystem.filesystem import Filesystem as AsyncFilesystem
 from e2b.sandbox_sync.filesystem.filesystem import Filesystem as SyncFilesystem
@@ -323,6 +324,9 @@ def test_pure_path_operations():
     assert SandboxPath("/a/b", fs) == SandboxPath("/a/b", fs)
     assert hash(SandboxPath("/a/b", fs)) == hash(SandboxPath("/a/b", fs))
     assert SandboxPath("/a/b", fs) < SandboxPath("/a/c", fs)
+    # Cross-type equality is rejected so hashes remain consistent with equality.
+    assert SandboxPath("/a/b", fs) != PurePosixPath("/a/b")
+    assert PurePosixPath("/a/b") not in {SandboxPath("/a/b", fs)}
 
 
 def test_sync_sandbox_path_io_and_management(tmp_path: Path):
@@ -408,9 +412,71 @@ def test_sync_sandbox_path_io_and_management(tmp_path: Path):
     assert (local_dst / "root.txt").read_text(encoding="utf-8") == "root"
     assert (local_dst / "inner" / "leaf.txt").read_text(encoding="utf-8") == "leaf"
 
+    # open newline translation happens only once
+    crlf_path = user_dir / "crlf.txt"
+    with crlf_path.open("w", encoding="utf-8", newline="\r\n") as f:
+        f.write("one\n")
+    assert crlf_path.read_bytes() == b"one\r\n"
+
+    # unlink rejects directories but allows symlinks to directories
+    with pytest.raises(IsADirectoryError):
+        remote_dest.unlink()
+    assert remote_dest.exists()
+    fs.symlinks["/home/user/dir_link"] = "/home/user/uploaded"
+    dir_link = user_dir / "dir_link"
+    dir_link.unlink()
+    assert not dir_link.exists()
+    assert remote_dest.exists()
+
+    # relative paths work with glob, rglob, and copy_to
+    rel_proj = SandboxPath("relproj", sync_fs)
+    rel_proj.mkdir(parents=True)
+    (rel_proj / "main.py").write_text("x = 1")
+    (rel_proj / "notes.txt").write_text("hi")
+    assert [p.name for p in rel_proj.glob("*.txt")] == ["notes.txt"]
+    assert [p.name for p in rel_proj.rglob("*.py")] == ["main.py"]
+    rel_dst = tmp_path / "rel_download"
+    rel_proj.copy_to(rel_dst)
+    assert (rel_dst / "notes.txt").read_text(encoding="utf-8") == "hi"
+
+    # walk respects in-place dirnames pruning
+    walk_root = user_dir / "walk_root"
+    (walk_root / "keep").mkdir(parents=True)
+    (walk_root / "skip").mkdir(parents=True)
+    (walk_root / "keep" / "a.txt").write_text("a")
+    (walk_root / "skip" / "b.txt").write_text("b")
+    visited_dirs: list[str] = []
+    for dirpath, dirnames, _ in walk_root.walk():
+        visited_dirs.append(dirpath.name)
+        if "skip" in dirnames:
+            dirnames.remove("skip")
+    assert visited_dirs == ["walk_root", "keep"]
+
+    # copy_from skips symlinks (files and dirs) and rejects symlink root
+    outside_secret = tmp_path / "secret.txt"
+    outside_secret.write_text("TOP_SECRET", encoding="utf-8")
+    outside_dir = tmp_path / "outside_dir"
+    outside_dir.mkdir()
+    (outside_dir / "secret2.txt").write_text("SECRET_2", encoding="utf-8")
+
+    sym_src = tmp_path / "sym_src"
+    sym_src.mkdir()
+    (sym_src / "safe.txt").write_text("safe", encoding="utf-8")
+    (sym_src / "leak.txt").symlink_to(outside_secret)
+    (sym_src / "leak_dir").symlink_to(outside_dir)
+
+    sym_remote = user_dir / "sym_uploaded"
+    sym_remote.copy_from(sym_src)
+    assert (sym_remote / "safe.txt").read_text() == "safe"
+    assert not (sym_remote / "leak.txt").exists()
+    assert not (sym_remote / "leak_dir").exists()
+    with pytest.raises(InvalidArgumentException):
+        (user_dir / "bad_sym").copy_from(sym_src / "leak.txt")
+
 
 async def test_async_sandbox_path_io(tmp_path: Path):
-    fs = cast(AsyncFilesystem, FakeAsyncFilesystem())
+    fake = FakeAsyncFilesystem()
+    fs = cast(AsyncFilesystem, fake)
     user_dir = AsyncSandboxPath("/home/user", fs)
 
     example = user_dir / "async_example.txt"
@@ -419,6 +485,15 @@ async def test_async_sandbox_path_io(tmp_path: Path):
     assert await example.exists()
     assert await example.is_file()
     assert await example.read_text() == "hello async"
+
+    # async open (async with and await, plus single newline translation)
+    async_streamed = user_dir / "async_streamed.txt"
+    async with async_streamed.open("w", encoding="utf-8", newline="\r\n") as f:
+        await f.write("one\n")
+    assert await async_streamed.read_bytes() == b"one\r\n"
+    f_read = await async_streamed.open("r", encoding="utf-8", newline="")
+    assert await f_read.read() == "one\r\n"
+    await f_read.close()
 
     sub = user_dir / "async_sub"
     await sub.mkdir(parents=True, exist_ok=True)
@@ -430,12 +505,44 @@ async def test_async_sandbox_path_io(tmp_path: Path):
     globbed = [p.name async for p in user_dir.rglob("*.py")]
     assert globbed == ["f.py"]
 
+    # async unlink rejects dirs, allows symlinks to dirs
+    with pytest.raises(IsADirectoryError):
+        await sub.unlink()
+    assert await sub.exists()
+    fake._sync.symlinks["/home/user/async_dir_link"] = "/home/user/async_sub"
+    async_link = user_dir / "async_dir_link"
+    await async_link.unlink()
+    assert not await async_link.exists()
+    assert await sub.exists()
+
+    # async relative glob & copy_to
+    rel_async = AsyncSandboxPath("rel_async", fs)
+    await rel_async.mkdir(parents=True)
+    await (rel_async / "a.txt").write_text("hi")
+    assert [p.name async for p in rel_async.glob("*.txt")] == ["a.txt"]
+
+    # async walk pruning
+    walk_root = user_dir / "async_walk"
+    await (walk_root / "keep").mkdir(parents=True)
+    await (walk_root / "skip").mkdir(parents=True)
+    visited: list[str] = []
+    async for dirpath, dirnames, _ in walk_root.walk():
+        visited.append(dirpath.name)
+        if "skip" in dirnames:
+            dirnames.remove("skip")
+    assert visited == ["async_walk", "keep"]
+
     local_src = tmp_path / "async_up"
     local_src.mkdir()
     (local_src / "one.txt").write_text("1", encoding="utf-8")
+    outside = tmp_path / "async_secret.txt"
+    outside.write_text("SECRET", encoding="utf-8")
+    (local_src / "leak.txt").symlink_to(outside)
+
     remote_dir = user_dir / "async_uploaded"
     await remote_dir.copy_from(local_src)
     assert await (remote_dir / "one.txt").read_text() == "1"
+    assert not await (remote_dir / "leak.txt").exists()
 
     local_dst = tmp_path / "async_down"
     await remote_dir.copy_to(local_dst)

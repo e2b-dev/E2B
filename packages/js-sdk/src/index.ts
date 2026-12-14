@@ -41,6 +41,11 @@ export type { UploadData } from './utils'
 export { getSignature } from './sandbox/signature'
 
 export { FileType } from './sandbox/filesystem'
+export { SandboxPath } from './sandbox/filesystem/path'
+export type {
+  SandboxPathMkdirOpts,
+  SandboxPathUnlinkOpts,
+} from './sandbox/filesystem/path'
 export type {
   WriteInfo,
   EntryInfo,

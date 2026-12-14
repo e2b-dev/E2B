@@ -36,6 +36,7 @@ import {
 } from '../../envd/filesystem/filesystem_pb'
 
 import { FilesystemEvent, WatchHandle } from './watchHandle'
+import { resolveUserHome, SandboxPath } from './path'
 
 import type { Timestamp } from '@bufbuild/protobuf/wkt'
 import { compareVersions } from '../../version'
@@ -1169,5 +1170,27 @@ export class Filesystem {
       cleanup()
       throw await handleFilesystemRpcError(err, this.checkHealth)
     }
+  }
+
+  /**
+   * Return a `SandboxPath` (`pathlib.Path`-style interface) for `path`.
+   */
+  path(path = '/home/user', user?: Username): SandboxPath {
+    return new SandboxPath(path, this, user)
+  }
+
+  /**
+   * Return a `SandboxPath` pointing to the sandbox root directory `"/"`.
+   */
+  rootPath(user?: Username): SandboxPath {
+    return new SandboxPath('/', this, user)
+  }
+
+  /**
+   * Return a `SandboxPath` pointing to the user's home directory
+   * (`"/home/user"` by default, `"/root"` when `user="root"`).
+   */
+  userPath(user?: Username): SandboxPath {
+    return new SandboxPath(resolveUserHome(user), this, user)
   }
 }
