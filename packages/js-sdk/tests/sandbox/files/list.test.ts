@@ -1,5 +1,6 @@
-import { assert } from 'vitest'
+import { assert, expect } from 'vitest'
 
+import { FileType } from '../../../src'
 import { sandboxTest } from '../../setup.js'
 
 const parentDirName = 'test_directory'
@@ -204,3 +205,72 @@ sandboxTest('mixed entries (files and directories)', async ({ sandbox }) => {
   assert.equal(fileEntry!.size, content.length)
   assert.ok(fileEntry!.modifiedTime)
 })
+
+sandboxTest(
+  'files.list reports symlinkTargetType for a symlink to a directory',
+  async ({ sandbox, skip }) => {
+    const testDir = 'test-symlink-dir'
+    await sandbox.files.makeDir(`${testDir}/target-dir`)
+    await sandbox.commands.run('ln -s target-dir dir-link', {
+      cwd: `/home/user/${testDir}`,
+    })
+
+    const entries = await sandbox.files.list(testDir)
+    const link = entries.find((e) => e.name === 'dir-link')
+    if (link?.type !== FileType.SYMLINK) {
+      skip('sandbox envd does not report is_symlink')
+    }
+    expect(link?.symlinkTargetType).toBe(FileType.DIR)
+  }
+)
+
+sandboxTest(
+  'files.list reports symlinkTargetType for a symlink to a file',
+  async ({ sandbox, skip }) => {
+    const testDir = 'test-symlink-file'
+    await sandbox.files.makeDir(testDir)
+    await sandbox.files.write(`${testDir}/target.txt`, 'hello')
+    await sandbox.commands.run('ln -s target.txt file-link', {
+      cwd: `/home/user/${testDir}`,
+    })
+
+    const entries = await sandbox.files.list(testDir)
+    const link = entries.find((e) => e.name === 'file-link')
+    if (link?.type !== FileType.SYMLINK) {
+      skip('sandbox envd does not report is_symlink')
+    }
+    expect(link?.symlinkTargetType).toBe(FileType.FILE)
+  }
+)
+
+sandboxTest(
+  'files.getInfo leaves symlinkTargetType undefined for a dangling symlink',
+  async ({ sandbox, skip }) => {
+    const testDir = 'test-symlink-dangling'
+    await sandbox.files.makeDir(testDir)
+    await sandbox.commands.run('ln -s missing dangling-link', {
+      cwd: `/home/user/${testDir}`,
+    })
+
+    const link = await sandbox.files.getInfo(`${testDir}/dangling-link`)
+    if (link.type !== FileType.SYMLINK) {
+      skip('sandbox envd does not report is_symlink')
+    }
+    expect(link.symlinkTargetType).toBeUndefined()
+  }
+)
+
+sandboxTest(
+  'files.list leaves symlinkTargetType undefined for non-symlink entries',
+  async ({ sandbox }) => {
+    const testDir = 'test-non-symlink-target-type'
+    await sandbox.files.makeDir(`${testDir}/plain-dir`)
+    await sandbox.files.write(`${testDir}/plain.txt`, 'hello')
+
+    const entries = await sandbox.files.list(testDir)
+    const dir = entries.find((e) => e.name === 'plain-dir')
+    const file = entries.find((e) => e.name === 'plain.txt')
+    expect(dir?.symlinkTargetType).toBeUndefined()
+    expect(file?.symlinkTargetType).toBeUndefined()
+  }
+)
