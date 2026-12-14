@@ -532,7 +532,7 @@ class AsyncVolume(ClientFactory):
         api_client = get_volume_api_client(config)
 
         params = {"path": path}
-        timeout = VolumeConnectionConfig._get_request_timeout(
+        timeout = ConnectionConfig._get_request_timeout(
             FILE_TIMEOUT, opts.get("request_timeout")
         )
 
@@ -542,7 +542,7 @@ class AsyncVolume(ClientFactory):
             # streamed read is sent with one only when the caller set
             # `request_timeout` explicitly (making it the total-transfer
             # deadline).
-            stream_timeout = VolumeConnectionConfig._get_request_timeout(
+            stream_timeout = ConnectionConfig._get_request_timeout(
                 None, opts.get("request_timeout")
             )
             # By default a stalled stream is bounded by the streaming
@@ -653,7 +653,7 @@ class AsyncVolume(ClientFactory):
         :return: Information about the written file
         """
         config = self._get_volume_config(**opts)
-        upload_timeout = VolumeConnectionConfig._get_request_timeout(
+        upload_timeout = ConnectionConfig._get_request_timeout(
             FILE_TIMEOUT, opts.get("request_timeout")
         )
         api_client = get_volume_api_client(config)

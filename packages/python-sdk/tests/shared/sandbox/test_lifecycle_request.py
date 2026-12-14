@@ -47,9 +47,9 @@ AUTO_PAUSE_CASES = [
     pytest.param(None, None, id="no-lifecycle"),
     pytest.param({"on_timeout": "kill"}, False, id="explicit-kill"),
     pytest.param({"on_timeout": "pause"}, True, id="explicit-pause"),
-    # Untyped callers can build the lifecycle conditionally and leave on_timeout
-    # out, or pass it as None; neither selects an action.
-    pytest.param(cast(Any, {"auto_resume": False}), None, id="no-on-timeout-key"),
+    # Leaving on_timeout out, or an untyped caller passing None, selects no
+    # action; the API then applies its default, kill.
+    pytest.param({"auto_resume": False}, None, id="no-on-timeout-key"),
     pytest.param(cast(Any, {"on_timeout": None}), None, id="none-on-timeout"),
 ]
 
@@ -129,7 +129,7 @@ def test_create_still_sends_the_deprecated_keep_memory(monkeypatch, test_api_key
 @pytest.mark.parametrize(
     "lifecycle",
     [
-        pytest.param(cast(Any, {"auto_resume": True}), id="no-on-timeout-key"),
+        pytest.param({"auto_resume": True}, id="no-on-timeout-key"),
         pytest.param(
             cast(Any, {"on_timeout": None, "auto_resume": True}), id="none-on-timeout"
         ),
@@ -145,7 +145,7 @@ def test_create_rejects_auto_resume_without_a_timeout_action(test_api_key, lifec
 @pytest.mark.parametrize(
     "lifecycle",
     [
-        pytest.param(cast(Any, {"auto_resume": True}), id="no-on-timeout-key"),
+        pytest.param({"auto_resume": True}, id="no-on-timeout-key"),
         pytest.param(
             cast(Any, {"on_timeout": None, "auto_resume": True}), id="none-on-timeout"
         ),

@@ -119,7 +119,7 @@ export function createHttpClient<Paths>(
       params: init.params ?? {},
     })
 
-    if (hasEmptyBody(response, method)) {
+    if (hasEmptyBody(response)) {
       return response.ok
         ? { data: undefined, response }
         : { error: undefined, response }

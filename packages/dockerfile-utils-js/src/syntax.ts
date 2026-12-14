@@ -97,7 +97,11 @@ function trimNewline(line: string): string {
 }
 
 function trimLeadingWhitespace(line: string): string {
-  return line.replace(/^[\t\n\v\f\r \u0085\u00a0\p{Z}]+/u, '')
+  let start = 0
+  while (start < line.length && isSpace(line[start])) {
+    start++
+  }
+  return line.slice(start)
 }
 
 function isComment(line: string): boolean {

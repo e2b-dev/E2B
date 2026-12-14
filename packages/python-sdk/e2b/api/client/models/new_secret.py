@@ -24,11 +24,15 @@ class NewSecret:
         metadata (Union[Unset, SecretMetadata]): Customer metadata of the secret. Always present, empty when unset. At
             most 32 entries; keys are limited to 128 bytes, values to 1024 bytes, and a secret's metadata to 8192 bytes in
             total.
+        randomized_placeholder (Union[Unset, bool]): Give the secret a randomized placeholder instead of its name
+            reference. The secret keeps it until it is deleted, and updates cannot change it. Omitted or false keeps the
+            name reference.
     """
 
     name: str
     value: str
     metadata: Union[Unset, "SecretMetadata"] = UNSET
+    randomized_placeholder: Union[Unset, bool] = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -40,6 +44,8 @@ class NewSecret:
         if not isinstance(self.metadata, Unset):
             metadata = self.metadata.to_dict()
 
+        randomized_placeholder = self.randomized_placeholder
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -50,6 +56,8 @@ class NewSecret:
         )
         if metadata is not UNSET:
             field_dict["metadata"] = metadata
+        if randomized_placeholder is not UNSET:
+            field_dict["randomizedPlaceholder"] = randomized_placeholder
 
         return field_dict
 
@@ -69,10 +77,13 @@ class NewSecret:
         else:
             metadata = SecretMetadata.from_dict(_metadata)
 
+        randomized_placeholder = d.pop("randomizedPlaceholder", UNSET)
+
         new_secret = cls(
             name=name,
             value=value,
             metadata=metadata,
+            randomized_placeholder=randomized_placeholder,
         )
 
         new_secret.additional_properties = d

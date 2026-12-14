@@ -1,6 +1,6 @@
 import { Client, Transport, createClient } from '@connectrpc/connect'
 
-import { compareVersions } from 'compare-versions'
+import { compareVersions } from '../../version'
 import {
   ConnectionConfig,
   ConnectionOpts,
@@ -30,7 +30,6 @@ import { InvalidArgumentError, SandboxError } from '../../errors'
 import { CommandHandle, CommandOutput, CommandResult } from './commandHandle'
 import { CommandInputHandle, CommandStreamInputOpts } from './inputHandle'
 export { Pty } from './pty'
-export type { CommandStreamInputOpts }
 
 const DEFAULT_SHELL = ['/bin/bash', '-l', '-c']
 

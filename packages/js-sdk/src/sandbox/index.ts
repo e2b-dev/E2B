@@ -31,7 +31,7 @@ import {
   SandboxPauseOpts,
 } from './sandboxApi'
 import { getSignature } from './signature'
-import { compareVersions } from 'compare-versions'
+import { compareVersions } from '../version'
 import { InvalidArgumentError, SandboxError, TemplateError } from '../errors'
 import { ENVD_DEBUG_FALLBACK, ENVD_DEFAULT_USER } from '../envd/versions'
 import { shellQuote } from '../utils'
@@ -818,70 +818,11 @@ export class Sandbox extends SandboxApi {
     return this.mcpToken
   }
 
-  /**
-   * Get the URL to upload a file to the sandbox.
-   *
-   * You have to send a POST request to this URL with the file as multipart/form-data.
-   *
-   * @param path path to the file in the sandbox.
-   *
-   * @param opts upload url options.
-   *
-   * @returns URL for uploading file.
-   */
-  async uploadUrl(path?: string, opts?: SandboxUrlOpts) {
-    opts = opts ?? {}
-
-    const useSignature = !!this.envdAccessToken
-
-    if (!useSignature && opts.useSignatureExpiration != undefined) {
-      throw new InvalidArgumentError(
-        'Signature expiration can be used only when sandbox is created as secured.'
-      )
-    }
-
-    let username = opts.user
-    if (
-      username == undefined &&
-      compareVersions(this.envdApi.version, ENVD_DEFAULT_USER) < 0
-    ) {
-      username = defaultUsername
-    }
-
-    const filePath = path ?? ''
-    const fileUrl = this.fileUrl(filePath, username)
-
-    if (useSignature) {
-      const url = new URL(fileUrl)
-      const sig = await getSignature({
-        path: filePath,
-        operation: 'write',
-        user: username,
-        expirationInSeconds: opts.useSignatureExpiration,
-        envdAccessToken: this.envdAccessToken,
-      })
-
-      url.searchParams.set('signature', sig.signature)
-      if (sig.expiration) {
-        url.searchParams.set('signature_expiration', sig.expiration.toString())
-      }
-
-      return url.toString()
-    }
-
-    return fileUrl
-  }
-
-  /**
-   * Get the URL to download a file from the sandbox.
-   *
-   * @param path path to the file in the sandbox.
-   *
-   * @param opts download url options.
-   *
-   * @returns URL for downloading file.
-   */
-  async downloadUrl(path: string, opts?: SandboxUrlOpts) {
+  private async signedFileUrl(
+    path: string,
+    operation: 'read' | 'write',
+    opts?: SandboxUrlOpts
+  ): Promise<string> {
     opts = opts ?? {}
 
     const useSignature = !!this.envdAccessToken
@@ -906,7 +847,7 @@ export class Sandbox extends SandboxApi {
       const url = new URL(fileUrl)
       const sig = await getSignature({
         path,
-        operation: 'read',
+        operation,
         user: username,
         expirationInSeconds: opts.useSignatureExpiration,
         envdAccessToken: this.envdAccessToken,
@@ -921,6 +862,34 @@ export class Sandbox extends SandboxApi {
     }
 
     return fileUrl
+  }
+
+  /**
+   * Get the URL to upload a file to the sandbox.
+   *
+   * You have to send a POST request to this URL with the file as multipart/form-data.
+   *
+   * @param path path to the file in the sandbox.
+   *
+   * @param opts upload url options.
+   *
+   * @returns URL for uploading file.
+   */
+  async uploadUrl(path?: string, opts?: SandboxUrlOpts) {
+    return this.signedFileUrl(path ?? '', 'write', opts)
+  }
+
+  /**
+   * Get the URL to download a file from the sandbox.
+   *
+   * @param path path to the file in the sandbox.
+   *
+   * @param opts download url options.
+   *
+   * @returns URL for downloading file.
+   */
+  async downloadUrl(path: string, opts?: SandboxUrlOpts) {
+    return this.signedFileUrl(path, 'read', opts)
   }
 
   /**

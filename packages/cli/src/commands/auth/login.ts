@@ -1,6 +1,7 @@
-import * as listen from 'async-listen'
 import * as commander from '@commander-js/extra-typings'
 import * as http from 'http'
+import type { AddressInfo } from 'net'
+import { once } from 'events'
 
 import * as pkg from '../../../package.json'
 import {
@@ -113,7 +114,9 @@ interface SignInWithBrowserResponse {
 
 async function signInWithBrowser(): Promise<SignInWithBrowserResponse> {
   const server = http.createServer()
-  const { port } = await listen.default(server, 0, '127.0.0.1')
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const { port } = server.address() as AddressInfo
   const loginUrl = new URL(CLI_AUTH_URL)
   loginUrl.searchParams.set('next', `http://localhost:${port}`)
   loginUrl.searchParams.set('cliVersion', pkg.version)
