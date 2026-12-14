@@ -191,6 +191,7 @@ class SandboxPath(_BaseSandboxPath[Any]):
     def write_bytes(
         self,
         data: bytes | bytearray | memoryview,
+        *,
         request_timeout: float | None = None,
         gzip: bool = False,
         metadata: dict[str, str] | None = None,
