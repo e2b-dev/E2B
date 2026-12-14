@@ -121,7 +121,7 @@ export function waitForFile(filename: string): ReadyCmd {
  */
 export function waitForTimeout(timeout: number): ReadyCmd {
   // convert to seconds, but ensure minimum of 1 second
-  const seconds = Math.max(1, Math.floor(timeout / 1000))
+  const seconds = Math.max(1, timeout / 1000)
   const cmd = `sleep ${seconds}`
   return new ReadyCmd(cmd)
 }

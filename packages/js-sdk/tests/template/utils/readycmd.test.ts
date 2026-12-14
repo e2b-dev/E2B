@@ -44,6 +44,9 @@ describe('readycmd', () => {
 
   test('waitForTimeout converts milliseconds to seconds', () => {
     expect(waitForTimeout(5000).getCmd()).toBe('sleep 5')
+    expect(waitForTimeout(1500).getCmd()).toBe('sleep 1.5')
+    expect(waitForTimeout(1250).getCmd()).toBe('sleep 1.25')
+    expect(waitForTimeout(1000).getCmd()).toBe('sleep 1')
     expect(waitForTimeout(100).getCmd()).toBe('sleep 1')
   })
 })
