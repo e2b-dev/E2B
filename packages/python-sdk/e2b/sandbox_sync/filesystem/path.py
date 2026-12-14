@@ -101,7 +101,12 @@ class SandboxPath(_BaseSandboxPath[Any]):
         self._fs: Filesystem = filesystem
 
     def exists(self, request_timeout: float | None = None) -> bool:
-        """Return ``True`` if the path points to an existing file or directory."""
+        """
+        Check whether this path exists in the sandbox.
+
+        :param request_timeout: Timeout for the request in **seconds**
+        :return: ``True`` if the path exists, ``False`` otherwise
+        """
         return self._fs.exists(
             self.as_posix(), user=self._user, request_timeout=request_timeout
         )
