@@ -1,5 +1,6 @@
 import os
 import posixpath
+import stat
 from pathlib import Path, PurePosixPath
 from typing import Any, Generic, Self, TypeVar, Union
 
@@ -28,25 +29,54 @@ def match_glob_pattern(rel_path: str, pattern: str) -> bool:
     )
 
 
+def parse_open_mode(mode: str) -> tuple[bool, bool, bool, bool, bool]:
+    """
+    Validate and parse a Python file ``mode`` string.
+
+    Returns ``(is_binary, is_create, is_append, is_write, is_plus)`` or raises
+    ``ValueError`` for invalid modes (such as ``"rw"``).
+    """
+    if not mode or any(ch not in "rwaxbt+" for ch in mode):
+        raise ValueError(f"invalid mode: {mode!r}")
+    if len(set(mode)) != len(mode):
+        raise ValueError(f"invalid mode: {mode!r}")
+    if "b" in mode and "t" in mode:
+        raise ValueError("can't have text and binary mode at once")
+    action_chars = [ch for ch in mode if ch in "rwax"]
+    if len(action_chars) != 1:
+        raise ValueError("must have exactly one of create/read/write/append mode")
+    return (
+        "b" in mode,
+        "x" in mode,
+        "a" in mode,
+        "w" in mode,
+        "+" in mode,
+    )
+
+
 def collect_local_tree(
     local_path: str | Path,
 ) -> tuple[bool, list[str], list[tuple[str, bytes]]]:
     """
     Collect directories and regular files under ``local_path`` without
-    following symlinks.
+    following symlinks or reading special files (e.g. named pipes/FIFOs).
 
     Returns ``(is_file, rel_dirs, rel_files)`` where ``rel_files`` is a list
-    of ``(relative_posix_path, bytes)`` pairs. Symlinks are skipped (or
-    rejected if ``local_path`` itself is a symlink).
+    of ``(relative_posix_path, bytes)`` pairs. Symlinks and non-regular files
+    are skipped (or rejected if ``local_path`` itself is one).
     """
     src = Path(local_path)
-    if src.is_symlink():
-        raise InvalidArgumentException(f"Refusing to copy symlink: {src}")
-    if not src.exists():
-        raise FileNotFoundError(f"Local path does not exist: {src}")
+    try:
+        src_stat = src.lstat()
+    except FileNotFoundError:
+        raise FileNotFoundError(f"Local path does not exist: {src}") from None
 
-    if src.is_file():
+    if stat.S_ISLNK(src_stat.st_mode):
+        raise InvalidArgumentException(f"Refusing to copy symlink: {src}")
+    if stat.S_ISREG(src_stat.st_mode):
         return True, [], [("", src.read_bytes())]
+    if not stat.S_ISDIR(src_stat.st_mode):
+        raise InvalidArgumentException(f"Refusing to copy non-regular file: {src}")
 
     src_resolved = src.resolve()
     rel_dirs: list[str] = []
@@ -69,7 +99,11 @@ def collect_local_tree(
 
         for fname in filenames:
             fpath = root_path / fname
-            if fpath.is_symlink():
+            try:
+                fstat = fpath.lstat()
+            except OSError:
+                continue
+            if not stat.S_ISREG(fstat.st_mode):
                 continue
             if not fpath.resolve().is_relative_to(src_resolved):
                 continue

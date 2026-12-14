@@ -13,6 +13,7 @@ from e2b.sandbox.filesystem.path import (
     _BaseSandboxPath,
     collect_local_tree,
     match_glob_pattern,
+    parse_open_mode,
 )
 
 if TYPE_CHECKING:
@@ -269,15 +270,14 @@ class SandboxPath(_BaseSandboxPath[Any]):
         or ``close()`` (including exiting a ``with`` block).
         """
         del buffering
-        is_binary = "b" in mode
-        is_create = "x" in mode
-        is_append = "a" in mode
-        is_write = "w" in mode
-        is_plus = "+" in mode
+        is_binary, is_create, is_append, is_write, is_plus = parse_open_mode(mode)
         writable = is_write or is_append or is_create or is_plus
 
-        if is_create and self.exists():
-            raise FileExistsError(f"File exists: {self}")
+        if is_create:
+            if self.exists():
+                raise FileExistsError(f"File exists: {self}")
+            # Reserve the path immediately so a second exclusive open fails.
+            self.write_bytes(b"")
 
         initial_bytes = b""
         if not is_write and not is_create:
@@ -517,15 +517,27 @@ class SandboxPath(_BaseSandboxPath[Any]):
             dst.write_bytes(self.read_bytes(request_timeout=request_timeout))
             return dst
 
-        base = self._resolved_posix_path()
         dst.mkdir(parents=True, exist_ok=True)
-        for dirpath, _, filenames in self.walk(request_timeout=request_timeout):
-            rel_dir = dirpath._resolved_posix_path().relative_to(base)
-            local_dir = dst / rel_dir
+        stack: list[tuple[SandboxPath, Path]] = [(self, dst)]
+        while stack:
+            remote_dir, local_dir = stack.pop()
             local_dir.mkdir(parents=True, exist_ok=True)
-            for fname in filenames:
-                remote_file = dirpath / fname
-                (local_dir / fname).write_bytes(
-                    remote_file.read_bytes(request_timeout=request_timeout)
-                )
+            entries = self._fs.list(
+                remote_dir.as_posix(),
+                depth=1,
+                user=self._user,
+                request_timeout=request_timeout,
+            )
+            for entry in entries:
+                child_remote = remote_dir / entry.name
+                child_local = local_dir / entry.name
+                if entry.type == FileType.DIR:
+                    stack.append((child_remote, child_local))
+                elif entry.type == FileType.FILE or (
+                    entry.type == FileType.SYMLINK
+                    and entry.symlink_target_type == FileType.FILE
+                ):
+                    child_local.write_bytes(
+                        child_remote.read_bytes(request_timeout=request_timeout)
+                    )
         return dst

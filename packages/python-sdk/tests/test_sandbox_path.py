@@ -1,4 +1,5 @@
 import datetime
+import os
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from typing import Literal, cast
@@ -547,3 +548,79 @@ async def test_async_sandbox_path_io(tmp_path: Path):
     local_dst = tmp_path / "async_down"
     await remote_dir.copy_to(local_dst)
     assert (local_dst / "one.txt").read_text(encoding="utf-8") == "1"
+
+
+def test_open_mode_validation_and_exclusive_create(tmp_path: Path):
+    fs = FakeSyncFilesystem()
+    sync_fs = cast(SyncFilesystem, fs)
+    user_dir = SandboxPath("/home/user", sync_fs)
+
+    # Invalid modes must raise ValueError without truncating existing files
+    existing = user_dir / "keep.txt"
+    existing.write_text("important")
+    for bad_mode in ("rw", "ww", "rbwt", "", "z"):
+        with pytest.raises(ValueError):
+            existing.open(bad_mode)
+    assert existing.read_text() == "important"
+
+    # Second exclusive open must fail even while first handle is still open
+    excl = user_dir / "exclusive.txt"
+    with excl.open("x") as f1:
+        f1.write("first")
+        with pytest.raises(FileExistsError):
+            excl.open("x")
+    assert excl.read_text() == "first"
+
+    # Named pipe (FIFO) in upload tree is skipped without hanging
+    fifo_dir = tmp_path / "fifo_src"
+    fifo_dir.mkdir()
+    (fifo_dir / "regular.txt").write_text("ok", encoding="utf-8")
+    os.mkfifo(fifo_dir / "pipe.fifo")
+    remote_fifo = user_dir / "fifo_out"
+    remote_fifo.copy_from(fifo_dir)
+    assert (remote_fifo / "regular.txt").read_text() == "ok"
+    assert not (remote_fifo / "pipe.fifo").exists()
+    with pytest.raises(InvalidArgumentException):
+        (user_dir / "bad_fifo").copy_from(fifo_dir / "pipe.fifo")
+
+    # Directory symlink inside copy_to source tree is skipped instead of failing
+    (remote_fifo / "subdir").mkdir()
+    (remote_fifo / "subdir" / "inner.txt").write_text("inner")
+    fs.symlinks["/home/user/fifo_out/dir_link"] = "/home/user/fifo_out/subdir"
+    dl_dir = tmp_path / "fifo_dl"
+    remote_fifo.copy_to(dl_dir)
+    assert (dl_dir / "regular.txt").read_text(encoding="utf-8") == "ok"
+    assert (dl_dir / "subdir" / "inner.txt").read_text(encoding="utf-8") == "inner"
+    assert not (dl_dir / "dir_link").exists()
+
+
+async def test_async_open_mode_validation_exclusive_and_symlinks(tmp_path: Path):
+    fake = FakeAsyncFilesystem()
+    fs = cast(AsyncFilesystem, fake)
+    user_dir = AsyncSandboxPath("/home/user", fs)
+
+    existing = user_dir / "keep.txt"
+    await existing.write_text("important")
+    for bad_mode in ("rw", "ww", "rbwt", "", "z"):
+        with pytest.raises(ValueError):
+            async with existing.open(bad_mode):
+                pass
+    assert await existing.read_text() == "important"
+
+    excl = user_dir / "exclusive.txt"
+    async with excl.open("x") as f1:
+        await f1.write("first")
+        with pytest.raises(FileExistsError):
+            async with excl.open("x"):
+                pass
+    assert await excl.read_text() == "first"
+
+    # Directory symlink inside async copy_to source tree is skipped
+    dl_src = user_dir / "dl_src"
+    await (dl_src / "sub").mkdir(parents=True)
+    await (dl_src / "sub" / "file.txt").write_text("data")
+    fake._sync.symlinks["/home/user/dl_src/dir_link"] = "/home/user/dl_src/sub"
+    dl_dst = tmp_path / "async_dl_dst"
+    await dl_src.copy_to(dl_dst)
+    assert (dl_dst / "sub" / "file.txt").read_text(encoding="utf-8") == "data"
+    assert not (dl_dst / "dir_link").exists()

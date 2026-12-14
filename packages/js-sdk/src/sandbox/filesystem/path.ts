@@ -75,8 +75,8 @@ export class SandboxPath {
     this.user = user
   }
 
-  private withPath(nextPath: string): SandboxPath {
-    return new SandboxPath(nextPath, this.fs, this.user)
+  private withPath(nextPath: string, user?: Username): SandboxPath {
+    return new SandboxPath(nextPath, this.fs, user ?? this.user)
   }
 
   private withUserOpts(opts?: FilesystemOpts): FilesystemOpts {
@@ -268,7 +268,7 @@ export class SandboxPath {
       ...this.withUserOpts(opts),
       depth: 1,
     })
-    return entries.map((entry) => this.withPath(entry.path))
+    return entries.map((entry) => this.withPath(entry.path, opts?.user))
   }
 
   async mkdir(opts?: SandboxPathMkdirOpts): Promise<void> {
@@ -321,7 +321,7 @@ export class SandboxPath {
   ): Promise<SandboxPath> {
     const targetStr = target instanceof SandboxPath ? target.pathStr : target
     await this.fs.rename(this.pathStr, targetStr, this.withUserOpts(opts))
-    return this.withPath(targetStr)
+    return this.withPath(targetStr, opts?.user)
   }
 
   /**
@@ -339,11 +339,15 @@ export class SandboxPath {
     if (srcStat.isSymbolicLink()) {
       throw new InvalidArgumentError(`Refusing to copy symlink: ${localPath}`)
     }
-
     if (srcStat.isFile()) {
       const content = await fsPromises.readFile(localPath)
       await this.writeBytes(new Uint8Array(content), opts)
       return this
+    }
+    if (!srcStat.isDirectory()) {
+      throw new InvalidArgumentError(
+        `Refusing to copy non-regular file: ${localPath}`
+      )
     }
 
     const srcReal = await fsPromises.realpath(localPath)
@@ -358,19 +362,26 @@ export class SandboxPath {
           continue
         }
         const fullPath = nodePath.join(dir, entry.name)
+        const entryStat = await fsPromises.lstat(fullPath)
+        if (
+          entryStat.isSymbolicLink() ||
+          (!entryStat.isDirectory() && !entryStat.isFile())
+        ) {
+          continue
+        }
         const entryReal = await fsPromises.realpath(fullPath)
         if (!isPathInside(srcReal, entryReal, nodePath.sep)) {
           continue
         }
         const relPosix = relBase ? `${relBase}/${entry.name}` : entry.name
-        if (entry.isDirectory()) {
+        if (entryStat.isDirectory()) {
           await this.join(relPosix).mkdir({
             ...opts,
             parents: true,
             existOk: true,
           })
           await walkLocal(fullPath, relPosix)
-        } else if (entry.isFile()) {
+        } else if (entryStat.isFile()) {
           const data = await fsPromises.readFile(fullPath)
           filesToWrite.push({
             path: this.join(relPosix).asPosix(),
@@ -421,7 +432,11 @@ export class SandboxPath {
         if (entry.type === FileType.DIR) {
           await fsPromises.mkdir(childLocal, { recursive: true })
           await walkRemote(childRemote, childLocal)
-        } else {
+        } else if (
+          entry.type === FileType.FILE ||
+          (entry.type === FileType.SYMLINK &&
+            entry.symlinkTargetType === FileType.FILE)
+        ) {
           const bytes = await childRemote.readBytes(opts)
           await fsPromises.writeFile(childLocal, bytes)
         }

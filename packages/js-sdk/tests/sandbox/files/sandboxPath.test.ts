@@ -276,4 +276,38 @@ describe('SandboxPath', () => {
     expect(readFileSync(join(dstDir, 'nested', 'b.txt'), 'utf-8')).toBe('world')
     expect(existsSync(join(dstDir, 'leak.txt'))).toBe(false)
   })
+
+  test('copyTo skips directory symlinks inside source tree', async () => {
+    const fake = new FakeFilesystem()
+    const fs = fake as unknown as Filesystem
+    const userDir = new SandboxPath('/home/user', fs)
+
+    const src = userDir.join('dl_src')
+    await src.join('sub').mkdir({ parents: true })
+    await src.join('sub', 'ok.txt').writeText('ok')
+    fake.symlinks.set('/home/user/dl_src/dir_link', '/home/user/dl_src/sub')
+
+    const baseTmp = mkdtempSync(join(tmpdir(), 'e2b-jspath-dl-'))
+    tempDirs.push(baseTmp)
+    await src.copyTo(baseTmp)
+
+    expect(readFileSync(join(baseTmp, 'sub', 'ok.txt'), 'utf-8')).toBe('ok')
+    expect(existsSync(join(baseTmp, 'dir_link'))).toBe(false)
+  })
+
+  test('iterdir and rename preserve explicit user override on returned paths', async () => {
+    const fake = new FakeFilesystem()
+    const fs = fake as unknown as Filesystem
+    const userDir = new SandboxPath('/home/user', fs, 'user')
+
+    await userDir.join('item.txt').writeText('hello')
+    const children = await userDir.iterdir({ user: 'root' })
+    expect(children).toHaveLength(1)
+    expect((children[0] as unknown as { user?: string }).user).toBe('root')
+
+    const renamed = await userDir
+      .join('item.txt')
+      .rename('/home/user/renamed.txt', { user: 'root' })
+    expect((renamed as unknown as { user?: string }).user).toBe('root')
+  })
 })
