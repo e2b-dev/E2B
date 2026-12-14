@@ -7,7 +7,14 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from e2b.connection_config import Username
-from e2b.exceptions import FileNotFoundException
+from e2b.exceptions import (
+    AuthenticationException,
+    FileNotFoundException,
+    SandboxException,
+    SandboxNotRunningException,
+    SandboxUnreachableException,
+    TimeoutException,
+)
 from e2b.sandbox.filesystem.filesystem import EntryInfo, FileType, SyncWriteEntry
 from e2b.sandbox.filesystem.path import (
     _BaseSandboxPath,
@@ -540,4 +547,21 @@ class SandboxPath(_BaseSandboxPath[Any]):
                     child_local.write_bytes(
                         child_remote.read_bytes(request_timeout=request_timeout)
                     )
+                elif (
+                    entry.type == FileType.SYMLINK and entry.symlink_target_type is None
+                ):
+                    # Older envd runtimes do not report symlink_target_type;
+                    # attempt to read as a file and skip if it is a dir/dangling link.
+                    try:
+                        data = child_remote.read_bytes(request_timeout=request_timeout)
+                    except (
+                        AuthenticationException,
+                        SandboxNotRunningException,
+                        SandboxUnreachableException,
+                        TimeoutException,
+                    ):
+                        raise
+                    except SandboxException:
+                        continue
+                    child_local.write_bytes(data)
         return dst

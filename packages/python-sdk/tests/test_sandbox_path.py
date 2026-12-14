@@ -624,3 +624,71 @@ async def test_async_open_mode_validation_exclusive_and_symlinks(tmp_path: Path)
     await dl_src.copy_to(dl_dst)
     assert (dl_dst / "sub" / "file.txt").read_text(encoding="utf-8") == "data"
     assert not (dl_dst / "dir_link").exists()
+
+
+def test_copy_from_propagates_lstat_permission_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    fs = FakeSyncFilesystem()
+    sync_fs = cast(SyncFilesystem, fs)
+    user_dir = SandboxPath("/home/user", sync_fs)
+
+    src_dir = tmp_path / "perm_src"
+    src_dir.mkdir()
+    secret = src_dir / "unreadable.txt"
+    secret.write_text("data", encoding="utf-8")
+
+    orig_lstat = Path.lstat
+
+    def fake_lstat(self: Path):
+        if self.name == "unreadable.txt":
+            raise PermissionError("Permission denied")
+        return orig_lstat(self)
+
+    monkeypatch.setattr(Path, "lstat", fake_lstat)
+    with pytest.raises(PermissionError):
+        (user_dir / "perm_out").copy_from(src_dir)
+
+
+async def test_copy_to_downloads_file_symlinks_when_target_type_is_none(tmp_path: Path):
+    fake = FakeSyncFilesystem()
+    sync_fs = cast(SyncFilesystem, fake)
+    user_dir = SandboxPath("/home/user", sync_fs)
+
+    src = user_dir / "legacy_src"
+    (src / "sub").mkdir(parents=True)
+    (src / "target.txt").write_text("linked_content")
+    fake.symlinks["/home/user/legacy_src/file_link"] = (
+        "/home/user/legacy_src/target.txt"
+    )
+    fake.symlinks["/home/user/legacy_src/dir_link"] = "/home/user/legacy_src/sub"
+
+    # Simulate older envd that omits symlink_target_type
+    orig_get_info = fake.get_info
+
+    def legacy_get_info(
+        path: str,
+        user: Username | None = None,
+        request_timeout: float | None = None,
+    ) -> EntryInfo:
+        info = orig_get_info(path, user=user, request_timeout=request_timeout)
+        info.symlink_target_type = None
+        return info
+
+    fake.get_info = legacy_get_info
+
+    sync_dst = tmp_path / "legacy_sync_dl"
+    src.copy_to(sync_dst)
+    assert (sync_dst / "target.txt").read_text(encoding="utf-8") == "linked_content"
+    assert (sync_dst / "file_link").read_text(encoding="utf-8") == "linked_content"
+    assert not (sync_dst / "dir_link").exists()
+
+    async_fake = FakeAsyncFilesystem()
+    async_fake._sync = fake
+    async_src = AsyncSandboxPath(
+        "/home/user/legacy_src", cast(AsyncFilesystem, async_fake)
+    )
+    async_dst = tmp_path / "legacy_async_dl"
+    await async_src.copy_to(async_dst)
+    assert (async_dst / "file_link").read_text(encoding="utf-8") == "linked_content"
+    assert not (async_dst / "dir_link").exists()

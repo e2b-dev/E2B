@@ -310,4 +310,34 @@ describe('SandboxPath', () => {
       .rename('/home/user/renamed.txt', { user: 'root' })
     expect((renamed as unknown as { user?: string }).user).toBe('root')
   })
+
+  test('copyTo downloads file symlinks when symlinkTargetType is undefined', async () => {
+    const fake = new FakeFilesystem()
+    const origGetInfo = fake.getInfo.bind(fake)
+    fake.getInfo = async (path: string) => {
+      const info = await origGetInfo(path)
+      return { ...info, symlinkTargetType: undefined }
+    }
+
+    const fs = fake as unknown as Filesystem
+    const userDir = new SandboxPath('/home/user', fs)
+    const src = userDir.join('legacy_src')
+    await src.join('sub').mkdir({ parents: true })
+    await src.join('target.txt').writeText('linked')
+    fake.symlinks.set(
+      '/home/user/legacy_src/file_link',
+      '/home/user/legacy_src/target.txt'
+    )
+    fake.symlinks.set(
+      '/home/user/legacy_src/dir_link',
+      '/home/user/legacy_src/sub'
+    )
+
+    const baseTmp = mkdtempSync(join(tmpdir(), 'e2b-jspath-legacy-'))
+    tempDirs.push(baseTmp)
+    await src.copyTo(baseTmp)
+
+    expect(readFileSync(join(baseTmp, 'file_link'), 'utf-8')).toBe('linked')
+    expect(existsSync(join(baseTmp, 'dir_link'))).toBe(false)
+  })
 })

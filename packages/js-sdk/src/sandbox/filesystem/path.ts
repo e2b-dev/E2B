@@ -1,5 +1,13 @@
 import { defaultUsername, Username } from '../../connectionConfig'
-import { FileNotFoundError, InvalidArgumentError } from '../../errors'
+import {
+  AuthenticationError,
+  FileNotFoundError,
+  InvalidArgumentError,
+  SandboxError,
+  SandboxNotRunningError,
+  SandboxUnreachableError,
+  TimeoutError,
+} from '../../errors'
 import { EntryInfo, Filesystem, FileType, WriteEntry } from '.'
 
 export interface FilesystemOpts {
@@ -439,6 +447,26 @@ export class SandboxPath {
         ) {
           const bytes = await childRemote.readBytes(opts)
           await fsPromises.writeFile(childLocal, bytes)
+        } else if (
+          entry.type === FileType.SYMLINK &&
+          entry.symlinkTargetType === undefined
+        ) {
+          // Older envd runtimes do not report symlinkTargetType;
+          // attempt to read as a file and skip if it is a dir/dangling link.
+          try {
+            const bytes = await childRemote.readBytes(opts)
+            await fsPromises.writeFile(childLocal, bytes)
+          } catch (err) {
+            if (
+              err instanceof AuthenticationError ||
+              err instanceof SandboxNotRunningError ||
+              err instanceof SandboxUnreachableError ||
+              err instanceof TimeoutError ||
+              !(err instanceof SandboxError)
+            ) {
+              throw err
+            }
+          }
         }
       }
     }

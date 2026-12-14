@@ -99,10 +99,7 @@ def collect_local_tree(
 
         for fname in filenames:
             fpath = root_path / fname
-            try:
-                fstat = fpath.lstat()
-            except OSError:
-                continue
+            fstat = fpath.lstat()
             if not stat.S_ISREG(fstat.st_mode):
                 continue
             if not fpath.resolve().is_relative_to(src_resolved):
