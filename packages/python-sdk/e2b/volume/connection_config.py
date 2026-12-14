@@ -6,7 +6,12 @@ from typing import Dict, Optional, Unpack
 from typing_extensions import TypedDict
 
 from e2b.api.metadata import package_version
-from e2b.connection_config import HttpVersion, ProxyTypes, resolve_http_version
+from e2b.connection_config import (
+    ConnectionConfig,
+    HttpVersion,
+    ProxyTypes,
+    resolve_http_version,
+)
 
 REQUEST_TIMEOUT: float = 60.0  # 60 seconds
 
@@ -70,28 +75,8 @@ class VolumeConnectionConfig:
     """
 
     @staticmethod
-    def _domain():
-        return os.getenv("E2B_DOMAIN") or "e2b.app"
-
-    @staticmethod
-    def _debug():
-        return os.getenv("E2B_DEBUG", "false").lower() == "true"
-
-    @staticmethod
     def _volume_api_url():
         return os.getenv("E2B_VOLUME_API_URL")
-
-    @staticmethod
-    def _get_request_timeout(
-        default_timeout: Optional[float],
-        request_timeout: Optional[float],
-    ):
-        if request_timeout == 0:
-            return None
-        elif request_timeout is not None:
-            return request_timeout
-        else:
-            return default_timeout
 
     def __init__(
         self,
@@ -107,8 +92,8 @@ class VolumeConnectionConfig:
         http_version: Optional[HttpVersion] = None,
     ):
         self.logger = logger
-        self.domain = domain or self._domain()
-        self.debug = debug if debug is not None else self._debug()
+        self.domain = domain or ConnectionConfig._domain()
+        self.debug = debug if debug is not None else ConnectionConfig._debug()
 
         self.api_url = (
             api_url
@@ -123,12 +108,14 @@ class VolumeConnectionConfig:
         self.headers = dict(headers) if headers else {}
         self.headers["User-Agent"] = f"e2b-python-sdk/{package_version}"
 
-        self.request_timeout = self._get_request_timeout(
+        self.request_timeout = ConnectionConfig._get_request_timeout(
             REQUEST_TIMEOUT, request_timeout
         )
 
     def get_request_timeout(self, request_timeout: Optional[float] = None):
-        return self._get_request_timeout(self.request_timeout, request_timeout)
+        return ConnectionConfig._get_request_timeout(
+            self.request_timeout, request_timeout
+        )
 
     def get_api_params(
         self,
