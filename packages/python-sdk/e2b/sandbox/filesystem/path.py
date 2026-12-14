@@ -7,7 +7,11 @@ from typing import Any, Generic, Self, TypeVar, Union
 from wcmatch import glob as wcglob
 
 from e2b.connection_config import Username, default_username
-from e2b.exceptions import InvalidArgumentException
+from e2b.exceptions import (
+    FileNotFoundException,
+    InvalidArgumentException,
+    SandboxException,
+)
 
 _FS = TypeVar("_FS")
 
@@ -27,6 +31,28 @@ def match_glob_pattern(rel_path: str, pattern: str) -> bool:
         pattern,
         flags=wcglob.GLOBSTAR | wcglob.DOTGLOB,
     )
+
+
+_BROKEN_SYMLINK_MARKERS = (
+    "too many levels of symbolic links",
+    "not a directory",
+    "no such file or directory",
+    "is a directory",
+)
+
+
+def is_broken_symlink_error(err: Exception) -> bool:
+    """
+    Return ``True`` if ``err`` indicates a dangling, looping, or non-file
+    symlink target (including HTTP 500 ``ELOOP`` / ``ENOTDIR`` from ``envd``),
+    while returning ``False`` for permission or connectivity errors.
+    """
+    if isinstance(err, (FileNotFoundException, InvalidArgumentException)):
+        return True
+    if isinstance(err, SandboxException):
+        msg = str(err).lower()
+        return any(marker in msg for marker in _BROKEN_SYMLINK_MARKERS)
+    return False
 
 
 def parse_open_mode(mode: str) -> tuple[bool, bool, bool, bool, bool]:

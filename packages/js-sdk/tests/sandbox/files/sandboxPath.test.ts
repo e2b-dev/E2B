@@ -341,18 +341,40 @@ describe('SandboxPath', () => {
     expect(readFileSync(join(baseTmp, 'file_link'), 'utf-8')).toBe('linked')
     expect(existsSync(join(baseTmp, 'dir_link'))).toBe(false)
 
-    // HTTP 500 permission errors on symlinks without target type must propagate
-    fake.symlinks.set('/home/user/legacy_src/perm_link', '/root/secret.txt')
+    // Broken symlinks (ELOOP / ENOTDIR HTTP 500) are skipped without aborting
+    fake.symlinks.set(
+      '/home/user/legacy_src/loop_link',
+      '/home/user/legacy_src/loop_link'
+    )
+    fake.symlinks.set(
+      '/home/user/legacy_src/notdir_link',
+      '/home/user/legacy_src/target.txt/child'
+    )
     const origRead = fake.read.bind(fake)
     fake.read = async (
       path: string,
       opts?: { format?: 'text' | 'bytes' }
     ): Promise<string | Uint8Array> => {
+      if (path === '/home/user/legacy_src/loop_link') {
+        throw new SandboxError('too many levels of symbolic links')
+      }
+      if (path === '/home/user/legacy_src/notdir_link') {
+        throw new SandboxError('not a directory')
+      }
       if (path === '/home/user/legacy_src/perm_link') {
         throw new SandboxError('permission denied')
       }
       return origRead(path, opts)
     }
+    const brokenTmp = mkdtempSync(join(tmpdir(), 'e2b-jspath-broken-'))
+    tempDirs.push(brokenTmp)
+    await src.copyTo(brokenTmp)
+    expect(readFileSync(join(brokenTmp, 'file_link'), 'utf-8')).toBe('linked')
+    expect(existsSync(join(brokenTmp, 'loop_link'))).toBe(false)
+    expect(existsSync(join(brokenTmp, 'notdir_link'))).toBe(false)
+
+    // HTTP 500 permission errors on symlinks without target type must propagate
+    fake.symlinks.set('/home/user/legacy_src/perm_link', '/root/secret.txt')
     const permTmp = mkdtempSync(join(tmpdir(), 'e2b-jspath-perm-'))
     tempDirs.push(permTmp)
     await expect(src.copyTo(permTmp)).rejects.toThrow('permission denied')

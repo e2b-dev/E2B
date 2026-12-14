@@ -1,6 +1,28 @@
 import { defaultUsername, Username } from '../../connectionConfig'
-import { FileNotFoundError, InvalidArgumentError } from '../../errors'
+import {
+  FileNotFoundError,
+  InvalidArgumentError,
+  SandboxError,
+} from '../../errors'
 import { EntryInfo, Filesystem, FileType, WriteEntry } from '.'
+
+const BROKEN_SYMLINK_MARKERS = [
+  'too many levels of symbolic links',
+  'not a directory',
+  'no such file or directory',
+  'is a directory',
+]
+
+function isBrokenSymlinkError(err: unknown): boolean {
+  if (err instanceof FileNotFoundError || err instanceof InvalidArgumentError) {
+    return true
+  }
+  if (err instanceof SandboxError) {
+    const msg = err.message.toLowerCase()
+    return BROKEN_SYMLINK_MARKERS.some((marker) => msg.includes(marker))
+  }
+  return false
+}
 
 export interface FilesystemOpts {
   user?: Username
@@ -449,10 +471,7 @@ export class SandboxPath {
             const bytes = await childRemote.readBytes(opts)
             await fsPromises.writeFile(childLocal, bytes)
           } catch (err) {
-            if (
-              !(err instanceof FileNotFoundError) &&
-              !(err instanceof InvalidArgumentError)
-            ) {
+            if (!isBrokenSymlinkError(err)) {
               throw err
             }
           }

@@ -697,17 +697,29 @@ async def test_copy_to_downloads_file_symlinks_when_target_type_is_none(tmp_path
     assert (async_dst / "file_link").read_text(encoding="utf-8") == "linked_content"
     assert not (async_dst / "dir_link").exists()
 
-    # HTTP 500 permission errors on symlinks without target type must propagate
-    fake.symlinks["/home/user/legacy_src/perm_link"] = "/root/secret.txt"
+    fake.symlinks["/home/user/legacy_src/loop_link"] = "/home/user/legacy_src/loop_link"
+    fake.symlinks["/home/user/legacy_src/notdir_link"] = (
+        "/home/user/legacy_src/target.txt/child"
+    )
     orig_read = fake.read
 
-    def read_with_perm_error(
+    def read_with_symlink_errors(
         path: str,
         format: Literal["text", "bytes"] = "text",
         user: Username | None = None,
         request_timeout: float | None = None,
         gzip: bool = False,
     ) -> str | bytearray:
+        if path == "/home/user/legacy_src/loop_link":
+            raise SandboxException(
+                "error opening file: too many levels of symbolic links",
+                status_code=500,
+            )
+        if path == "/home/user/legacy_src/notdir_link":
+            raise SandboxException(
+                "error opening file: not a directory",
+                status_code=500,
+            )
         if path == "/home/user/legacy_src/perm_link":
             raise SandboxException("permission denied", status_code=500)
         return orig_read(
@@ -718,7 +730,27 @@ async def test_copy_to_downloads_file_symlinks_when_target_type_is_none(tmp_path
             gzip=gzip,
         )
 
-    fake.read = read_with_perm_error
+    fake.read = read_with_symlink_errors
+
+    # Broken symlinks (ELOOP / ENOTDIR HTTP 500) are skipped without aborting
+    broken_sync_dst = tmp_path / "broken_sync_dl"
+    src.copy_to(broken_sync_dst)
+    assert (broken_sync_dst / "file_link").read_text(
+        encoding="utf-8"
+    ) == "linked_content"
+    assert not (broken_sync_dst / "loop_link").exists()
+    assert not (broken_sync_dst / "notdir_link").exists()
+
+    broken_async_dst = tmp_path / "broken_async_dl"
+    await async_src.copy_to(broken_async_dst)
+    assert (broken_async_dst / "file_link").read_text(
+        encoding="utf-8"
+    ) == "linked_content"
+    assert not (broken_async_dst / "loop_link").exists()
+    assert not (broken_async_dst / "notdir_link").exists()
+
+    # HTTP 500 permission errors on symlinks without target type must propagate
+    fake.symlinks["/home/user/legacy_src/perm_link"] = "/root/secret.txt"
     with pytest.raises(SandboxException, match="permission denied"):
         src.copy_to(tmp_path / "perm_sync_dl")
     with pytest.raises(SandboxException, match="permission denied"):
