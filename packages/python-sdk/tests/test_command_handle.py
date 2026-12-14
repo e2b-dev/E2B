@@ -555,9 +555,14 @@ async def test_async_logs_sibling_cancel_with_request_id(caplog):
     )
 
     with caplog.at_level(logging.INFO, logger=logger.name):
-        handle._wait.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await handle.wait()
+        wait_task = asyncio.create_task(handle.wait())
+        await asyncio.sleep(0)
+        wait_task.cancel()
+        try:
+            with pytest.raises(asyncio.CancelledError):
+                await wait_task
+        finally:
+            await handle.disconnect()
 
     assert any(
         r.levelno == logging.WARNING
