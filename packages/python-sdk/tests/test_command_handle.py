@@ -430,6 +430,41 @@ def test_sync_logs_caller_exit_with_request_id(caplog):
     assert "caller_exit" in caplog.text
 
 
+def test_sync_caller_exit_preserves_terminal_logging(caplog):
+    def events():
+        yield _stdout_event(b"hello")
+        raise ConnectError(Code.DEADLINE_EXCEEDED, "timed out")
+
+    logger = logging.getLogger("test.command_handle.sync.caller_exit_then_timeout")
+    handle = CommandHandle(
+        pid=47,
+        handle_kill=lambda: True,
+        events=events(),
+        logger=logger,
+        request_id="req-sync-caller-then-timeout",
+    )
+
+    with caplog.at_level(logging.INFO, logger=logger.name):
+        it = iter(handle)
+        next(it)
+        it.close()
+
+        with pytest.raises(TimeoutException):
+            handle.wait()
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert any(
+        "cause=caller_exit" in m
+        and "pid=47" in m
+        and "req-sync-caller-then-timeout" in m
+        for m in messages
+    )
+    assert any(
+        "cause=timeout" in m and "pid=47" in m and "req-sync-caller-then-timeout" in m
+        for m in messages
+    )
+
+
 def test_sync_logs_timeout_and_rpc_error_with_request_id(caplog):
     def timeout_events():
         if False:

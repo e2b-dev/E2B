@@ -189,7 +189,13 @@ class CommandHandle(Generic[OutputT]):
                 yield from self._flush_decoders()
         except GeneratorExit:
             if not self._disconnect_requested and self._result is None:
-                self._log_cancel("caller_exit", logging.INFO)
+                log_stream_cancel(
+                    self._logger,
+                    cause="caller_exit",
+                    pid=self._pid,
+                    request_id=self._request_id,
+                    level=logging.INFO,
+                )
             raise
         except Exception as e:
             if not self._disconnect_requested:
