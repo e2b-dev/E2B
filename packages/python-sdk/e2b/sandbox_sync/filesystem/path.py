@@ -395,7 +395,7 @@ class SandboxPath(_BaseSandboxPath[Any]):
             self.as_posix(), user=self._user, request_timeout=request_timeout
         )
         if not created and not exist_ok:
-            raise FileExistsError(f"Directory already exists: {self}")
+            raise FileExistsException(f"Directory already exists: {self}")
 
     def touch(
         self,
