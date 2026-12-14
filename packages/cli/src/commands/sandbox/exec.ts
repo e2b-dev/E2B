@@ -11,7 +11,6 @@ import { parseEnv } from 'src/utils/env'
 import { buildCommand, isPipedStdin, streamStdinChunks } from './exec_helpers'
 
 interface ExecOptions {
-  background?: boolean
   cwd?: string
   user?: string
   env?: Record<string, string>
