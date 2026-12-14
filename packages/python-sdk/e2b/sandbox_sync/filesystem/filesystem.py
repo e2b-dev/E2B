@@ -57,6 +57,8 @@ from e2b.sandbox.filesystem.filesystem import (
     validate_metadata,
     validate_read_format,
 )
+from e2b.sandbox.filesystem.path import resolve_user_home
+from e2b.sandbox_sync.filesystem.path import SandboxPath
 from e2b.sandbox_sync.filesystem.watch_handle import WatchHandle
 
 
@@ -737,3 +739,33 @@ class Filesystem:
             user,
             lambda: check_sandbox_health(self._envd_health_api),
         )
+
+    def path(
+        self,
+        path: str = "/home/user",
+        user: Optional[Username] = None,
+    ) -> SandboxPath:
+        """
+        Return a :class:`SandboxPath` (``pathlib.Path``-style interface) for ``path``.
+
+        :param path: Path inside the sandbox (defaults to ``"/home/user"``)
+        :param user: Optional user to run filesystem operations as
+        """
+        return SandboxPath(path, self, user=user)
+
+    def root_path(self, user: Optional[Username] = None) -> SandboxPath:
+        """
+        Return a :class:`SandboxPath` pointing to the sandbox root directory ``"/"``.
+
+        :param user: Optional user to run filesystem operations as
+        """
+        return SandboxPath("/", self, user=user)
+
+    def user_path(self, user: Optional[Username] = None) -> SandboxPath:
+        """
+        Return a :class:`SandboxPath` pointing to the user's home directory
+        (``"/home/user"`` by default, ``"/root"`` when ``user="root"``).
+
+        :param user: Optional user to resolve home directory and run operations as
+        """
+        return SandboxPath(resolve_user_home(user), self, user=user)

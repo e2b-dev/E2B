@@ -83,6 +83,8 @@ from .sandbox.filesystem.watch_handle import (
     FilesystemEvent,
     FilesystemEventType,
 )
+from .sandbox_async.filesystem.path import AsyncSandboxPath
+from .sandbox_sync.filesystem.path import SandboxPath
 from .sandbox._git import GitBranches, GitFileStatus, GitResetMode, GitStatus
 from .sandbox_sync.git import Git
 from .sandbox.network import ALL_TRAFFIC
@@ -247,6 +249,8 @@ __all__ = [
     "PtyOutput",
     "PtySize",
     # Filesystem
+    "AsyncSandboxPath",
+    "SandboxPath",
     "FilesystemEvent",
     "FilesystemEventType",
     "EntryInfo",

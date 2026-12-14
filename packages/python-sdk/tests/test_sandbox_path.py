@@ -1,0 +1,442 @@
+import datetime
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Literal, cast
+from unittest.mock import MagicMock
+
+from packaging.version import Version
+
+from e2b import AsyncSandboxPath, SandboxPath
+from e2b.connection_config import ConnectionConfig, Username
+from e2b.exceptions import FileNotFoundException
+from e2b.sandbox.filesystem.filesystem import EntryInfo, FileType, WriteInfo
+from e2b.sandbox_async.filesystem.filesystem import Filesystem as AsyncFilesystem
+from e2b.sandbox_sync.filesystem.filesystem import Filesystem as SyncFilesystem
+
+
+class FakeSyncFilesystem:
+    """In-memory fake sync Filesystem implementing the methods SandboxPath uses."""
+
+    def __init__(self) -> None:
+        self.files: dict[str, bytes] = {}
+        self.dirs: set[str] = {"/", "/home", "/home/user"}
+        self.symlinks: dict[str, str] = {}
+
+    def _norm(self, path: str) -> str:
+        if not path.startswith("/"):
+            path = f"/home/user/{path}"
+        parts: list[str] = []
+        for p in path.split("/"):
+            if not p or p == ".":
+                continue
+            if p == "..":
+                if parts:
+                    parts.pop()
+            else:
+                parts.append(p)
+        return "/" + "/".join(parts)
+
+    def read(
+        self,
+        path: str,
+        format: Literal["text", "bytes"] = "text",
+        user: Username | None = None,
+        request_timeout: float | None = None,
+        gzip: bool = False,
+    ) -> str | bytearray:
+        p = self._norm(path)
+        if p in self.symlinks:
+            p = self._norm(self.symlinks[p])
+        if p not in self.files:
+            raise FileNotFoundException(f"File not found: {path}")
+        data = self.files[p]
+        if format == "bytes":
+            return bytearray(data)
+        return data.decode("utf-8")
+
+    def write(
+        self,
+        path: str,
+        data: str | bytes,
+        user: Username | None = None,
+        request_timeout: float | None = None,
+        gzip: bool = False,
+        use_octet_stream: bool | None = None,
+        metadata: dict[str, str] | None = None,
+    ) -> WriteInfo:
+        p = self._norm(path)
+        parent = p.rsplit("/", 1)[0] or "/"
+        self.make_dir(parent)
+        raw = data.encode("utf-8") if isinstance(data, str) else bytes(data)
+        self.files[p] = raw
+        return WriteInfo(name=p.rsplit("/", 1)[-1], type=FileType.FILE, path=p)
+
+    def write_files(
+        self,
+        files: Sequence,
+        user: Username | None = None,
+        request_timeout: float | None = None,
+        gzip: bool = False,
+        use_octet_stream: bool | None = None,
+        metadata: dict[str, str] | None = None,
+    ) -> list[WriteInfo]:
+        out: list[WriteInfo] = []
+        for entry in files:
+            out.append(self.write(entry["path"], entry["data"], user=user))
+        return out
+
+    def exists(
+        self,
+        path: str,
+        user: Username | None = None,
+        request_timeout: float | None = None,
+    ) -> bool:
+        p = self._norm(path)
+        return p in self.files or p in self.dirs or p in self.symlinks
+
+    def get_info(
+        self,
+        path: str,
+        user: Username | None = None,
+        request_timeout: float | None = None,
+    ) -> EntryInfo:
+        p = self._norm(path)
+        now = datetime.datetime.now(datetime.UTC)
+        name = p.rsplit("/", 1)[-1] or "/"
+        if p in self.symlinks:
+            target = self.symlinks[p]
+            target_norm = self._norm(target)
+            target_type: Literal[FileType.FILE, FileType.DIR] | None = None
+            if target_norm in self.dirs:
+                target_type = FileType.DIR
+            elif target_norm in self.files:
+                target_type = FileType.FILE
+            return EntryInfo(
+                name=name,
+                type=FileType.SYMLINK,
+                path=p,
+                size=0,
+                mode=0o777,
+                permissions="lrwxrwxrwx",
+                owner="user",
+                group="user",
+                modified_time=now,
+                symlink_target=target,
+                symlink_target_type=target_type,
+            )
+        if p in self.dirs:
+            return EntryInfo(
+                name=name,
+                type=FileType.DIR,
+                path=p,
+                size=4096,
+                mode=0o755,
+                permissions="drwxr-xr-x",
+                owner="user",
+                group="user",
+                modified_time=now,
+            )
+        if p in self.files:
+            return EntryInfo(
+                name=name,
+                type=FileType.FILE,
+                path=p,
+                size=len(self.files[p]),
+                mode=0o644,
+                permissions="-rw-r--r--",
+                owner="user",
+                group="user",
+                modified_time=now,
+            )
+        raise FileNotFoundException(f"Path not found: {path}")
+
+    def list(
+        self,
+        path: str,
+        depth: int | None = 1,
+        user: Username | None = None,
+        request_timeout: float | None = None,
+    ) -> list[EntryInfo]:
+        p = self._norm(path)
+        if p not in self.dirs:
+            raise FileNotFoundException(f"Dir not found: {path}")
+        prefix = "/" if p == "/" else f"{p}/"
+        max_depth = depth or 1
+        entries: list[EntryInfo] = []
+        seen: set[str] = set()
+        for candidate in sorted(
+            list(self.dirs) + list(self.files) + list(self.symlinks)
+        ):
+            if candidate == p or not candidate.startswith(prefix):
+                continue
+            rel = candidate[len(prefix) :]
+            if rel.count("/") + 1 <= max_depth and candidate not in seen:
+                seen.add(candidate)
+                entries.append(self.get_info(candidate))
+        return entries
+
+    def make_dir(
+        self,
+        path: str,
+        user: Username | None = None,
+        request_timeout: float | None = None,
+    ) -> bool:
+        p = self._norm(path)
+        if p in self.dirs:
+            return False
+        cur = ""
+        for part in p.strip("/").split("/"):
+            if not part:
+                continue
+            cur = f"{cur}/{part}"
+            self.dirs.add(cur)
+        return True
+
+    def remove(
+        self,
+        path: str,
+        user: Username | None = None,
+        request_timeout: float | None = None,
+    ) -> None:
+        p = self._norm(path)
+        if p in self.files:
+            del self.files[p]
+            return
+        if p in self.symlinks:
+            del self.symlinks[p]
+            return
+        if p in self.dirs:
+            prefix = f"{p}/"
+            self.dirs = {d for d in self.dirs if d != p and not d.startswith(prefix)}
+            self.files = {
+                k: v for k, v in self.files.items() if not k.startswith(prefix)
+            }
+            self.symlinks = {
+                k: v for k, v in self.symlinks.items() if not k.startswith(prefix)
+            }
+            return
+        raise FileNotFoundException(f"Path not found: {path}")
+
+    def rename(
+        self,
+        old_path: str,
+        new_path: str,
+        user: Username | None = None,
+        request_timeout: float | None = None,
+    ) -> EntryInfo:
+        src = self._norm(old_path)
+        dst = self._norm(new_path)
+        if src in self.files:
+            self.files[dst] = self.files.pop(src)
+            return self.get_info(dst)
+        if src in self.dirs:
+            self.dirs.remove(src)
+            self.dirs.add(dst)
+            return self.get_info(dst)
+        raise FileNotFoundException(f"Path not found: {old_path}")
+
+
+class FakeAsyncFilesystem:
+    """Async wrapper over FakeSyncFilesystem for testing AsyncSandboxPath."""
+
+    def __init__(self) -> None:
+        self._sync = FakeSyncFilesystem()
+
+    async def read(
+        self, path: str, format: Literal["text", "bytes"] = "text", **kwargs
+    ):
+        return self._sync.read(path, format=format, **kwargs)
+
+    async def write(self, path: str, data: str | bytes, **kwargs):
+        return self._sync.write(path, data, **kwargs)
+
+    async def write_files(self, files: Sequence, **kwargs):
+        return self._sync.write_files(files, **kwargs)
+
+    async def exists(self, path: str, **kwargs) -> bool:
+        return self._sync.exists(path, **kwargs)
+
+    async def get_info(self, path: str, **kwargs) -> EntryInfo:
+        return self._sync.get_info(path, **kwargs)
+
+    async def list(self, path: str, depth: int | None = 1, **kwargs) -> list[EntryInfo]:
+        return self._sync.list(path, depth=depth, **kwargs)
+
+    async def make_dir(self, path: str, **kwargs) -> bool:
+        return self._sync.make_dir(path, **kwargs)
+
+    async def remove(self, path: str, **kwargs) -> None:
+        return self._sync.remove(path, **kwargs)
+
+    async def rename(self, old_path: str, new_path: str, **kwargs) -> EntryInfo:
+        return self._sync.rename(old_path, new_path, **kwargs)
+
+
+def test_filesystem_path_factories():
+    config = ConnectionConfig(api_key="e2b_" + "0" * 40)
+    sync_fs = SyncFilesystem("http://localhost", Version("0.6.2"), config, MagicMock())
+    assert str(sync_fs.root_path()) == "/"
+    assert str(sync_fs.user_path()) == "/home/user"
+    assert str(sync_fs.user_path(user="root")) == "/root"
+    assert str(sync_fs.user_path(user="alice")) == "/home/alice"
+    assert str(sync_fs.path("/tmp/foo")) == "/tmp/foo"
+
+    async_fs = AsyncFilesystem(
+        "http://localhost", Version("0.6.2"), config, MagicMock()
+    )
+    assert isinstance(async_fs.root_path(), AsyncSandboxPath)
+    assert str(async_fs.root_path()) == "/"
+    assert str(async_fs.user_path()) == "/home/user"
+    assert str(async_fs.user_path(user="root")) == "/root"
+
+
+def test_pure_path_operations():
+    fs = cast(SyncFilesystem, FakeSyncFilesystem())
+    p = SandboxPath("/home/user/project/src/main.py", fs)
+
+    assert p.name == "main.py"
+    assert p.stem == "main"
+    assert p.suffix == ".py"
+    assert p.suffixes == [".py"]
+    assert p.anchor == "/"
+    assert p.root == "/"
+    assert p.drive == ""
+    assert p.parts == ("/", "home", "user", "project", "src", "main.py")
+    assert p.is_absolute()
+    assert str(p.parent) == "/home/user/project/src"
+    assert [str(par) for par in p.parents][:2] == [
+        "/home/user/project/src",
+        "/home/user/project",
+    ]
+
+    joined = SandboxPath("/home/user", fs) / "dir" / "file.txt"
+    assert isinstance(joined, SandboxPath)
+    assert str(joined) == "/home/user/dir/file.txt"
+    assert str(joined.with_name("other.md")) == "/home/user/dir/other.md"
+    assert str(joined.with_stem("renamed")) == "/home/user/dir/renamed.txt"
+    assert str(joined.with_suffix(".json")) == "/home/user/dir/file.json"
+    assert str(joined.relative_to("/home/user")) == "dir/file.txt"
+    assert joined.is_relative_to("/home/user")
+    assert joined.match("*.txt")
+    assert joined.as_posix() == "/home/user/dir/file.txt"
+
+    assert SandboxPath("/a/b", fs) == SandboxPath("/a/b", fs)
+    assert hash(SandboxPath("/a/b", fs)) == hash(SandboxPath("/a/b", fs))
+    assert SandboxPath("/a/b", fs) < SandboxPath("/a/c", fs)
+
+
+def test_sync_sandbox_path_io_and_management(tmp_path: Path):
+    fs = FakeSyncFilesystem()
+    sync_fs = cast(SyncFilesystem, fs)
+    user_dir = SandboxPath("/home/user", sync_fs)
+
+    # write_text / read_text
+    example = user_dir / "example.txt"
+    assert not example.exists()
+    written = example.write_text("hello sandbox")
+    assert written == len("hello sandbox")
+    assert example.exists()
+    assert example.is_file()
+    assert not example.is_dir()
+    assert example.read_text() == "hello sandbox"
+
+    # write_bytes / read_bytes
+    bin_file = user_dir / "data.bin"
+    bin_file.write_bytes(b"\x00\x01\x02")
+    assert bin_file.read_bytes() == b"\x00\x01\x02"
+
+    # open context manager (read and write)
+    with (user_dir / "streamed.txt").open("w", encoding="utf-8") as f:
+        f.write("line1\nline2")
+    with (user_dir / "streamed.txt").open("r", encoding="utf-8") as f:
+        assert f.read() == "line1\nline2"
+
+    # mkdir & iterdir & glob
+    sub = user_dir / "sub" / "nested"
+    sub.mkdir(parents=True, exist_ok=True)
+    assert sub.is_dir()
+    (sub / "a.py").write_text("print(1)")
+    (sub / "b.txt").write_text("text")
+
+    top_names = sorted(p.name for p in user_dir.iterdir())
+    assert "example.txt" in top_names
+    assert "sub" in top_names
+
+    assert [p.name for p in user_dir.rglob("*.py")] == ["a.py"]
+    assert [p.name for p in sub.glob("*.txt")] == ["b.txt"]
+
+    # rename / replace / unlink / rmdir
+    renamed = example.rename(user_dir / "moved.txt")
+    assert renamed.read_text() == "hello sandbox"
+    assert not example.exists()
+    renamed.unlink()
+    assert not renamed.exists()
+    renamed.unlink(missing_ok=True)
+
+    empty_dir = user_dir / "empty"
+    empty_dir.mkdir()
+    empty_dir.rmdir()
+    assert not empty_dir.exists()
+
+    # touch
+    touched = user_dir / "touched.txt"
+    touched.touch()
+    assert touched.exists()
+    assert touched.read_bytes() == b""
+
+    # symlink & stat & readlink
+    fs.symlinks["/home/user/link.txt"] = "/home/user/streamed.txt"
+    link_path = user_dir / "link.txt"
+    assert link_path.is_symlink()
+    assert link_path.is_file()
+    assert str(link_path.readlink()) == "/home/user/streamed.txt"
+    assert link_path.stat().type == FileType.SYMLINK
+
+    # copy_from & copy_to
+    local_src = tmp_path / "upload_src"
+    (local_src / "inner").mkdir(parents=True)
+    (local_src / "root.txt").write_text("root", encoding="utf-8")
+    (local_src / "inner" / "leaf.txt").write_text("leaf", encoding="utf-8")
+
+    remote_dest = user_dir / "uploaded"
+    remote_dest.copy_from(local_src)
+    assert (remote_dest / "root.txt").read_text() == "root"
+    assert (remote_dest / "inner" / "leaf.txt").read_text() == "leaf"
+
+    local_dst = tmp_path / "download_dst"
+    remote_dest.copy_to(local_dst)
+    assert (local_dst / "root.txt").read_text(encoding="utf-8") == "root"
+    assert (local_dst / "inner" / "leaf.txt").read_text(encoding="utf-8") == "leaf"
+
+
+async def test_async_sandbox_path_io(tmp_path: Path):
+    fs = cast(AsyncFilesystem, FakeAsyncFilesystem())
+    user_dir = AsyncSandboxPath("/home/user", fs)
+
+    example = user_dir / "async_example.txt"
+    assert not await example.exists()
+    await example.write_text("hello async")
+    assert await example.exists()
+    assert await example.is_file()
+    assert await example.read_text() == "hello async"
+
+    sub = user_dir / "async_sub"
+    await sub.mkdir(parents=True, exist_ok=True)
+    await (sub / "f.py").write_bytes(b"abc")
+
+    children = [p.name async for p in sub.iterdir()]
+    assert children == ["f.py"]
+
+    globbed = [p.name async for p in user_dir.rglob("*.py")]
+    assert globbed == ["f.py"]
+
+    local_src = tmp_path / "async_up"
+    local_src.mkdir()
+    (local_src / "one.txt").write_text("1", encoding="utf-8")
+    remote_dir = user_dir / "async_uploaded"
+    await remote_dir.copy_from(local_src)
+    assert await (remote_dir / "one.txt").read_text() == "1"
+
+    local_dst = tmp_path / "async_down"
+    await remote_dir.copy_to(local_dst)
+    assert (local_dst / "one.txt").read_text(encoding="utf-8") == "1"
