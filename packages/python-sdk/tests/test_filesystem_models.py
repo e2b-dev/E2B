@@ -194,6 +194,46 @@ def test_map_entry_info_reports_symlink_when_envd_marks_the_entry():
     )
 
 
+def test_map_entry_info_exposes_the_symlink_target_type():
+    def entry(file_type, is_symlink: bool):
+        return filesystem_pb.EntryInfo(
+            name="link",
+            type=file_type,
+            path="/home/user/link",
+            size=0,
+            mode=0o777,
+            permissions="lrwxrwxrwx",
+            owner="user",
+            group="user",
+            symlink_target="/home/user/target",
+            is_symlink=is_symlink,
+        )
+
+    assert (
+        map_entry_info(entry(filesystem_pb.FileType.DIRECTORY, True)).symlink_target_type
+        is FileType.DIR
+    )
+    assert (
+        map_entry_info(entry(filesystem_pb.FileType.FILE, True)).symlink_target_type
+        is FileType.FILE
+    )
+    # Not a symlink.
+    assert (
+        map_entry_info(entry(filesystem_pb.FileType.DIRECTORY, False)).symlink_target_type
+        is None
+    )
+    # Older envd: the link is reported as SYMLINK without a target type.
+    assert (
+        map_entry_info(entry(filesystem_pb.FileType.SYMLINK, False)).symlink_target_type
+        is None
+    )
+    # A symlink whose target type envd could not determine.
+    assert (
+        map_entry_info(entry(filesystem_pb.FileType.UNSPECIFIED, True)).symlink_target_type
+        is None
+    )
+
+
 def test_to_upload_body_streams_an_iterable_of_bytes():
     chunks = iter([b"hel", bytearray(b"lo")])
     body = to_upload_body(chunks)  # ty: ignore[invalid-argument-type]
