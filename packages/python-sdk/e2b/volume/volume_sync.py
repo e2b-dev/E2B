@@ -521,6 +521,8 @@ class Volume(ClientFactory):
         :param opts: Connection options
 
         :return: File content as string, bytes, or iterator of bytes
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
         validate_read_format(format)
         config = self._get_volume_config(**opts)

@@ -414,6 +414,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`text` by default.
    *
    * @returns file content as string
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -429,6 +430,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`bytes`.
    *
    * @returns file content as `Uint8Array`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -444,6 +446,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`blob`.
    *
    * @returns file content as `Blob`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -464,6 +467,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`stream`.
    *
    * @returns file content as `ReadableStream`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,

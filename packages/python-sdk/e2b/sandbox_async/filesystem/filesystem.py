@@ -147,6 +147,8 @@ class Filesystem:
         :param gzip: Use gzip compression for the request
 
         :return: File content as a `str`
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
         ...
 
@@ -169,6 +171,8 @@ class Filesystem:
         :param gzip: Use gzip compression for the request
 
         :return: File content as a `bytearray`
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
         ...
 
@@ -207,6 +211,8 @@ class Filesystem:
             disable.
 
         :return: File content as an `AsyncFileStreamReader`
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
         ...
 
