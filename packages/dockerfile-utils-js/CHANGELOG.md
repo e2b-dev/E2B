@@ -1,5 +1,11 @@
 # @e2b/dockerfile-utils
 
+## 0.1.3
+
+### Patch Changes
+
+- 5ec1bab: Load on JavaScript engines without Unicode property escapes in regular expressions, like StarlingMonkey under Jco. Dockerfile variable names fall back to ASCII letters and digits on such engines.
+
 ## 0.1.2
 
 ### Patch Changes

@@ -13,12 +13,14 @@ from typing import (
     Dict,
     Iterable,
     Iterator,
+    Literal,
     Optional,
     Sequence,
     TypedDict,
     TypeGuard,
     Union,
     cast,
+    get_args,
 )
 
 import httpx
@@ -139,6 +141,27 @@ class EntryInfo(WriteInfo):
     Target of the symlink if the filesystem object is a symlink.
     If the filesystem object is not a symlink, this field is None.
     """
+    symlink_target_type: Optional[Literal[FileType.FILE, FileType.DIR]] = None
+    """
+    Type of the object the symlink points to (``FileType.FILE`` or ``FileType.DIR``)
+    if the filesystem object is a symlink. None when the object is not a symlink,
+    when the target does not exist, or when the sandbox runs an envd that does
+    not report target types.
+    """
+
+
+def map_symlink_target_type(
+    entry: filesystem_pb.EntryInfo,
+) -> Optional[Literal[FileType.FILE, FileType.DIR]]:
+    # Newer envd puts a symlink's target type in `type` when it sets
+    # `is_symlink`; older envd reports only SYMLINK.
+    if not entry.is_symlink:
+        return None
+    if entry.type == filesystem_pb.FileType.FILE:
+        return FileType.FILE
+    if entry.type == filesystem_pb.FileType.DIRECTORY:
+        return FileType.DIR
+    return None
 
 
 def map_entry_info(entry: filesystem_pb.EntryInfo) -> EntryInfo:
@@ -158,6 +181,7 @@ def map_entry_info(entry: filesystem_pb.EntryInfo) -> EntryInfo:
         symlink_target=(
             entry.symlink_target if entry.has_field("symlink_target") else None
         ),
+        symlink_target_type=map_symlink_target_type(entry),
         metadata=map_metadata(entry.metadata),
     )
 
@@ -533,6 +557,17 @@ METADATA_HEADER_PREFIX = "X-Metadata-"
 # printable US-ASCII.
 _METADATA_KEY_REGEX = re.compile(r"\A[A-Za-z0-9!#$%&'*+\-.^_`|~]+\Z")
 _METADATA_VALUE_REGEX = re.compile(r"\A[\x20-\x7e]*\Z")
+
+ReadFormat = Literal["text", "bytes", "stream"]
+_READ_FORMATS = get_args(ReadFormat)
+
+
+def validate_read_format(format: str) -> None:
+    """Reject a read format that is not one of the documented literals."""
+    if format not in _READ_FORMATS:
+        raise InvalidArgumentException(
+            f"format must be one of {', '.join(_READ_FORMATS)}."
+        )
 
 
 def validate_metadata(metadata: Optional[Dict[str, str]]) -> None:
