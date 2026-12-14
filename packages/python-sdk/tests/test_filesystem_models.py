@@ -194,44 +194,36 @@ def test_map_entry_info_reports_symlink_when_envd_marks_the_entry():
     )
 
 
-def test_map_entry_info_exposes_the_symlink_target_type():
-    def entry(file_type, is_symlink: bool):
-        return filesystem_pb.EntryInfo(
-            name="link",
-            type=file_type,
-            path="/home/user/link",
-            size=0,
-            mode=0o777,
-            permissions="lrwxrwxrwx",
-            owner="user",
-            group="user",
-            symlink_target="/home/user/target",
-            is_symlink=is_symlink,
-        )
+def test_symlink_target_type_is_none_for_older_envd_symlink():
+    entry = filesystem_pb.EntryInfo(
+        name="link",
+        type=filesystem_pb.FileType.SYMLINK,
+        path="/home/user/link",
+        size=0,
+        mode=0o777,
+        permissions="lrwxrwxrwx",
+        owner="user",
+        group="user",
+        symlink_target="/home/user/target",
+        is_symlink=False,
+    )
+    assert map_entry_info(entry).symlink_target_type is None
 
-    assert (
-        map_entry_info(entry(filesystem_pb.FileType.DIRECTORY, True)).symlink_target_type
-        is FileType.DIR
+
+def test_symlink_target_type_is_none_for_unspecified_target_type():
+    entry = filesystem_pb.EntryInfo(
+        name="link",
+        type=filesystem_pb.FileType.UNSPECIFIED,
+        path="/home/user/link",
+        size=0,
+        mode=0o777,
+        permissions="lrwxrwxrwx",
+        owner="user",
+        group="user",
+        symlink_target="/home/user/gone",
+        is_symlink=True,
     )
-    assert (
-        map_entry_info(entry(filesystem_pb.FileType.FILE, True)).symlink_target_type
-        is FileType.FILE
-    )
-    # Not a symlink.
-    assert (
-        map_entry_info(entry(filesystem_pb.FileType.DIRECTORY, False)).symlink_target_type
-        is None
-    )
-    # Older envd: the link is reported as SYMLINK without a target type.
-    assert (
-        map_entry_info(entry(filesystem_pb.FileType.SYMLINK, False)).symlink_target_type
-        is None
-    )
-    # A symlink whose target type envd could not determine.
-    assert (
-        map_entry_info(entry(filesystem_pb.FileType.UNSPECIFIED, True)).symlink_target_type
-        is None
-    )
+    assert map_entry_info(entry).symlink_target_type is None
 
 
 def test_to_upload_body_streams_an_iterable_of_bytes():

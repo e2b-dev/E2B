@@ -13,6 +13,7 @@ from typing import (
     Dict,
     Iterable,
     Iterator,
+    Literal,
     Optional,
     Sequence,
     TypedDict,
@@ -139,16 +140,18 @@ class EntryInfo(WriteInfo):
     Target of the symlink if the filesystem object is a symlink.
     If the filesystem object is not a symlink, this field is None.
     """
-    symlink_target_type: Optional[FileType] = None
+    symlink_target_type: Optional[Literal[FileType.FILE, FileType.DIR]] = None
     """
-    Type of the object the symlink points to (`FileType.FILE` or `FileType.DIR`)
+    Type of the object the symlink points to (``FileType.FILE`` or ``FileType.DIR``)
     if the filesystem object is a symlink. None when the object is not a symlink,
     when the target does not exist, or when the sandbox runs an envd that does
     not report target types.
     """
 
 
-def map_symlink_target_type(entry: filesystem_pb.EntryInfo) -> Optional[FileType]:
+def map_symlink_target_type(
+    entry: filesystem_pb.EntryInfo,
+) -> Optional[Literal[FileType.FILE, FileType.DIR]]:
     # Newer envd puts a symlink's target type in `type` when it sets
     # `is_symlink`; older envd reports only SYMLINK.
     if not entry.is_symlink:

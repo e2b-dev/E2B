@@ -245,3 +245,57 @@ def test_mixed_entries(sandbox: Sandbox):
     assert file_entry.modified_time is not None
 
     sandbox.files.remove(test_dir)
+
+
+def test_list_reports_symlink_target_type_for_directory(sandbox: Sandbox):
+    test_dir = f"test-symlink-dir-{uuid.uuid4()}"
+    sandbox.files.make_dir(f"{test_dir}/target-dir")
+    sandbox.commands.run("ln -s target-dir dir-link", cwd=f"/home/user/{test_dir}")
+
+    entries = sandbox.files.list(test_dir)
+    link = next(e for e in entries if e.name == "dir-link")
+    assert link.type is FileType.SYMLINK
+    assert link.symlink_target_type is FileType.DIR
+
+    sandbox.files.remove(test_dir)
+
+
+def test_list_reports_symlink_target_type_for_file(sandbox: Sandbox):
+    test_dir = f"test-symlink-file-{uuid.uuid4()}"
+    sandbox.files.make_dir(test_dir)
+    sandbox.files.write(f"{test_dir}/target.txt", "hello")
+    sandbox.commands.run("ln -s target.txt file-link", cwd=f"/home/user/{test_dir}")
+
+    entries = sandbox.files.list(test_dir)
+    link = next(e for e in entries if e.name == "file-link")
+    assert link.type is FileType.SYMLINK
+    assert link.symlink_target_type is FileType.FILE
+
+    sandbox.files.remove(test_dir)
+
+
+def test_get_info_leaves_symlink_target_type_none_for_dangling_symlink(
+    sandbox: Sandbox,
+):
+    test_dir = f"test-symlink-dangling-{uuid.uuid4()}"
+    sandbox.files.make_dir(test_dir)
+    sandbox.commands.run("ln -s missing dangling-link", cwd=f"/home/user/{test_dir}")
+
+    link = sandbox.files.get_info(f"{test_dir}/dangling-link")
+    assert link.type is FileType.SYMLINK
+    assert link.symlink_target_type is None
+
+    sandbox.files.remove(test_dir)
+
+
+def test_list_leaves_symlink_target_type_none_for_non_symlink_entries(sandbox: Sandbox):
+    test_dir = f"test-non-symlink-{uuid.uuid4()}"
+    sandbox.files.make_dir(f"{test_dir}/plain-dir")
+    sandbox.files.write(f"{test_dir}/plain.txt", "hello")
+
+    entries = sandbox.files.list(test_dir)
+    by_name = {e.name: e for e in entries}
+    assert by_name["plain-dir"].symlink_target_type is None
+    assert by_name["plain.txt"].symlink_target_type is None
+
+    sandbox.files.remove(test_dir)

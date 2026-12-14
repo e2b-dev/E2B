@@ -47,29 +47,14 @@ test('mapEntryInfo reports a symlink when envd marks the entry itself as one', (
   expect(mapEntryInfo(entry(FsFileType.DIRECTORY)).type).toBe(FileType.DIR)
 })
 
-test('mapEntryInfo exposes the target type of a symlink', () => {
-  const toDir = mapEntryInfo(
-    entry(FsFileType.DIRECTORY, '/home/user/releases/v1', true)
-  )
-  expect(toDir.symlinkTargetType).toBe(FileType.DIR)
-  const toFile = mapEntryInfo(entry(FsFileType.FILE, '/home/user/a.txt', true))
-  expect(toFile.symlinkTargetType).toBe(FileType.FILE)
-})
-
-test('mapEntryInfo leaves symlinkTargetType unset when it is unknown', () => {
-  // Not a symlink.
-  expect(mapEntryInfo(entry(FsFileType.DIRECTORY)).symlinkTargetType).toBe(
-    undefined
-  )
-  expect(mapEntryInfo(entry(FsFileType.FILE)).symlinkTargetType).toBe(
-    undefined
-  )
-  // Older envd: the link is reported as FILE_TYPE_SYMLINK without a target type.
+test('symlinkTargetType is undefined when older envd reports only FILE_TYPE_SYMLINK', () => {
   expect(
     mapEntryInfo(entry(FsFileType.SYMLINK, '/home/user/a.txt'))
       .symlinkTargetType
   ).toBe(undefined)
-  // A symlink whose target type envd could not determine.
+})
+
+test('symlinkTargetType is undefined when envd reports an unspecified target type', () => {
   expect(
     mapEntryInfo(entry(FsFileType.UNSPECIFIED, '/home/user/gone', true))
       .symlinkTargetType

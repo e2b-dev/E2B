@@ -246,3 +246,67 @@ async def test_mixed_entries(async_sandbox: AsyncSandbox):
     assert file_entry.modified_time is not None
 
     await async_sandbox.files.remove(test_dir)
+
+
+async def test_list_reports_symlink_target_type_for_directory(
+    async_sandbox: AsyncSandbox,
+):
+    test_dir = f"test-symlink-dir-{uuid.uuid4()}"
+    await async_sandbox.files.make_dir(f"{test_dir}/target-dir")
+    await async_sandbox.commands.run(
+        "ln -s target-dir dir-link", cwd=f"/home/user/{test_dir}"
+    )
+
+    entries = await async_sandbox.files.list(test_dir)
+    link = next(e for e in entries if e.name == "dir-link")
+    assert link.type is FileType.SYMLINK
+    assert link.symlink_target_type is FileType.DIR
+
+    await async_sandbox.files.remove(test_dir)
+
+
+async def test_list_reports_symlink_target_type_for_file(async_sandbox: AsyncSandbox):
+    test_dir = f"test-symlink-file-{uuid.uuid4()}"
+    await async_sandbox.files.make_dir(test_dir)
+    await async_sandbox.files.write(f"{test_dir}/target.txt", "hello")
+    await async_sandbox.commands.run(
+        "ln -s target.txt file-link", cwd=f"/home/user/{test_dir}"
+    )
+
+    entries = await async_sandbox.files.list(test_dir)
+    link = next(e for e in entries if e.name == "file-link")
+    assert link.type is FileType.SYMLINK
+    assert link.symlink_target_type is FileType.FILE
+
+    await async_sandbox.files.remove(test_dir)
+
+
+async def test_get_info_leaves_symlink_target_type_none_for_dangling_symlink(
+    async_sandbox: AsyncSandbox,
+):
+    test_dir = f"test-symlink-dangling-{uuid.uuid4()}"
+    await async_sandbox.files.make_dir(test_dir)
+    await async_sandbox.commands.run(
+        "ln -s missing dangling-link", cwd=f"/home/user/{test_dir}"
+    )
+
+    link = await async_sandbox.files.get_info(f"{test_dir}/dangling-link")
+    assert link.type is FileType.SYMLINK
+    assert link.symlink_target_type is None
+
+    await async_sandbox.files.remove(test_dir)
+
+
+async def test_list_leaves_symlink_target_type_none_for_non_symlink_entries(
+    async_sandbox: AsyncSandbox,
+):
+    test_dir = f"test-non-symlink-{uuid.uuid4()}"
+    await async_sandbox.files.make_dir(f"{test_dir}/plain-dir")
+    await async_sandbox.files.write(f"{test_dir}/plain.txt", "hello")
+
+    entries = await async_sandbox.files.list(test_dir)
+    by_name = {e.name: e for e in entries}
+    assert by_name["plain-dir"].symlink_target_type is None
+    assert by_name["plain.txt"].symlink_target_type is None
+
+    await async_sandbox.files.remove(test_dir)
