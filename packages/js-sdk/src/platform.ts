@@ -3,7 +3,7 @@ const BROWSERS: [name: string, pattern: RegExp][] = [
   ['Opera', /\b(?:OPR|Opera)\/([\d.]+)/],
   ['Samsung Internet', /\bSamsungBrowser\/([\d.]+)/],
   ['Firefox', /\b(?:Firefox|FxiOS)\/([\d.]+)/],
-  ['Chrome', /\b(?:Chrome|CriOS)\/([\d.]+)/],
+  ['Chrome', /\b(?:HeadlessChrome|Chrome|CriOS)\/([\d.]+)/],
   ['Safari', /\bVersion\/([\d.]+).*\bSafari\//],
 ]
 
@@ -16,17 +16,6 @@ const USER_AGENT_OS: [family: string, pattern: RegExp][] = [
   ['OS X', /\bMac OS X\b|\bMacintosh\b/],
   ['Linux', /\bLinux\b/],
 ]
-
-const NODE_OS: Record<string, string> = {
-  aix: 'AIX',
-  android: 'Android',
-  darwin: 'OS X',
-  freebsd: 'FreeBSD',
-  linux: 'Linux',
-  openbsd: 'OpenBSD',
-  sunos: 'SunOS',
-  win32: 'Windows',
-}
 
 /**
  * The runtime's `navigator.userAgent`, or `''` when there is none.
@@ -56,8 +45,11 @@ export function parseUserAgent(userAgent: string): {
 }
 
 /**
- * OS family for a Node.js `process.platform` value, e.g. `'darwin'` → `'OS X'`.
+ * OS family for a Node.js `process.platform` value, capitalized as the
+ * `platform` package reported it, e.g. `'darwin'` → `'Darwin'`.
  */
 export function nodeOsFamily(nodePlatform: string): string | undefined {
-  return NODE_OS[nodePlatform]
+  return nodePlatform
+    ? nodePlatform[0].toUpperCase() + nodePlatform.slice(1)
+    : undefined
 }

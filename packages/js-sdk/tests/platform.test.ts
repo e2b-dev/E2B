@@ -35,6 +35,10 @@ test.each([
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_2) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15',
     { name: 'Safari', version: '17.2', os: 'OS X' },
   ],
+  [
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36',
+    { name: 'Chrome', version: '131.0.0.0', os: 'Linux' },
+  ],
 ])('parseUserAgent(%s)', (userAgent, expected) => {
   expect(parseUserAgent(userAgent)).toEqual(expected)
 })
@@ -44,9 +48,10 @@ test('parseUserAgent returns nothing for unknown user agents', () => {
   expect(parseUserAgent('Cloudflare-Workers')).toEqual({})
 })
 
-test('nodeOsFamily maps process.platform values', () => {
-  expect(nodeOsFamily('darwin')).toBe('OS X')
+test('nodeOsFamily capitalizes process.platform like the platform package', () => {
+  expect(nodeOsFamily('darwin')).toBe('Darwin')
   expect(nodeOsFamily('linux')).toBe('Linux')
-  expect(nodeOsFamily('win32')).toBe('Windows')
-  expect(nodeOsFamily('haiku')).toBeUndefined()
+  expect(nodeOsFamily('win32')).toBe('Win32')
+  expect(nodeOsFamily('freebsd')).toBe('Freebsd')
+  expect(nodeOsFamily('')).toBeUndefined()
 })
