@@ -539,6 +539,8 @@ class Volume(ClientFactory):
         :param opts: Connection options
 
         :return: File content as a string
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
         ...
 
@@ -559,6 +561,8 @@ class Volume(ClientFactory):
         :param opts: Connection options
 
         :return: File content as bytes
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
         ...
 
@@ -585,6 +589,8 @@ class Volume(ClientFactory):
         :param opts: Connection options
 
         :return: Iterator over the file content in byte chunks
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
         ...
 
