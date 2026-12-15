@@ -17,55 +17,75 @@ export async function spawnConnectedTerminal(
   sandbox: e2b.Sandbox,
   opts: TerminalOpts = {}
 ) {
-  // Clear local terminal emulator before starting terminal
-  // process.stdout.write('\x1b[2J\x1b[0f')
-
-  process.stdin.setRawMode(true)
-  process.stdout.setEncoding('utf-8')
-
-  const terminalSession = await sandbox.pty.create({
-    onData: (data) => {
-      process.stdout.write(data)
-    },
-    ...getStdoutSize(),
-    timeoutMs: 0,
-    ...(opts.user !== undefined ? { user: opts.user } : {}),
-    ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}),
-    ...(opts.envs !== undefined ? { envs: opts.envs } : {}),
-  })
-
-  const openInput = () =>
-    sandbox.pty.streamInput(terminalSession.pid, { timeoutMs: 0 })
-  let input = openInput()
-  let closed = false
-  let inputErrorReported = false
-
-  const resizeListener = () =>
-    sandbox.pty.resize(terminalSession.pid, getStdoutSize())
-  const sendInput = (data: Buffer, retried = false): void => {
-    const handle = input
-    handle.send(data).then(
-      () => {
-        inputErrorReported = false
-      },
-      (err) => {
-        if (closed) return
-        if (input === handle) input = openInput()
-        if (!retried) return sendInput(data, true)
-        if (inputErrorReported) {
-          return
-        }
-        inputErrorReported = true
-        console.error('Error sending input:', err)
-      }
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error(
+      'e2b sandbox connect requires an interactive terminal with TTY stdin and stdout.'
     )
   }
-  const stdinListener = (data: Buffer) => sendInput(data)
-  process.stdout.on('resize', resizeListener)
-  process.stdin.on('data', stdinListener)
 
-  // Wait for terminal session to finish
+  let closed = false
+  let rawModeEnabled = false
+  let input: Awaited<ReturnType<e2b.Sandbox['pty']['streamInput']>> | undefined
+  let removeListeners = () => {}
+
   try {
+    process.stdin.setRawMode(true)
+    rawModeEnabled = true
+    process.stdout.setEncoding('utf-8')
+
+    const terminalSession = await sandbox.pty.create({
+      onData: (data) => {
+        process.stdout.write(data)
+      },
+      ...getStdoutSize(),
+      timeoutMs: 0,
+      ...(opts.user !== undefined ? { user: opts.user } : {}),
+      ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}),
+      ...(opts.envs !== undefined ? { envs: opts.envs } : {}),
+    })
+
+    const openInput = () =>
+      sandbox.pty.streamInput(terminalSession.pid, { timeoutMs: 0 })
+    input = openInput()
+    let inputErrorReported = false
+
+    const resizeListener = () => {
+      sandbox.pty
+        .resize(terminalSession.pid, getStdoutSize())
+        .catch((err: unknown) => {
+          if (!closed) {
+            console.error('Error resizing terminal:', err)
+          }
+        })
+    }
+    const sendInput = (data: Buffer, retried = false): void => {
+      const handle = input
+      if (!handle) return
+      handle.send(data).then(
+        () => {
+          inputErrorReported = false
+        },
+        (err) => {
+          if (closed) return
+          if (input === handle) input = openInput()
+          if (!retried) return sendInput(data, true)
+          if (inputErrorReported) {
+            return
+          }
+          inputErrorReported = true
+          console.error('Error sending input:', err)
+        }
+      )
+    }
+    const stdinListener = (data: Buffer) => sendInput(data)
+    process.stdout.on('resize', resizeListener)
+    process.stdin.on('data', stdinListener)
+    removeListeners = () => {
+      process.stdout.off('resize', resizeListener)
+      process.stdin.off('data', stdinListener)
+    }
+
+    // Wait for terminal session to finish
     await terminalSession.wait()
   } catch (err: any) {
     if (err instanceof e2b.CommandExitError) {
@@ -81,10 +101,13 @@ export async function spawnConnectedTerminal(
   } finally {
     // Cleanup
     closed = true
-    process.stdout.write('\n')
-    process.stdout.off('resize', resizeListener)
-    process.stdin.off('data', stdinListener)
-    await input.close().catch(() => {})
-    process.stdin.setRawMode(false)
+    removeListeners()
+    if (rawModeEnabled) {
+      process.stdin.setRawMode(false)
+    }
+    if (input) {
+      process.stdout.write('\n')
+      await input.close().catch(() => {})
+    }
   }
 }
