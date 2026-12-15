@@ -900,7 +900,7 @@ export class TemplateBase
       args.push('--user')
     }
     if (packageList) {
-      args.push(...packageList)
+      args.push(...packageList.map(shellQuote))
     } else {
       args.push('.')
     }
@@ -927,7 +927,7 @@ export class TemplateBase
       args.push('--save-dev')
     }
     if (packageList) {
-      args.push(...packageList)
+      args.push(...packageList.map(shellQuote))
     }
 
     return this.runCmd(args.join(' '), {
@@ -952,7 +952,7 @@ export class TemplateBase
       args.push('--dev')
     }
     if (packageList) {
-      args.push(...packageList)
+      args.push(...packageList.map(shellQuote))
     }
 
     return this.runCmd(args.join(' '), {
@@ -968,9 +968,9 @@ export class TemplateBase
     return this.runCmd(
       [
         'apt-get update',
-        `DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes apt-get install -y ${options?.noInstallRecommends ? '--no-install-recommends ' : ''}${options?.fixMissing ? '--fix-missing ' : ''}${packageList.join(
-          ' '
-        )}`,
+        `DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes apt-get install -y ${options?.noInstallRecommends ? '--no-install-recommends ' : ''}${options?.fixMissing ? '--fix-missing ' : ''}${packageList
+          .map(shellQuote)
+          .join(' ')}`,
       ],
       { user: 'root' }
     )
@@ -985,9 +985,12 @@ export class TemplateBase
     }
 
     const serverList = Array.isArray(servers) ? servers : [servers]
-    return this.runCmd(`mcp-gateway pull ${serverList.join(' ')}`, {
-      user: 'root',
-    })
+    return this.runCmd(
+      `mcp-gateway pull ${serverList.map(shellQuote).join(' ')}`,
+      {
+        user: 'root',
+      }
+    )
   }
 
   gitClone(
