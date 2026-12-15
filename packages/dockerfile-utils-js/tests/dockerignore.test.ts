@@ -38,6 +38,19 @@ test('a parent match excludes everything under it', () => {
   assert.isFalse(matcher.matches('build/keep/file'))
 })
 
+test('re-including a parent directory includes paths under it', () => {
+  const matcher = new PatternMatcher(['**/*.log', '!logs'])
+  assert.isFalse(matcher.matches('logs/app.log'))
+  assert.isFalse(matcher.matches('logs/nested/app.log'))
+  assert.isTrue(matcher.matches('other/app.log'))
+})
+
+test('later patterns still apply after a parent re-inclusion', () => {
+  const matcher = new PatternMatcher(['*', '!a/b', '*'])
+  assert.isTrue(matcher.matches('a/b'))
+  assert.isTrue(matcher.matches('a/b/c'))
+})
+
 test('mayMatchUnder tells whether an excluded directory must be walked', () => {
   const matcher = new PatternMatcher(['*', '!src/lib/**', '!a/b/c'])
   assert.isTrue(matcher.mayMatchUnder('src'))

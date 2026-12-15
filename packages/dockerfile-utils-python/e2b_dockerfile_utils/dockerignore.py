@@ -214,33 +214,33 @@ class PatternMatcher:
 
     def matches(self, path: str) -> bool:
         """
-        Whether the path is excluded. Like BuildKit, the patterns are evaluated
-        on each parent directory first, and a pattern that matched a parent
-        directory also matches the paths under it.
+        Whether the path is excluded. Patterns are evaluated in order; a
+        pattern that matches the path or one of its parent directories matches
+        paths under that directory too.
 
         :param path: Slash-separated path relative to the context root
         :return: True if the path is excluded
         """
-        segments = self._to_slash(path).split("/")
-        parent_matched: List[bool] = []
+        file = self._to_slash(path)
+        segments = file.split("/")
+        parent_segments = segments[:-1]
+        has_parent = len(parent_segments) > 0 and not (
+            len(parent_segments) == 1 and parent_segments[0] == "."
+        )
         matched = False
-        for depth in range(1, len(segments) + 1):
-            current = "/".join(segments[:depth])
-            current_matched: List[bool] = []
-            matched = False
-            for i, pattern in enumerate(self._patterns):
-                match = bool(parent_matched) and parent_matched[i]
-                if not match:
-                    # An inclusion can't change an already matched path, and
-                    # an exclusion can't change a path that hasn't matched yet
-                    if pattern.exclusion != matched:
-                        current_matched.append(False)
-                        continue
-                    match = pattern.match(current)
-                current_matched.append(match)
-                if match:
-                    matched = not pattern.exclusion
-            parent_matched = current_matched
+        for pattern in self._patterns:
+            # An inclusion can't change an already matched path, and an
+            # exclusion can't change a path that hasn't matched yet
+            if pattern.exclusion != matched:
+                continue
+            match = pattern.match(file)
+            if not match and has_parent:
+                for depth in range(1, len(parent_segments) + 1):
+                    match = pattern.match("/".join(parent_segments[:depth]))
+                    if match:
+                        break
+            if match:
+                matched = not pattern.exclusion
         return matched
 
     def may_match_under(self, dir_path: str) -> bool:
