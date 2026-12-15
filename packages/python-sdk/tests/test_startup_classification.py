@@ -48,11 +48,30 @@ def test_config_and_template_failures_are_not_retried():
     ).category is StartupFailureCategory.TEMPLATE
 
 
-def test_httpx_timeout_is_classified_by_type_not_message():
+def test_httpx_connect_timeout_is_classified_by_type_not_message():
     # str(exc) == "timed out" contains neither "timeout" nor "connection".
-    result = classify_startup_failure(httpx.ReadTimeout("timed out"))
+    result = classify_startup_failure(httpx.ConnectTimeout("timed out"))
     assert result.category is StartupFailureCategory.NETWORK
     assert result.should_retry is True
+
+
+def test_read_timeout_is_never_replayed():
+    # The create POST may already have landed; replaying would leak a sandbox.
+    result = classify_startup_failure(httpx.ReadTimeout("timed out"))
+    assert result.category is StartupFailureCategory.NETWORK
+    assert result.should_retry is False
+
+
+def test_should_retry_false_vetoes_503():
+    result = classify_startup_failure(_StatusError(503, {"Should-Retry": "false"}))
+    assert result.should_retry is False
+
+
+def test_retry_after_controls_429_backoff():
+    result = classify_startup_failure(_StatusError(429, {"Retry-After": "30"}))
+    assert result.category is StartupFailureCategory.RATE_LIMIT
+    assert result.should_retry is True
+    assert result.backoff_seconds == 30.0
 
 
 @pytest.mark.parametrize(
