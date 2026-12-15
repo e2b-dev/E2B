@@ -1,4 +1,5 @@
 import sys
+import time
 from datetime import datetime
 
 import pytest
@@ -118,3 +119,34 @@ def test_writes_timer_line_only_on_a_tty(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert " Building " in out
     assert out.endswith("s\r")
+
+
+def test_timer_does_not_write_inside_a_log_line(monkeypatch):
+    class SlowStream:
+        def __init__(self):
+            self.writes = []
+
+        def isatty(self):
+            return True
+
+        def flush(self):
+            pass
+
+        def write(self, text):
+            self.writes.append(text)
+            if text.endswith(" hi"):
+                # Give the timer thread several intervals to write mid-line
+                time.sleep(0.5)
+            return len(text)
+
+    stream = SlowStream()
+    monkeypatch.setattr(sys, "stdout", stream)
+    logger = default_build_logger()
+    logger(LogEntryStart(timestamp=TIMESTAMP, message="start"))
+    try:
+        logger(entry("info"))
+    finally:
+        logger(LogEntryEnd(timestamp=TIMESTAMP, message="end"))
+
+    line = next(i for i, text in enumerate(stream.writes) if text.endswith(" hi"))
+    assert stream.writes[line + 1] == "\n"

@@ -154,10 +154,14 @@ class DefaultBuildLogger:
     __min_level: LogEntryLevel
     __color: bool
     __state: DefaultBuildLoggerInitialState
+    # The timer redraws from its own thread, and `print` writes the text and
+    # the line end separately, so both print paths share this lock
+    __print_lock: threading.Lock
 
     def __init__(self, min_level: Optional[LogEntryLevel] = None):
         self.__min_level = min_level if min_level is not None else DEFAULT_LEVEL
         self.__color = _color_enabled()
+        self.__print_lock = threading.Lock()
         self.__reset_initial_state()
 
     def logger(self, log):
@@ -175,7 +179,8 @@ class DefaultBuildLogger:
             return
 
         formatted_line = self.__format_log_line(log)
-        print(formatted_line, flush=True)
+        with self.__print_lock:
+            print(formatted_line, flush=True)
 
         # Redraw the timer line
         self.__update_timer()
@@ -226,11 +231,12 @@ class DefaultBuildLogger:
         self.__state["animation_frame"] += 1
         jumping_squares = self.__animate_status()
 
-        print(
-            f"{jumping_squares} Building {self.__format_timer_line()}",
-            end="\r",
-            flush=True,
-        )
+        with self.__print_lock:
+            print(
+                f"{jumping_squares} Building {self.__format_timer_line()}",
+                end="\r",
+                flush=True,
+            )
 
 
 def default_build_logger(
