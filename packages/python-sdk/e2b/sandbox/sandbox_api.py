@@ -397,7 +397,8 @@ class SandboxEgressProxyInfo(TypedDict):
 
 class SandboxNetworkOpts(TypedDict):
     """
-    Sandbox network configuration options.
+    Sandbox network configuration options. Unknown keys raise
+    :class:`InvalidArgumentException`.
     """
 
     allow_out: NotRequired[SandboxNetworkSelector]
@@ -548,6 +549,7 @@ class SandboxNetworkOpts(TypedDict):
 class SandboxNetworkUpdate(TypedDict, total=False):
     """
     Subset of :class:`SandboxNetworkOpts` accepted by ``Sandbox.update_network``.
+    Unknown keys raise :class:`InvalidArgumentException`.
     The update endpoint replaces all egress rules atomically — fields that are
     omitted are cleared on the server.
     """
@@ -753,7 +755,8 @@ class SandboxLifecycle(TypedDict):
     """
     Sandbox lifecycle configuration; defines post-timeout behavior and auto-resume
     settings. An omitted ``on_timeout`` defaults to ``"kill"``; an omitted
-    ``auto_resume`` leaves the choice to the API.
+    ``auto_resume`` leaves the choice to the API. Unknown keys raise
+    :class:`InvalidArgumentException`.
     """
 
     on_timeout: NotRequired[SandboxOnTimeout]
@@ -1094,6 +1097,16 @@ def _build_network_egress(
     return body
 
 
+def _reject_unknown_config_keys(
+    name: str, keys: Iterable[str], allowed_keys: Iterable[str]
+) -> None:
+    unknown = set(keys).difference(allowed_keys)
+    if unknown:
+        raise InvalidArgumentException(
+            f"{name} has unknown keys: {', '.join(sorted(map(str, unknown)))}."
+        )
+
+
 def build_network_config(
     network: Optional[SandboxNetworkOpts],
     iam: Optional[ClientSandboxIam] = None,
@@ -1105,6 +1118,8 @@ def build_network_config(
     """
     if network is None:
         return None
+
+    _reject_unknown_config_keys("network", network, SandboxNetworkOpts.__annotations__)
 
     token_names: List[str] = []
     if iam is not None and not isinstance(iam.tokens, Unset):
@@ -1196,6 +1211,11 @@ def build_lifecycle_config(
     override the default the API owns. ``auto_pause_memory`` is likewise left
     unset unless the caller chose ``mode``.
     """
+    if lifecycle is not None:
+        _reject_unknown_config_keys(
+            "lifecycle", lifecycle, SandboxLifecycle.__annotations__
+        )
+
     # on_timeout accepts a bare action or {"action", "mode"}; normalize.
     # Only the object form carries mode (or the deprecated keep_memory).
     on_timeout_raw = lifecycle.get("on_timeout") if lifecycle else None
@@ -1274,6 +1294,10 @@ def build_network_update_body(
     network: SandboxNetworkUpdate,
 ) -> SandboxNetworkUpdateConfig:
     """Resolve a :class:`SandboxNetworkUpdate` into the API client body."""
+    _reject_unknown_config_keys(
+        "network", network, SandboxNetworkUpdate.__annotations__
+    )
+
     egress = _build_network_egress(
         network, _build_transform_context([], validate=False)
     )

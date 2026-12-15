@@ -53,6 +53,25 @@ afterEach(() => {
   server.resetHandlers()
 })
 
+test('Sandbox.create rejects a misspelled network option before sending a request', async () => {
+  await expect(
+    Sandbox.create('base', {
+      apiKey: TEST_API_KEY,
+      network: { deny_out: ['0.0.0.0/0'] } as never,
+    })
+  ).rejects.toThrow(/deny_out/)
+  expect(lastCreateBody).toBeUndefined()
+})
+
+test('updateNetwork rejects create-only options before sending a request', async () => {
+  await expect(
+    Sandbox.updateNetwork(sandboxId, { allowPublicTraffic: false } as never, {
+      apiKey: TEST_API_KEY,
+    })
+  ).rejects.toThrow(/allowPublicTraffic/)
+  expect(lastUpdateBody).toBeUndefined()
+})
+
 test('Sandbox.create sends the egress proxy in the request body', async () => {
   await Sandbox.create('base', {
     apiKey: TEST_API_KEY,

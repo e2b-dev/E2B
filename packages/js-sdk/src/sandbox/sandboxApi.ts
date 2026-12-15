@@ -256,6 +256,7 @@ export type SandboxEgressProxyTLSInfo = {
   serverName?: string
 }
 
+/** Sandbox network options. Unknown keys throw {@link InvalidArgumentError}. */
 export type SandboxNetworkOpts = {
   /**
    * Allow outbound traffic from the sandbox to the specified addresses.
@@ -451,6 +452,7 @@ export type SandboxNetworkInfo = {
 
 /**
  * Subset of {@link SandboxNetworkOpts} accepted by {@link SandboxApi.updateNetwork}.
+ * Unknown keys throw {@link InvalidArgumentError}.
  * The update endpoint replaces all egress rules atomically — fields that are
  * omitted are cleared on the server.
  */
@@ -619,6 +621,7 @@ export type SandboxOnTimeout =
       action: 'kill'
     }
 
+/** Sandbox lifecycle options. Unknown keys throw {@link InvalidArgumentError}. */
 export type SandboxLifecycle = {
   /**
    * Action to take when sandbox timeout is reached. Accepts either `'pause'` /
@@ -1459,6 +1462,29 @@ type NetworkEgressBody = {
   rules?: Record<string, { transform?: SandboxNetworkTransform }[]>
 }
 
+const networkEgressKeys = [
+  'allowOut',
+  'denyOut',
+  'egressProxy',
+  'dnsServers',
+  'rules',
+] as const
+
+function rejectUnknownConfigKeys(
+  name: string,
+  config: object,
+  allowedKeys: readonly string[]
+): void {
+  const unknownKeys = Object.keys(config).filter(
+    (key) => !allowedKeys.includes(key)
+  )
+  if (unknownKeys.length > 0) {
+    throw new InvalidArgumentError(
+      `${name} has unknown keys: ${unknownKeys.sort().join(', ')}.`
+    )
+  }
+}
+
 function buildNetworkEgress(
   network: {
     allowOut?: SandboxNetworkSelector
@@ -1532,6 +1558,14 @@ function buildNetworkBody(
     return undefined
   }
 
+  rejectUnknownConfigKeys('network', network, [
+    ...networkEgressKeys,
+    'allowPublicTraffic',
+    'exposeLocalhostPorts',
+    'maskRequestHost',
+    'httpsPorts',
+  ] satisfies (keyof SandboxNetworkOpts)[])
+
   return {
     ...buildNetworkEgress(
       network,
@@ -1595,6 +1629,11 @@ function buildIamBody(
 function buildNetworkUpdateBody(
   network: SandboxNetworkUpdate
 ): components['schemas']['SandboxNetworkUpdateConfig'] {
+  rejectUnknownConfigKeys('network', network, [
+    ...networkEgressKeys,
+    'allowInternetAccess',
+  ] satisfies (keyof SandboxNetworkUpdate)[])
+
   return {
     ...buildNetworkEgress(
       network,
@@ -2127,6 +2166,14 @@ export class SandboxApi extends ClientFactory {
     opts?: SandboxOpts
   ) {
     const idempotencyKey = resolveIdempotencyKey(opts?.idempotencyKey)
+
+    if (opts?.lifecycle != null) {
+      rejectUnknownConfigKeys('lifecycle', opts.lifecycle, [
+        'onTimeout',
+        'autoResume',
+        'pausedRetentionMs',
+      ] satisfies (keyof SandboxLifecycle)[])
+    }
 
     // onTimeout accepts a bare action (`'pause'` / `'kill'`) or the object form
     // `{ action, mode }`. The discriminated union type forbids `mode` (and the

@@ -27,6 +27,16 @@ afterEach(() => {
   server.resetHandlers()
 })
 
+test('Sandbox.create rejects a misspelled lifecycle option before sending a request', async () => {
+  await expect(
+    Sandbox.create('base', {
+      apiKey: TEST_API_KEY,
+      lifecycle: { on_timeout: 'pause' } as never,
+    })
+  ).rejects.toThrow(/on_timeout/)
+  expect(lastCreateBody).toBeUndefined()
+})
+
 test('Sandbox.create omits autoPause when no lifecycle is configured', async () => {
   // An omitted lifecycle expresses no preference; autoPause: false would be
   // indistinguishable from an explicit 'kill' and would override the API default.
