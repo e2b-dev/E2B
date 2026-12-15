@@ -1,4 +1,5 @@
-import chalk from 'chalk'
+import util from 'node:util'
+
 import { stripAnsi } from '../utils'
 
 /**
@@ -57,15 +58,47 @@ const TIMER_UPDATE_INTERVAL_MS = 150
  */
 const DEFAULT_LEVEL: LogEntryLevel = 'info'
 
+type Style = Parameters<typeof util.styleText>[0]
+
 /**
- * Colored labels for each log level.
+ * Whether stdout should get colors. `styleText` already checks this on Node
+ * and Bun, but Deno's `styleText` colors every stream regardless.
  * @internal
  */
-const levels: Record<LogEntryLevel, string> = {
-  error: chalk.red('ERROR'),
-  warn: chalk.hex('#FF4400')('WARN '),
-  info: chalk.hex('#FF8800')('INFO '),
-  debug: chalk.gray('DEBUG'),
+function colorsEnabled(): boolean {
+  const forceColor = process.env.FORCE_COLOR
+  if (forceColor !== undefined && forceColor !== '') {
+    return forceColor !== '0' && forceColor !== 'false'
+  }
+  if (
+    process.env.NO_COLOR !== undefined ||
+    process.env.NODE_DISABLE_COLORS !== undefined
+  ) {
+    return false
+  }
+  return !!process.stdout.isTTY
+}
+
+/**
+ * Style `text` for stdout, leaving it plain when stdout has no color support.
+ * @internal
+ */
+function style(format: Style, text: string, colors: boolean): string {
+  if (!colors) {
+    return text
+  }
+  return util.styleText(format, text, { stream: process.stdout })
+}
+
+/**
+ * Label colors for each log level.
+ * @internal
+ */
+const levelStyles: Record<LogEntryLevel, Style> = {
+  error: 'red',
+  warn: 'redBright',
+  info: 'yellow',
+  debug: 'gray',
 }
 
 /**
@@ -87,10 +120,12 @@ interface DefaultBuildLoggerState {
 
 class DefaultBuildLogger {
   private minLevel: LogEntryLevel
+  private colors: boolean
   private state: DefaultBuildLoggerState
 
   constructor(minLevel?: LogEntryLevel) {
     this.minLevel = minLevel ?? DEFAULT_LEVEL
+    this.colors = colorsEnabled()
     this.state = this.getInitialState()
   }
 
@@ -143,17 +178,27 @@ class DefaultBuildLogger {
   private formatLogLine(line: LogEntry) {
     const timer = this.formatTimerLine().padEnd(5)
 
-    const timestamp = chalk.dim(
+    const timestamp = style(
+      'dim',
       line.timestamp.toLocaleTimeString(undefined, {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
-      })
+      }),
+      this.colors
     )
 
-    const level = levels[line.level] || levels[DEFAULT_LEVEL]
+    const levelName = levelStyles[line.level] ? line.level : DEFAULT_LEVEL
+    const level = style(
+      levelStyles[levelName],
+      levelName.toUpperCase().padEnd(5),
+      this.colors
+    )
 
-    const msg = line.message
+    // Bell, backspace, vertical tab, form feed and carriage return would let a
+    // message overwrite the timer, timestamp and level printed before it
+    // eslint-disable-next-line no-control-regex
+    const msg = line.message.replace(/[\x07\x08\x0b\x0c\r]/g, '')
 
     return `${timer} | ${timestamp} ${level} ${msg}`
   }
