@@ -5,6 +5,7 @@ import { parsePositiveIntEnv } from '../api/metadata'
 import {
   buildDispatchedFetch,
   createRuntimeFetch,
+  fetcherCacheKey,
   type UndiciModule,
 } from '../undici'
 
@@ -41,18 +42,11 @@ export function createEnvdFetchForRuntime(
   )
 }
 
-function fetcherKey(
-  proxy: string | undefined,
-  httpVersion: HttpVersion
-): string {
-  return `${httpVersion}:${proxy ?? ''}`
-}
-
 export function createEnvdFetch({
   proxy,
   httpVersion = DEFAULT_HTTP_VERSION,
 }: FetchOpts = {}): typeof fetch {
-  const key = fetcherKey(proxy, httpVersion)
+  const key = fetcherCacheKey(proxy, httpVersion)
 
   const cached = envdFetchers.get(key)
   if (cached) {
@@ -74,7 +68,7 @@ export function createEnvdRpcFetch({
   proxy,
   httpVersion = DEFAULT_HTTP_VERSION,
 }: FetchOpts = {}): typeof fetch {
-  const key = fetcherKey(proxy, httpVersion)
+  const key = fetcherCacheKey(proxy, httpVersion)
 
   const cached = envdRpcFetchers.get(key)
   if (cached) {
@@ -111,7 +105,7 @@ export function getEnvdRpcConnectionLimit(): number {
 export function createEnvdUploadFetch({
   proxy,
 }: Pick<FetchOpts, 'proxy'> = {}): typeof fetch {
-  const key = fetcherKey(proxy, '1.1')
+  const key = fetcherCacheKey(proxy, '1.1')
 
   const cached = envdUploadFetchers.get(key)
   if (cached) {

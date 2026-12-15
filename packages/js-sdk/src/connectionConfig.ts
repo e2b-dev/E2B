@@ -133,7 +133,9 @@ export interface ConnectionOpts {
    * Supported in Node.js (requires `undici`) and Bun. Throws an
    * {@link InvalidArgumentError} in unsupported runtimes (browser, Deno,
    * Cloudflare Workers, Vercel Edge) or when `undici` cannot be loaded on
-   * Node.js.
+   * Node.js. When omitted on Node.js (with `undici`), requests honor
+   * `HTTPS_PROXY`, `HTTP_PROXY`, and `NO_PROXY` (and their lowercase
+   * equivalents).
    *
    * @example 'http://user:pass@127.0.0.1:8080'
    */

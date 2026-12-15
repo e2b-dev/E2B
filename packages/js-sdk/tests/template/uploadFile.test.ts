@@ -310,6 +310,48 @@ describe('Template.build proxy handling', () => {
               e.auth === 'Basic dXNlcjpwYXNz'
           )
         ).toBe(true)
+
+        if (runtime === 'node') {
+          seenUploads.length = 0
+          proxyEvents.length = 0
+          const prevHttpProxy = process.env.HTTP_PROXY
+          const prevLowerHttpProxy = process.env.http_proxy
+          const prevNoProxy = process.env.NO_PROXY
+          const prevLowerNoProxy = process.env.no_proxy
+          process.env.HTTP_PROXY = `http://user:pass@127.0.0.1:${proxyPort}`
+          delete process.env.http_proxy
+          delete process.env.NO_PROXY
+          delete process.env.no_proxy
+          try {
+            await Template.build(template, 'proxy-test', {
+              apiKey: 'test-key',
+              apiUrl: 'http://api.invalid',
+              httpVersion: '1.1',
+            })
+
+            expect(seenUploads).toHaveLength(1)
+            expect(Number(seenUploads[0].contentLength)).toBe(
+              seenUploads[0].bodyLength
+            )
+            expect(seenUploads[0].bodyLength).toBeGreaterThan(0)
+            expect(
+              proxyEvents.some(
+                (e) =>
+                  e.target.includes('storage.invalid') &&
+                  e.auth === 'Basic dXNlcjpwYXNz'
+              )
+            ).toBe(true)
+          } finally {
+            if (prevHttpProxy === undefined) delete process.env.HTTP_PROXY
+            else process.env.HTTP_PROXY = prevHttpProxy
+            if (prevLowerHttpProxy === undefined) delete process.env.http_proxy
+            else process.env.http_proxy = prevLowerHttpProxy
+            if (prevNoProxy === undefined) delete process.env.NO_PROXY
+            else process.env.NO_PROXY = prevNoProxy
+            if (prevLowerNoProxy === undefined) delete process.env.no_proxy
+            else process.env.no_proxy = prevLowerNoProxy
+          }
+        }
       } finally {
         await new Promise<void>((resolve) => proxy.close(() => resolve()))
         await new Promise<void>((resolve) => origin.close(() => resolve()))

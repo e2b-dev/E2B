@@ -14,6 +14,45 @@ import {
   foreignRequestClasses,
 } from './foreignPlatformObjects'
 
+const PROXY_ENV_KEYS = [
+  'HTTP_PROXY',
+  'http_proxy',
+  'HTTPS_PROXY',
+  'https_proxy',
+  'NO_PROXY',
+  'no_proxy',
+] as const
+
+async function withProxyEnv<T>(
+  overrides: Partial<Record<(typeof PROXY_ENV_KEYS)[number], string>>,
+  fn: () => Promise<T>
+): Promise<T> {
+  const env = globalThis.process?.env
+  if (!env) {
+    return fn()
+  }
+  const previous = new Map<string, string | undefined>()
+  for (const key of PROXY_ENV_KEYS) {
+    previous.set(key, env[key])
+    if (overrides[key] !== undefined) {
+      env[key] = overrides[key]
+    } else {
+      delete env[key]
+    }
+  }
+  try {
+    return await fn()
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) {
+        delete env[key]
+      } else {
+        env[key] = value
+      }
+    }
+  }
+}
+
 test.each(['20.20.2', '22.18.0'])(
   'does not load undici on Node %s',
   async (v) => expect(await loadUndici(v)).toBeUndefined()
@@ -188,22 +227,24 @@ test.skipIf(runtime !== 'node')(
 
     vi.stubGlobal('Request', GlobalShimRequest)
     try {
-      const fetcher = await buildDispatchedFetch({
-        connections: 1,
-        loadUndici: async () => ({
-          ...undici,
-          // buildDispatchedFetch builds its own dispatcher; hand it the mock.
-          Agent: class {
-            constructor() {
-              return mockAgent
-            }
-          } as unknown as UndiciModule['Agent'],
-        }),
-      })
+      await withProxyEnv({}, async () => {
+        const fetcher = await buildDispatchedFetch({
+          connections: 1,
+          loadUndici: async () => ({
+            ...undici,
+            // buildDispatchedFetch builds its own dispatcher; hand it the mock.
+            Agent: class {
+              constructor() {
+                return mockAgent
+              }
+            } as unknown as UndiciModule['Agent'],
+          }),
+        })
 
-      const response = await fetcher(request)
-      expect(response.status).toBe(201)
-      expect(await response.text()).toBe('created')
+        const response = await fetcher(request)
+        expect(response.status).toBe(201)
+        expect(await response.text()).toBe('created')
+      })
     } finally {
       vi.unstubAllGlobals()
       mockAgent.assertNoPendingInterceptors()
@@ -257,6 +298,7 @@ function fakeUndiciWithDispatchers(responses: Array<() => Promise<Response>>) {
 
   const undici = {
     Agent,
+    EnvHttpProxyAgent: class extends Agent {},
     ProxyAgent: class extends Agent {},
     fetch: (_input: unknown, init?: { dispatcher?: unknown }) => {
       dispatched.push(init?.dispatcher)
@@ -274,17 +316,21 @@ test('retires the dispatcher once after its HTTP/2 session is poisoned', async (
     () => Promise.resolve(new Response('ok')),
   ])
 
-  const fetcher = await buildDispatchedFetch({
-    connections: 1,
-    loadUndici: () => Promise.resolve(undici),
-  })
+  const fetcher = await withProxyEnv({}, () =>
+    buildDispatchedFetch({
+      connections: 1,
+      loadUndici: () => Promise.resolve(undici),
+    })
+  )
 
   // Two requests in flight on the same poisoned session: both fail, the
   // dispatcher is replaced once, and the replacement is not closed in turn.
-  const results = await Promise.allSettled([
-    fetcher('https://example.com/a'),
-    fetcher('https://example.com/b'),
-  ])
+  const results = await withProxyEnv({}, () =>
+    Promise.allSettled([
+      fetcher('https://example.com/a'),
+      fetcher('https://example.com/b'),
+    ])
+  )
   expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected'])
   expect(agents).toHaveLength(2)
   expect(agents[0].close).toHaveBeenCalledOnce()
@@ -386,6 +432,197 @@ test.skipIf(runtime !== 'bun')(
       ])
     } finally {
       server.stop()
+    }
+  }
+)
+
+test.skipIf(!globalThis.process?.env)(
+  'uses EnvHttpProxyAgent when proxy env vars are set and no explicit proxy is given',
+  async () => {
+    const directOptions: unknown[] = []
+    const envProxyOptions: unknown[] = []
+    const explicitProxyOptions: unknown[] = []
+    const dispatched: unknown[] = []
+
+    class Agent {
+      close = vi.fn(() => Promise.resolve())
+      constructor(options: unknown) {
+        directOptions.push(options)
+      }
+    }
+
+    class EnvHttpProxyAgent {
+      close = vi.fn(() => Promise.resolve())
+      constructor(options: unknown) {
+        envProxyOptions.push(options)
+      }
+    }
+
+    class ProxyAgent {
+      close = vi.fn(() => Promise.resolve())
+      constructor(options: unknown) {
+        explicitProxyOptions.push(options)
+      }
+    }
+
+    const fakeUndici = {
+      Agent,
+      EnvHttpProxyAgent,
+      ProxyAgent,
+      fetch: (_input: unknown, init?: { dispatcher?: unknown }) => {
+        dispatched.push(init?.dispatcher)
+        return Promise.resolve(new Response('ok'))
+      },
+    } as unknown as UndiciModule
+
+    await withProxyEnv({}, async () => {
+      const fetcher = await buildDispatchedFetch({
+        connections: 10,
+        loadUndici: async () => fakeUndici,
+      })
+      await fetcher('https://api.e2b.app/sandboxes')
+    })
+
+    await withProxyEnv({ HTTPS_PROXY: 'http://127.0.0.1:8080' }, async () => {
+      const fetcher = await buildDispatchedFetch({
+        connections: 25,
+        httpVersion: '1.1',
+        loadUndici: async () => fakeUndici,
+      })
+      await fetcher('https://api.e2b.app/sandboxes')
+    })
+
+    await withProxyEnv({ HTTPS_PROXY: 'http://127.0.0.1:8080' }, async () => {
+      const fetcher = await buildDispatchedFetch({
+        connections: 5,
+        proxy: 'http://127.0.0.1:9090',
+        loadUndici: async () => fakeUndici,
+      })
+      await fetcher('https://api.e2b.app/sandboxes')
+    })
+
+    expect(directOptions).toEqual([{ allowH2: true, connections: 10 }])
+    expect(envProxyOptions).toEqual([{ allowH2: false, connections: 25 }])
+    expect(explicitProxyOptions).toEqual([
+      {
+        uri: 'http://127.0.0.1:9090',
+        allowH2: true,
+        connections: 5,
+        proxyTunnel: true,
+      },
+    ])
+    expect(dispatched[0]).toBeInstanceOf(Agent)
+    expect(dispatched[1]).toBeInstanceOf(EnvHttpProxyAgent)
+    expect(dispatched[2]).toBeInstanceOf(ProxyAgent)
+  }
+)
+
+test.skipIf(runtime !== 'node')(
+  'routes Node requests through HTTPS_PROXY / HTTP_PROXY and honors NO_PROXY',
+  async () => {
+    const { createServer } = await import('node:http')
+
+    const originHits: string[] = []
+    const origin = createServer((req, res) => {
+      originHits.push(req.url ?? '')
+      res.writeHead(200, { 'content-type': 'text/plain' })
+      res.end('direct-origin')
+    })
+    await new Promise<void>((resolve) => origin.listen(0, '127.0.0.1', resolve))
+    const originPort = (origin.address() as { port: number }).port
+
+    const proxyEvents: Array<{
+      kind: 'http' | 'connect'
+      target: string
+      auth?: string
+    }> = []
+    const proxy = createServer((req, res) => {
+      proxyEvents.push({
+        kind: 'http',
+        target: req.url ?? '',
+        auth: req.headers['proxy-authorization'],
+      })
+      res.writeHead(200, { 'content-type': 'text/plain' })
+      res.end('via-http-proxy')
+    })
+    proxy.on('connect', (req, clientSocket) => {
+      proxyEvents.push({
+        kind: 'connect',
+        target: req.url ?? '',
+        auth: req.headers['proxy-authorization'],
+      })
+      clientSocket.write(
+        'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n'
+      )
+      clientSocket.end()
+    })
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+    const proxyPort = (proxy.address() as { port: number }).port
+    const proxyUrl = `http://user:pass@127.0.0.1:${proxyPort}`
+
+    try {
+      const undici = await loadUndici()
+      expect(undici).toBeDefined()
+
+      // 1. HTTPS_PROXY tunnels HTTPS requests via CONNECT with auth, while HTTP
+      // requests stay direct when HTTP_PROXY is unset.
+      await withProxyEnv({ HTTPS_PROXY: proxyUrl }, async () => {
+        const fetcher = await buildDispatchedFetch({
+          connections: 2,
+          loadUndici: async () => undici,
+        })
+
+        await expect(
+          fetcher('https://api.e2b.invalid/v2/sandboxes')
+        ).rejects.toThrow()
+        expect(proxyEvents).toEqual([
+          {
+            kind: 'connect',
+            target: 'api.e2b.invalid:443',
+            auth: 'Basic dXNlcjpwYXNz',
+          },
+        ])
+
+        const directRes = await fetcher(`http://127.0.0.1:${originPort}/ping`)
+        expect(await directRes.text()).toBe('direct-origin')
+        expect(originHits).toEqual(['/ping'])
+      })
+
+      // 2. HTTP_PROXY routes HTTP requests through the proxy, and NO_PROXY
+      // bypasses the proxy for matching hosts.
+      proxyEvents.length = 0
+      originHits.length = 0
+      await withProxyEnv(
+        { HTTP_PROXY: proxyUrl, NO_PROXY: '127.0.0.1' },
+        async () => {
+          const fetcher = await buildDispatchedFetch({
+            connections: 2,
+            loadUndici: async () => undici,
+          })
+
+          const proxiedRes = await fetcher(
+            'http://api.e2b.invalid/v2/sandboxes'
+          )
+          expect(await proxiedRes.text()).toBe('via-http-proxy')
+          expect(proxyEvents).toEqual([
+            {
+              kind: 'http',
+              target: 'http://api.e2b.invalid/v2/sandboxes',
+              auth: 'Basic dXNlcjpwYXNz',
+            },
+          ])
+
+          const bypassedRes = await fetcher(
+            `http://127.0.0.1:${originPort}/bypass`
+          )
+          expect(await bypassedRes.text()).toBe('direct-origin')
+          expect(originHits).toEqual(['/bypass'])
+          expect(proxyEvents).toHaveLength(1)
+        }
+      )
+    } finally {
+      await new Promise<void>((resolve) => proxy.close(() => resolve()))
+      await new Promise<void>((resolve) => origin.close(() => resolve()))
     }
   }
 )

@@ -4,6 +4,7 @@ import { parsePositiveIntEnv } from './metadata'
 import {
   buildDispatchedFetch,
   createRuntimeFetch,
+  fetcherCacheKey,
   type UndiciModule,
 } from '../undici'
 
@@ -22,7 +23,7 @@ export function createApiFetch({
   proxy,
   httpVersion = DEFAULT_HTTP_VERSION,
 }: FetchOpts = {}): typeof fetch {
-  const key = `${httpVersion}:${proxy ?? ''}`
+  const key = fetcherCacheKey(proxy, httpVersion)
 
   const cached = apiFetchers.get(key)
   if (cached) {
