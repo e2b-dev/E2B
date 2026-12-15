@@ -138,13 +138,16 @@ class VolumeConnectionConfig:
         if headers is not None:
             req_headers.update(headers)
 
+        resolved_timeout = self.get_request_timeout(request_timeout)
+        serialized_timeout = 0 if resolved_timeout is None else resolved_timeout
+
         return dict(
             VolumeApiParams(
                 domain=domain if domain is not None else self.domain,
                 debug=debug if debug is not None else self.debug,
                 token=token if token is not None else self.token,
                 api_url=api_url if api_url is not None else self.api_url,
-                request_timeout=self.get_request_timeout(request_timeout),
+                request_timeout=serialized_timeout,
                 headers=req_headers,
                 proxy=proxy if proxy is not None else self.proxy,
                 http_version=(

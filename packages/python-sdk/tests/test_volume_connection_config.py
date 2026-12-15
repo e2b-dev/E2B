@@ -85,3 +85,11 @@ def test_volume_request_timeout_in_args():
 def test_volume_request_timeout_zero_disables_timeout():
     config = VolumeConnectionConfig(request_timeout=0)
     assert config.request_timeout is None
+
+
+def test_volume_request_timeout_zero_survives_api_params_round_trip():
+    config = VolumeConnectionConfig(token="vol-token", request_timeout=0)
+    params = config.get_api_params()
+    assert params["request_timeout"] == 0
+    rebuilt = VolumeConnectionConfig(**params)
+    assert rebuilt.request_timeout is None
