@@ -17,40 +17,52 @@ type UndiciAgentOptions = {
   connections?: number
 }
 
+type UndiciEnvProxyAgentOptions = UndiciAgentOptions & {
+  httpProxy?: string
+  httpsProxy?: string
+}
+
 export type UndiciModule = {
   Agent: new (options: UndiciAgentOptions) => UndiciDispatcher
-  EnvHttpProxyAgent?: new (options: UndiciAgentOptions) => UndiciDispatcher
+  EnvHttpProxyAgent?: new (
+    options: UndiciEnvProxyAgentOptions
+  ) => UndiciDispatcher
   ProxyAgent: new (
     options: UndiciAgentOptions & { uri: string; proxyTunnel: true }
   ) => UndiciDispatcher
   fetch: unknown
 }
 
-function getEnvProxyValues(): { httpProxy: string; httpsProxy: string } {
+export type EnvProxyConfig = {
+  httpProxy: string
+  httpsProxy: string
+}
+
+export function getEnvProxyConfig(): EnvProxyConfig {
   const env = globalThis.process?.env
   if (!env) {
     return { httpProxy: '', httpsProxy: '' }
   }
   return {
-    httpProxy: env.http_proxy ?? env.HTTP_PROXY ?? '',
-    httpsProxy: env.https_proxy ?? env.HTTPS_PROXY ?? '',
+    httpProxy: env.http_proxy || env.HTTP_PROXY || '',
+    httpsProxy: env.https_proxy || env.HTTPS_PROXY || '',
   }
 }
 
 export function hasEnvProxy(): boolean {
-  const { httpProxy, httpsProxy } = getEnvProxyValues()
+  const { httpProxy, httpsProxy } = getEnvProxyConfig()
   return Boolean(httpProxy || httpsProxy)
 }
 
 export function fetcherCacheKey(
   proxy: string | undefined,
-  httpVersion: HttpVersion
+  httpVersion: HttpVersion,
+  envProxy: EnvProxyConfig = getEnvProxyConfig()
 ): string {
   if (proxy) {
     return `${httpVersion}:proxy:${proxy}`
   }
-  const { httpProxy, httpsProxy } = getEnvProxyValues()
-  return `${httpVersion}:env:${httpProxy}\0${httpsProxy}`
+  return `${httpVersion}:env:${envProxy.httpProxy}\0${envProxy.httpsProxy}`
 }
 
 // Node's HTTP/2 client charges queued request-body bytes against a per-session
@@ -170,6 +182,7 @@ export function createRuntimeFetch(
 export async function buildDispatchedFetch(options: {
   connections: number
   proxy?: string
+  envProxy?: EnvProxyConfig
   httpVersion?: HttpVersion
   loadUndici?: () => Promise<UndiciModule | undefined>
 }): Promise<typeof fetch> {
@@ -190,6 +203,7 @@ export async function buildDispatchedFetch(options: {
     allowH2: (options.httpVersion ?? DEFAULT_HTTP_VERSION) === '2',
     connections: options.connections,
   }
+  const envProxy = options.envProxy ?? getEnvProxyConfig()
   const createDispatcher = () => {
     if (options.proxy) {
       return new ProxyAgent({
@@ -198,8 +212,12 @@ export async function buildDispatchedFetch(options: {
         proxyTunnel: true,
       })
     }
-    if (EnvHttpProxyAgent && hasEnvProxy()) {
-      return new EnvHttpProxyAgent(agentOptions)
+    if (EnvHttpProxyAgent && (envProxy.httpProxy || envProxy.httpsProxy)) {
+      return new EnvHttpProxyAgent({
+        ...agentOptions,
+        httpProxy: envProxy.httpProxy,
+        httpsProxy: envProxy.httpsProxy,
+      })
     }
     return new Agent(agentOptions)
   }

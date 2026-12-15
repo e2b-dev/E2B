@@ -138,182 +138,202 @@ describe('Template.build proxy handling', () => {
     await rm(testDir, { recursive: true, force: true })
   })
 
+  async function withTemplateBuildProxyServers(
+    fn: (ctx: {
+      proxyPort: number
+      seenUploads: Array<{
+        contentLength: string | undefined
+        bodyLength: number
+      }>
+      proxyEvents: Array<{ target: string; auth: string | undefined }>
+    }) => Promise<void>
+  ): Promise<void> {
+    const seenUploads: Array<{
+      contentLength: string | undefined
+      bodyLength: number
+    }> = []
+    const proxyEvents: Array<{ target: string; auth: string | undefined }> = []
+
+    // Origin server serving both the control-plane API and the presigned
+    // upload URL.
+    const origin = createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://origin.invalid')
+      if (req.method === 'POST' && url.pathname === '/v3/templates') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(
+          JSON.stringify({
+            templateID: 'tpl-1',
+            buildID: 'bld-1',
+            aliases: ['proxy-test'],
+            names: ['proxy-test'],
+            tags: ['default'],
+          })
+        )
+        return
+      }
+      if (
+        req.method === 'GET' &&
+        url.pathname.startsWith('/templates/tpl-1/files/')
+      ) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(
+          JSON.stringify({
+            present: false,
+            url: 'http://storage.invalid/upload',
+          })
+        )
+        return
+      }
+      if (req.method === 'PUT' && url.pathname === '/upload') {
+        let bodyLength = 0
+        req.on('data', (chunk: Buffer) => {
+          bodyLength += chunk.length
+        })
+        req.on('end', () => {
+          seenUploads.push({
+            contentLength: req.headers['content-length'],
+            bodyLength,
+          })
+          res.writeHead(200)
+          res.end()
+        })
+        return
+      }
+      if (
+        req.method === 'POST' &&
+        url.pathname === '/v2/templates/tpl-1/builds/bld-1'
+      ) {
+        res.writeHead(202)
+        res.end()
+        return
+      }
+      if (
+        req.method === 'GET' &&
+        url.pathname === '/templates/tpl-1/builds/bld-1/status'
+      ) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(
+          JSON.stringify({
+            templateID: 'tpl-1',
+            buildID: 'bld-1',
+            status: 'ready',
+            logs: [],
+            logEntries: [],
+          })
+        )
+        return
+      }
+      res.writeHead(404)
+      res.end()
+    })
+    await new Promise<void>((resolve) => origin.listen(0, '127.0.0.1', resolve))
+    const originPort = (origin.address() as AddressInfo).port
+
+    // Local HTTP proxy supporting both CONNECT tunneling (Node/undici
+    // ProxyAgent with proxyTunnel: true) and absolute-URI forwarding (Bun
+    // fetch proxy / EnvHttpProxyAgent), routing everything to `origin`.
+    const proxy = createServer((req, res) => {
+      proxyEvents.push({
+        target: req.url ?? '',
+        auth: req.headers['proxy-authorization'],
+      })
+      const targetUrl = new URL(req.url ?? '/')
+      const forwardHeaders: Record<string, string | string[]> = {}
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (
+          v === undefined ||
+          k.toLowerCase() === 'host' ||
+          k.toLowerCase() === 'proxy-authorization' ||
+          k.toLowerCase() === 'proxy-connection'
+        ) {
+          continue
+        }
+        forwardHeaders[k] = v
+      }
+      const upstream = httpRequest(
+        {
+          hostname: '127.0.0.1',
+          port: originPort,
+          method: req.method,
+          path: `${targetUrl.pathname}${targetUrl.search}`,
+          headers: forwardHeaders,
+        },
+        (upstreamRes) => {
+          res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers)
+          upstreamRes.pipe(res)
+        }
+      )
+      upstream.on('error', () => {
+        res.writeHead(502)
+        res.end()
+      })
+      req.pipe(upstream)
+    })
+    proxy.on('connect', (req, clientSocket, head) => {
+      proxyEvents.push({
+        target: req.url ?? '',
+        auth: req.headers['proxy-authorization'],
+      })
+      const upstream = connect(originPort, '127.0.0.1', () => {
+        clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+        if (head.length > 0) {
+          upstream.write(head)
+        }
+        upstream.pipe(clientSocket)
+        clientSocket.pipe(upstream)
+      })
+      upstream.on('error', () => clientSocket.destroy())
+      clientSocket.on('error', () => upstream.destroy())
+    })
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+    const proxyPort = (proxy.address() as AddressInfo).port
+
+    try {
+      await fn({ proxyPort, seenUploads, proxyEvents })
+    } finally {
+      await new Promise<void>((resolve) => proxy.close(() => resolve()))
+      await new Promise<void>((resolve) => origin.close(() => resolve()))
+    }
+  }
+
   test.skipIf(runtime !== 'node' && runtime !== 'bun')(
     'routes Template.build file uploads through the configured proxy',
     async () => {
-      const seenUploads: Array<{
-        contentLength: string | undefined
-        bodyLength: number
-      }> = []
-      const proxyEvents: Array<{ target: string; auth: string | undefined }> =
-        []
+      await withTemplateBuildProxyServers(
+        async ({ proxyPort, seenUploads, proxyEvents }) => {
+          const template = Template({ fileContextPath: testDir })
+            .fromBaseImage()
+            .copy('*.txt', '/app/')
 
-      // Origin server serving both the control-plane API and the presigned
-      // upload URL.
-      const origin = createServer((req, res) => {
-        const url = new URL(req.url ?? '/', 'http://origin.invalid')
-        if (req.method === 'POST' && url.pathname === '/v3/templates') {
-          res.writeHead(200, { 'content-type': 'application/json' })
-          res.end(
-            JSON.stringify({
-              templateID: 'tpl-1',
-              buildID: 'bld-1',
-              aliases: ['proxy-test'],
-              names: ['proxy-test'],
-              tags: ['default'],
-            })
-          )
-          return
-        }
-        if (
-          req.method === 'GET' &&
-          url.pathname.startsWith('/templates/tpl-1/files/')
-        ) {
-          res.writeHead(200, { 'content-type': 'application/json' })
-          res.end(
-            JSON.stringify({
-              present: false,
-              url: 'http://storage.invalid/upload',
-            })
-          )
-          return
-        }
-        if (req.method === 'PUT' && url.pathname === '/upload') {
-          let bodyLength = 0
-          req.on('data', (chunk: Buffer) => {
-            bodyLength += chunk.length
+          await Template.build(template, 'proxy-test', {
+            apiKey: 'test-key',
+            apiUrl: 'http://api.invalid',
+            proxy: `http://user:pass@127.0.0.1:${proxyPort}`,
+            httpVersion: '1.1',
           })
-          req.on('end', () => {
-            seenUploads.push({
-              contentLength: req.headers['content-length'],
-              bodyLength,
-            })
-            res.writeHead(200)
-            res.end()
-          })
-          return
-        }
-        if (
-          req.method === 'POST' &&
-          url.pathname === '/v2/templates/tpl-1/builds/bld-1'
-        ) {
-          res.writeHead(202)
-          res.end()
-          return
-        }
-        if (
-          req.method === 'GET' &&
-          url.pathname === '/templates/tpl-1/builds/bld-1/status'
-        ) {
-          res.writeHead(200, { 'content-type': 'application/json' })
-          res.end(
-            JSON.stringify({
-              templateID: 'tpl-1',
-              buildID: 'bld-1',
-              status: 'ready',
-              logs: [],
-              logEntries: [],
-            })
+
+          expect(seenUploads).toHaveLength(1)
+          expect(Number(seenUploads[0].contentLength)).toBe(
+            seenUploads[0].bodyLength
           )
-          return
+          expect(seenUploads[0].bodyLength).toBeGreaterThan(0)
+          expect(
+            proxyEvents.some(
+              (e) =>
+                e.target.includes('storage.invalid') &&
+                e.auth === 'Basic dXNlcjpwYXNz'
+            )
+          ).toBe(true)
         }
-        res.writeHead(404)
-        res.end()
-      })
-      await new Promise<void>((resolve) =>
-        origin.listen(0, '127.0.0.1', resolve)
       )
-      const originPort = (origin.address() as AddressInfo).port
+    }
+  )
 
-      // Local HTTP proxy supporting both CONNECT tunneling (Node/undici
-      // ProxyAgent with proxyTunnel: true) and absolute-URI forwarding (Bun
-      // fetch proxy), routing everything to `origin`.
-      const proxy = createServer((req, res) => {
-        proxyEvents.push({
-          target: req.url ?? '',
-          auth: req.headers['proxy-authorization'],
-        })
-        const targetUrl = new URL(req.url ?? '/')
-        const forwardHeaders: Record<string, string | string[]> = {}
-        for (const [k, v] of Object.entries(req.headers)) {
-          if (
-            v === undefined ||
-            k.toLowerCase() === 'host' ||
-            k.toLowerCase() === 'proxy-authorization' ||
-            k.toLowerCase() === 'proxy-connection'
-          ) {
-            continue
-          }
-          forwardHeaders[k] = v
-        }
-        const upstream = httpRequest(
-          {
-            hostname: '127.0.0.1',
-            port: originPort,
-            method: req.method,
-            path: `${targetUrl.pathname}${targetUrl.search}`,
-            headers: forwardHeaders,
-          },
-          (upstreamRes) => {
-            res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers)
-            upstreamRes.pipe(res)
-          }
-        )
-        upstream.on('error', () => {
-          res.writeHead(502)
-          res.end()
-        })
-        req.pipe(upstream)
-      })
-      proxy.on('connect', (req, clientSocket, head) => {
-        proxyEvents.push({
-          target: req.url ?? '',
-          auth: req.headers['proxy-authorization'],
-        })
-        const upstream = connect(originPort, '127.0.0.1', () => {
-          clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
-          if (head.length > 0) {
-            upstream.write(head)
-          }
-          upstream.pipe(clientSocket)
-          clientSocket.pipe(upstream)
-        })
-        upstream.on('error', () => clientSocket.destroy())
-        clientSocket.on('error', () => upstream.destroy())
-      })
-      await new Promise<void>((resolve) =>
-        proxy.listen(0, '127.0.0.1', resolve)
-      )
-      const proxyPort = (proxy.address() as AddressInfo).port
-
-      try {
-        const template = Template({ fileContextPath: testDir })
-          .fromBaseImage()
-          .copy('*.txt', '/app/')
-
-        await Template.build(template, 'proxy-test', {
-          apiKey: 'test-key',
-          apiUrl: 'http://api.invalid',
-          proxy: `http://user:pass@127.0.0.1:${proxyPort}`,
-          httpVersion: '1.1',
-        })
-
-        expect(seenUploads).toHaveLength(1)
-        expect(Number(seenUploads[0].contentLength)).toBe(
-          seenUploads[0].bodyLength
-        )
-        expect(seenUploads[0].bodyLength).toBeGreaterThan(0)
-        expect(
-          proxyEvents.some(
-            (e) =>
-              e.target.includes('storage.invalid') &&
-              e.auth === 'Basic dXNlcjpwYXNz'
-          )
-        ).toBe(true)
-
-        if (runtime === 'node') {
-          seenUploads.length = 0
-          proxyEvents.length = 0
+  test.skipIf(runtime !== 'node')(
+    'routes Template.build file uploads through HTTP_PROXY when proxy is omitted',
+    async () => {
+      await withTemplateBuildProxyServers(
+        async ({ proxyPort, seenUploads, proxyEvents }) => {
           const prevHttpProxy = process.env.HTTP_PROXY
           const prevLowerHttpProxy = process.env.http_proxy
           const prevNoProxy = process.env.NO_PROXY
@@ -323,6 +343,10 @@ describe('Template.build proxy handling', () => {
           delete process.env.NO_PROXY
           delete process.env.no_proxy
           try {
+            const template = Template({ fileContextPath: testDir })
+              .fromBaseImage()
+              .copy('*.txt', '/app/')
+
             await Template.build(template, 'proxy-test', {
               apiKey: 'test-key',
               apiUrl: 'http://api.invalid',
@@ -352,10 +376,7 @@ describe('Template.build proxy handling', () => {
             else process.env.no_proxy = prevLowerNoProxy
           }
         }
-      } finally {
-        await new Promise<void>((resolve) => proxy.close(() => resolve()))
-        await new Promise<void>((resolve) => origin.close(() => resolve()))
-      }
+      )
     }
   )
 

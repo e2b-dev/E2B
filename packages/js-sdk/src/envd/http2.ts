@@ -6,12 +6,15 @@ import {
   buildDispatchedFetch,
   createRuntimeFetch,
   fetcherCacheKey,
+  getEnvProxyConfig,
+  type EnvProxyConfig,
   type UndiciModule,
 } from '../undici'
 
 type EnvdFetchOptions = {
   connectionLimit?: number
   proxy?: string
+  envProxy?: EnvProxyConfig
   httpVersion?: HttpVersion
   loadUndici?: () => Promise<UndiciModule | undefined>
 }
@@ -35,6 +38,7 @@ export function createEnvdFetchForRuntime(
       buildDispatchedFetch({
         connections: options.connectionLimit ?? DEFAULT_ENVD_CONNECTION_LIMIT,
         proxy: options.proxy,
+        envProxy: options.envProxy,
         httpVersion: options.httpVersion,
         loadUndici: options.loadUndici,
       }),
@@ -46,7 +50,8 @@ export function createEnvdFetch({
   proxy,
   httpVersion = DEFAULT_HTTP_VERSION,
 }: FetchOpts = {}): typeof fetch {
-  const key = fetcherCacheKey(proxy, httpVersion)
+  const envProxy = proxy ? undefined : getEnvProxyConfig()
+  const key = fetcherCacheKey(proxy, httpVersion, envProxy)
 
   const cached = envdFetchers.get(key)
   if (cached) {
@@ -57,6 +62,7 @@ export function createEnvdFetch({
   // to h1, this favors connection pressure over per-sandbox throughput.
   const envdFetch = createEnvdFetchForRuntime(runtime, {
     proxy,
+    envProxy,
     httpVersion,
   })
   envdFetchers.set(key, envdFetch)
@@ -68,7 +74,8 @@ export function createEnvdRpcFetch({
   proxy,
   httpVersion = DEFAULT_HTTP_VERSION,
 }: FetchOpts = {}): typeof fetch {
-  const key = fetcherCacheKey(proxy, httpVersion)
+  const envProxy = proxy ? undefined : getEnvProxyConfig()
+  const key = fetcherCacheKey(proxy, httpVersion, envProxy)
 
   const cached = envdRpcFetchers.get(key)
   if (cached) {
@@ -78,6 +85,7 @@ export function createEnvdRpcFetch({
   const envdRpcFetch = createEnvdFetchForRuntime(runtime, {
     connectionLimit: getEnvdRpcConnectionLimit(),
     proxy,
+    envProxy,
     httpVersion,
   })
   envdRpcFetchers.set(key, envdRpcFetch)
@@ -105,7 +113,8 @@ export function getEnvdRpcConnectionLimit(): number {
 export function createEnvdUploadFetch({
   proxy,
 }: Pick<FetchOpts, 'proxy'> = {}): typeof fetch {
-  const key = fetcherCacheKey(proxy, '1.1')
+  const envProxy = proxy ? undefined : getEnvProxyConfig()
+  const key = fetcherCacheKey(proxy, '1.1', envProxy)
 
   const cached = envdUploadFetchers.get(key)
   if (cached) {
@@ -115,6 +124,7 @@ export function createEnvdUploadFetch({
   const envdUploadFetch = createEnvdFetchForRuntime(runtime, {
     connectionLimit: getEnvdUploadConnectionLimit(),
     proxy,
+    envProxy,
     httpVersion: '1.1',
   })
   envdUploadFetchers.set(key, envdUploadFetch)

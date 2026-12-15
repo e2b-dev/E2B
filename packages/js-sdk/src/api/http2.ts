@@ -5,6 +5,8 @@ import {
   buildDispatchedFetch,
   createRuntimeFetch,
   fetcherCacheKey,
+  getEnvProxyConfig,
+  type EnvProxyConfig,
   type UndiciModule,
 } from '../undici'
 
@@ -23,14 +25,19 @@ export function createApiFetch({
   proxy,
   httpVersion = DEFAULT_HTTP_VERSION,
 }: FetchOpts = {}): typeof fetch {
-  const key = fetcherCacheKey(proxy, httpVersion)
+  const envProxy = proxy ? undefined : getEnvProxyConfig()
+  const key = fetcherCacheKey(proxy, httpVersion, envProxy)
 
   const cached = apiFetchers.get(key)
   if (cached) {
     return cached
   }
 
-  const apiFetch = createApiFetchForRuntime(runtime, { proxy, httpVersion })
+  const apiFetch = createApiFetchForRuntime(runtime, {
+    proxy,
+    envProxy,
+    httpVersion,
+  })
   apiFetchers.set(key, apiFetch)
 
   return apiFetch
@@ -41,6 +48,7 @@ export function createApiFetchForRuntime(
   options: {
     connectionLimit?: number
     proxy?: string
+    envProxy?: EnvProxyConfig
     httpVersion?: HttpVersion
     loadUndici?: () => Promise<UndiciModule | undefined>
   } = {}
@@ -53,6 +61,7 @@ export function createApiFetchForRuntime(
       buildDispatchedFetch({
         connections: options.connectionLimit ?? getApiConnectionLimit(),
         proxy: options.proxy,
+        envProxy: options.envProxy,
         httpVersion: options.httpVersion,
         loadUndici: options.loadUndici,
       }),
