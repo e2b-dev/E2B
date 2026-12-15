@@ -1,7 +1,7 @@
 import asyncio
 from typing import cast
 
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 from e2b.connection_config import ConnectionConfig
 from protobuf import Oneof

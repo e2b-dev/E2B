@@ -1,6 +1,6 @@
 from typing import Callable, List, Optional
 
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 from e2b import SandboxException
 from e2b.connection_config import ConnectionConfig, Username

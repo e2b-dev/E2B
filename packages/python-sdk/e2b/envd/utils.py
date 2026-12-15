@@ -3,7 +3,7 @@
 import base64
 
 from typing import Optional, Union
-from packaging.version import Version
+from e2b.envd.versions import Version
 from protobuf import Oneof
 
 from e2b.connection_config import Username, default_username

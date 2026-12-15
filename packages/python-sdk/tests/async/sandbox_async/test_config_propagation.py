@@ -1,7 +1,7 @@
 from unittest.mock import AsyncMock
 
 import pytest
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 from e2b import AsyncSandbox
 from e2b.api import SandboxCreateResponse
