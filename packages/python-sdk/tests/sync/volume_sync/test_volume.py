@@ -1,9 +1,10 @@
+import logging
 from http import HTTPStatus
 from uuid import uuid4
 
 import pytest
 
-from e2b import Volume
+from e2b import E2B, Volume
 from e2b.connection_config import ConnectionConfig
 from e2b.exceptions import NotFoundException, VolumeNotFoundException
 from e2b.api.client.models.volume_and_token import VolumeAndToken
@@ -201,6 +202,85 @@ def test_connect_propagates_byoc_domain():
     connected = Volume.connect(created.volume_id)
     assert connected._domain == byoc_domain
     assert connected._get_volume_config().domain == byoc_domain
+
+
+def test_create_volume_preserves_connection_options_for_content_calls():
+    logger = logging.getLogger("test-volume")
+    vol = Volume.create(
+        "configured-volume",
+        api_url="http://127.0.0.1:9999",
+        headers={"X-Custom": "value"},
+        request_timeout=12.5,
+        logger=logger,
+    )
+
+    config = vol._get_volume_config()
+    assert config.api_url == "http://127.0.0.1:9999"
+    assert config.headers["X-Custom"] == "value"
+    assert config.request_timeout == 12.5
+    assert config.logger is logger
+
+
+def test_create_volume_preserves_disabled_request_timeout():
+    vol = Volume.create("no-timeout-volume", request_timeout=0)
+    assert vol._get_volume_config().request_timeout is None
+
+
+def test_connect_volume_preserves_connection_options():
+    created = Volume.create("connect-config-volume")
+    logger = logging.getLogger("test-connected-volume")
+    connected = Volume.connect(
+        created.volume_id,
+        api_url="http://127.0.0.1:9999",
+        headers={"X-Custom": "connected"},
+        request_timeout=7.5,
+        logger=logger,
+    )
+
+    config = connected._get_volume_config()
+    assert config.api_url == "http://127.0.0.1:9999"
+    assert config.headers["X-Custom"] == "connected"
+    assert config.request_timeout == 7.5
+    assert config.logger is logger
+
+
+def test_volume_per_call_options_override_instance():
+    logger = logging.getLogger("test-volume-override")
+    vol = Volume.create(
+        "override-volume",
+        api_url="http://127.0.0.1:8000",
+        headers={"X-Instance": "1"},
+        request_timeout=12.5,
+    )
+    config = vol._get_volume_config(
+        api_url="http://127.0.0.1:9000",
+        headers={"X-Call": "2"},
+        request_timeout=3.0,
+        logger=logger,
+    )
+    assert config.api_url == "http://127.0.0.1:9000"
+    assert config.headers["X-Instance"] == "1"
+    assert config.headers["X-Call"] == "2"
+    assert config.request_timeout == 3.0
+    assert config.logger is logger
+
+
+def test_bound_client_volume_keeps_connection_options():
+    logger = logging.getLogger("test-bound-volume")
+    client = E2B(
+        api_key="e2b_test",
+        api_url="http://127.0.0.1:7777",
+        headers={"X-Bound": "1"},
+        request_timeout=9.0,
+        logger=logger,
+    )
+    vol = client.Volume.create("bound-volume")
+
+    config = vol._get_volume_config()
+    assert config.api_url == "http://127.0.0.1:7777"
+    assert config.headers["X-Bound"] == "1"
+    assert config.request_timeout == 9.0
+    assert config.logger is logger
 
 
 def test_volume_full_lifecycle():

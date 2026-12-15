@@ -1,7 +1,9 @@
 import asyncio
+import logging
 
 from typing import (
     BinaryIO,
+    Dict,
     AsyncIterator,
     IO,
     List,
@@ -92,6 +94,10 @@ class AsyncVolume(ClientFactory):
         proxy: Optional[ProxyTypes] = None,
         *,
         http_version: Optional[HttpVersion] = None,
+        api_url: Optional[str] = None,
+        request_timeout: Optional[float] = None,
+        headers: Optional[Dict[str, str]] = None,
+        logger: Optional[logging.Logger] = None,
     ):
         self._volume_id = volume_id
         self._name = name
@@ -100,6 +106,10 @@ class AsyncVolume(ClientFactory):
         self._debug = debug
         self._proxy = proxy
         self._http_version = http_version
+        self._api_url = api_url
+        self._request_timeout = request_timeout
+        self._headers = dict(headers) if headers is not None else None
+        self._logger = logger
 
     @property
     def volume_id(self) -> str:
@@ -116,14 +126,28 @@ class AsyncVolume(ClientFactory):
     def _get_volume_config(
         self, **opts: Unpack[VolumeApiParams]
     ) -> VolumeConnectionConfig:
+        headers = self._headers
+        opts_headers = opts.get("headers")
+        if opts_headers:
+            headers = {**(headers or {}), **opts_headers}
         return VolumeConnectionConfig(
             domain=opts.get("domain") or self._domain,
             debug=opts.get("debug") if opts.get("debug") is not None else self._debug,
             token=opts.get("token") or self._token,
-            api_url=opts.get("api_url"),
-            request_timeout=opts.get("request_timeout"),
-            headers=opts.get("headers"),
-            logger=opts.get("logger"),
+            api_url=(
+                opts.get("api_url")
+                if opts.get("api_url") is not None
+                else self._api_url
+            ),
+            request_timeout=(
+                opts.get("request_timeout")
+                if opts.get("request_timeout") is not None
+                else self._request_timeout
+            ),
+            headers=headers,
+            logger=(
+                opts.get("logger") if opts.get("logger") is not None else self._logger
+            ),
             proxy=opts.get("proxy") if opts.get("proxy") is not None else self._proxy,
             http_version=(
                 opts.get("http_version")
@@ -141,7 +165,8 @@ class AsyncVolume(ClientFactory):
 
         :return: An AsyncVolume instance for the new volume
         """
-        config = ConnectionConfig(**cls._resolve_api_params(**opts))
+        resolved = cls._resolve_api_params(**opts)
+        config = ConnectionConfig(**resolved)
 
         api_client = get_core_api_client(config)
         res = await post_volumes.asyncio_detailed(
@@ -171,6 +196,12 @@ class AsyncVolume(ClientFactory):
             debug=config.debug,
             proxy=config.proxy,
             http_version=config.http_version,
+            api_url=resolved.get("api_url"),
+            request_timeout=(
+                0 if config.request_timeout is None else config.request_timeout
+            ),
+            headers=config.headers,
+            logger=config.logger,
         )
         return vol
 
@@ -183,8 +214,9 @@ class AsyncVolume(ClientFactory):
 
         :return: An AsyncVolume instance for the existing volume
         """
+        resolved = cls._resolve_api_params(**opts)
         info = await cls.get_info(volume_id, **opts)
-        config = ConnectionConfig(**cls._resolve_api_params(**opts))
+        config = ConnectionConfig(**resolved)
         return cls(
             volume_id=volume_id,
             name=info.name,
@@ -193,6 +225,12 @@ class AsyncVolume(ClientFactory):
             debug=config.debug,
             proxy=config.proxy,
             http_version=config.http_version,
+            api_url=resolved.get("api_url"),
+            request_timeout=(
+                0 if config.request_timeout is None else config.request_timeout
+            ),
+            headers=config.headers,
+            logger=config.logger,
         )
 
     @classmethod
