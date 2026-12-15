@@ -38,7 +38,7 @@ from e2b.sandbox_sync.filesystem.filesystem import Filesystem
 from e2b.sandbox_sync.git import Git
 from e2b.sandbox_sync.sandbox_api import SandboxApi, SandboxInfo
 from e2b.sandbox_sync.paginator import SnapshotPaginator
-from e2b.api.client.models import SandboxVolumeMount as SandboxVolumeMountAPI
+from e2b.api.fern.types import SandboxVolumeMount as SandboxVolumeMountAPI
 from e2b.volume.volume_sync import Volume
 
 logger = logging.getLogger(__name__)

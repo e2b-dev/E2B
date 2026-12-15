@@ -1,43 +1,28 @@
-from types import SimpleNamespace
 from typing import Any, Dict, Optional, cast
-from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from control_plane_mock import mock_control_plane
 from e2b import AsyncSandbox, Sandbox
-from e2b.api.client.api.sandboxes import post_v2_sandboxes
-from e2b.api.client.models import Sandbox as SandboxModel
 from e2b.exceptions import InvalidArgumentException
 
-
-def _created_sandbox():
-    return SimpleNamespace(
-        status_code=200,
-        parsed=SandboxModel(
-            client_id="client-id",
-            envd_version="0.2.4",
-            sandbox_id="sbx-test",
-            template_id="template-id",
-        ),
-    )
+CREATE_PATH = r"/v2/sandboxes"
 
 
 def _sync_request_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
-    request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     Sandbox.create(api_key=api_key, lifecycle=lifecycle)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(CREATE_PATH)
 
 
 async def _async_request_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
-    request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     await AsyncSandbox.create(api_key=api_key, lifecycle=lifecycle)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(CREATE_PATH)
 
 
 # `None` expects autoPause to be absent from the payload: an unconfigured
@@ -191,26 +176,24 @@ INVALID_LIFECYCLES = [
 
 @pytest.mark.parametrize("lifecycle", INVALID_LIFECYCLES)
 def test_create_rejects_an_invalid_lifecycle(monkeypatch, test_api_key, lifecycle):
-    request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException):
         Sandbox.create(api_key=test_api_key, lifecycle=lifecycle)
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 @pytest.mark.parametrize("lifecycle", INVALID_LIFECYCLES)
 async def test_async_create_rejects_an_invalid_lifecycle(
     monkeypatch, test_api_key, lifecycle
 ):
-    request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.create(api_key=test_api_key, lifecycle=lifecycle)
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 # `None` expects autoResume to be absent from the payload: an unconfigured
@@ -279,30 +262,28 @@ UNRECOGNIZED_ON_TIMEOUT = [
 def test_create_rejects_an_unrecognized_on_timeout(
     monkeypatch, test_api_key, on_timeout
 ):
-    request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException):
         Sandbox.create(
             api_key=test_api_key, lifecycle=cast(Any, {"on_timeout": on_timeout})
         )
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 @pytest.mark.parametrize("on_timeout", UNRECOGNIZED_ON_TIMEOUT)
 async def test_async_create_rejects_an_unrecognized_on_timeout(
     monkeypatch, test_api_key, on_timeout
 ):
-    request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.create(
             api_key=test_api_key, lifecycle=cast(Any, {"on_timeout": on_timeout})
         )
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 @pytest.mark.parametrize(
@@ -316,8 +297,7 @@ async def test_async_create_rejects_an_unrecognized_on_timeout(
 def test_the_error_names_the_field_the_caller_wrote(
     monkeypatch, test_api_key, on_timeout, expected_field
 ):
-    request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+    mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException) as excinfo:
         Sandbox.create(

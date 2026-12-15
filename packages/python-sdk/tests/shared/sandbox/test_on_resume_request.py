@@ -1,50 +1,31 @@
 import inspect
-from types import SimpleNamespace
 from typing import Any, Dict, Optional, cast
-from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from control_plane_mock import SANDBOX_ID, mock_control_plane
 from e2b import AsyncSandbox, Sandbox
 from e2b.exceptions import InvalidArgumentException
-from e2b.api.client.api.sandboxes import post_v_2_sandboxes_sandbox_id_connect
-from e2b.api.client.models import Sandbox as SandboxModel
 from e2b.sandbox_async.sandbox_api import SandboxApi as AsyncSandboxApi
 from e2b.sandbox_sync.sandbox_api import SandboxApi as SyncSandboxApi
 
-SANDBOX_ID = "sbx-test"
-
-
-def _connected_sandbox():
-    return SimpleNamespace(
-        status_code=200,
-        parsed=SandboxModel(
-            client_id="client-id",
-            envd_version="0.2.4",
-            sandbox_id=SANDBOX_ID,
-            template_id="template-id",
-        ),
-    )
+CONNECT_PATH = r"/v2/sandboxes/[^/]+/connect"
 
 
 def _sync_request_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
-    request = Mock(return_value=_connected_sandbox())
-    monkeypatch.setattr(post_v_2_sandboxes_sandbox_id_connect, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     Sandbox.connect(SANDBOX_ID, api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.bodies(CONNECT_PATH)[-1]
 
 
 async def _async_request_body(monkeypatch, api_key: str, **kwargs) -> Dict[str, Any]:
-    request = AsyncMock(return_value=_connected_sandbox())
-    monkeypatch.setattr(
-        post_v_2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
-    )
+    mock = mock_control_plane(monkeypatch)
 
     await AsyncSandbox.connect(SANDBOX_ID, api_key=api_key, **kwargs)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.bodies(CONNECT_PATH)[-1]
 
 
 # `None` expects memory to be absent from the payload: "restore" is the API's
@@ -88,31 +69,27 @@ async def test_async_connect_sends_memory_only_for_reboot(
 
 
 def test_instance_connect_carries_on_resume(monkeypatch, test_api_key):
-    request = Mock(return_value=_connected_sandbox())
-    monkeypatch.setattr(post_v_2_sandboxes_sandbox_id_connect, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     sandbox = Sandbox.connect(SANDBOX_ID, api_key=test_api_key)
 
     sandbox.connect(on_resume="reboot")
-    assert request.call_args.kwargs["body"].to_dict()["memory"] is False
+    assert mock.bodies(CONNECT_PATH)[-1]["memory"] is False
 
     sandbox.connect()
-    assert "memory" not in request.call_args.kwargs["body"].to_dict()
+    assert "memory" not in mock.bodies(CONNECT_PATH)[-1]
 
 
 async def test_async_instance_connect_carries_on_resume(monkeypatch, test_api_key):
-    request = AsyncMock(return_value=_connected_sandbox())
-    monkeypatch.setattr(
-        post_v_2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
-    )
+    mock = mock_control_plane(monkeypatch)
 
     sandbox = await AsyncSandbox.connect(SANDBOX_ID, api_key=test_api_key)
 
     await sandbox.connect(on_resume="reboot")
-    assert request.call_args.kwargs["body"].to_dict()["memory"] is False
+    assert mock.bodies(CONNECT_PATH)[-1]["memory"] is False
 
     await sandbox.connect()
-    assert "memory" not in request.call_args.kwargs["body"].to_dict()
+    assert "memory" not in mock.bodies(CONNECT_PATH)[-1]
 
 
 # `class_method_variant` wraps the instance method with `functools.wraps`, so
@@ -157,30 +134,26 @@ def test_on_resume_is_keyword_only_on_the_instance_form(sandbox):
 
 @pytest.mark.parametrize("value", UNRECOGNIZED)
 def test_connect_rejects_an_unrecognized_on_resume(monkeypatch, test_api_key, value):
-    request = Mock(return_value=_connected_sandbox())
-    monkeypatch.setattr(post_v_2_sandboxes_sandbox_id_connect, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException):
         Sandbox.connect(SANDBOX_ID, api_key=test_api_key, on_resume=cast(Any, value))
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 @pytest.mark.parametrize("value", UNRECOGNIZED)
 async def test_async_connect_rejects_an_unrecognized_on_resume(
     monkeypatch, test_api_key, value
 ):
-    request = AsyncMock(return_value=_connected_sandbox())
-    monkeypatch.setattr(
-        post_v_2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
-    )
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.connect(
             SANDBOX_ID, api_key=test_api_key, on_resume=cast(Any, value)
         )
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 OBJECT_CASES = [
@@ -240,27 +213,23 @@ INVALID_OBJECTS = [
 
 @pytest.mark.parametrize("on_resume", INVALID_OBJECTS)
 def test_invalid_on_resume_object_is_rejected(monkeypatch, test_api_key, on_resume):
-    request = Mock(return_value=_connected_sandbox())
-    monkeypatch.setattr(post_v_2_sandboxes_sandbox_id_connect, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException):
         Sandbox.connect(SANDBOX_ID, api_key=test_api_key, on_resume=on_resume)
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 @pytest.mark.parametrize("on_resume", INVALID_OBJECTS)
 async def test_async_invalid_on_resume_object_is_rejected(
     monkeypatch, test_api_key, on_resume
 ):
-    request = AsyncMock(return_value=_connected_sandbox())
-    monkeypatch.setattr(
-        post_v_2_sandboxes_sandbox_id_connect, "asyncio_detailed", request
-    )
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.connect(
             SANDBOX_ID, api_key=test_api_key, on_resume=on_resume
         )
 
-    request.assert_not_called()
+    assert mock.requests == []

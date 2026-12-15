@@ -1,19 +1,12 @@
 import json
 from datetime import datetime, timezone
-from types import SimpleNamespace
-from typing import Any, Dict, List
-from unittest.mock import AsyncMock, Mock
+from typing import Any, Dict
 
-import httpx
 import pytest
 
-import e2b.sandbox_async.sandbox_api as async_sandbox_api
-import e2b.sandbox_sync.sandbox_api as sync_sandbox_api
+from control_plane_mock import SANDBOX_ID, mock_control_plane
 from e2b import AsyncSandbox, Sandbox
-from e2b.api import ApiClient, AsyncApiClient
-from e2b.api.client.api.sandboxes import post_v2_sandboxes
-from e2b.api.client.models import ListedSandbox, SandboxDetail
-from e2b.api.client.models import Sandbox as SandboxModel
+from e2b.api.fern.types import ListedSandbox, SandboxDetail
 from e2b.exceptions import (
     InvalidArgumentException,
     SandboxException,
@@ -21,63 +14,24 @@ from e2b.exceptions import (
 )
 from e2b.sandbox.sandbox_api import SandboxInfo
 
-SANDBOX_ID = "sbx-test"
+CREATE_PATH = r"/v2/sandboxes"
 DAY = 24 * 3600
 
 
-def _created_sandbox():
-    return SimpleNamespace(
-        status_code=200,
-        parsed=SandboxModel(
-            client_id="client-id",
-            envd_version="0.2.4",
-            sandbox_id=SANDBOX_ID,
-            template_id="template-id",
-        ),
-    )
-
-
 def _sync_create_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
-    request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     Sandbox.create(api_key=api_key, lifecycle=lifecycle)
 
-    return request.call_args.kwargs["body"].to_dict()
+    return mock.body(CREATE_PATH)
 
 
 async def _async_create_body(monkeypatch, api_key: str, lifecycle) -> Dict[str, Any]:
-    request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     await AsyncSandbox.create(api_key=api_key, lifecycle=lifecycle)
 
-    return request.call_args.kwargs["body"].to_dict()
-
-
-def _mock_api(monkeypatch, status: int = 204, body=None) -> List[httpx.Request]:
-    """Serve every REST call from a mock transport and record the requests, so
-    the tests see the bytes that would go on the wire."""
-    requests: List[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        if body is None:
-            return httpx.Response(status)
-        return httpx.Response(status, json=body)
-
-    transport = httpx.MockTransport(handler)
-    monkeypatch.setattr(
-        sync_sandbox_api,
-        "get_api_client",
-        lambda config, **kwargs: ApiClient(config, transport=transport, **kwargs),
-    )
-    monkeypatch.setattr(
-        async_sandbox_api,
-        "get_api_client",
-        lambda config, **kwargs: AsyncApiClient(config, transport=transport, **kwargs),
-    )
-    return requests
+    return mock.body(CREATE_PATH)
 
 
 VALID_RETENTIONS = [
@@ -174,8 +128,7 @@ def test_create_omits_unset_paused_retention(monkeypatch, test_api_key, lifecycl
 def test_create_rejects_invalid_paused_retention(
     monkeypatch, test_api_key, paused_retention
 ):
-    request = Mock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(
         InvalidArgumentException, match=r'^lifecycle\["paused_retention"\] must be'
@@ -185,15 +138,14 @@ def test_create_rejects_invalid_paused_retention(
             lifecycle={"on_timeout": "pause", "paused_retention": paused_retention},
         )
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 @pytest.mark.parametrize("paused_retention", INVALID_RETENTIONS)
 async def test_async_create_rejects_invalid_paused_retention(
     monkeypatch, test_api_key, paused_retention
 ):
-    request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+    mock = mock_control_plane(monkeypatch)
 
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.create(
@@ -201,7 +153,7 @@ async def test_async_create_rejects_invalid_paused_retention(
             lifecycle={"on_timeout": "pause", "paused_retention": paused_retention},
         )
 
-    request.assert_not_called()
+    assert mock.requests == []
 
 
 SET_CASES = [
@@ -219,7 +171,7 @@ SET_CASES = [
 
 @pytest.mark.parametrize("paused_retention, expected", SET_CASES)
 def test_set_paused_retention(monkeypatch, test_api_key, paused_retention, expected):
-    requests = _mock_api(monkeypatch)
+    requests = mock_control_plane(monkeypatch).requests
 
     Sandbox.set_paused_retention(SANDBOX_ID, paused_retention, api_key=test_api_key)
 
@@ -233,7 +185,7 @@ def test_set_paused_retention(monkeypatch, test_api_key, paused_retention, expec
 async def test_async_set_paused_retention(
     monkeypatch, test_api_key, paused_retention, expected
 ):
-    requests = _mock_api(monkeypatch)
+    requests = mock_control_plane(monkeypatch).requests
 
     await AsyncSandbox.set_paused_retention(
         SANDBOX_ID, paused_retention, api_key=test_api_key
@@ -245,11 +197,9 @@ async def test_async_set_paused_retention(
 
 
 def test_instance_set_paused_retention(monkeypatch, test_api_key):
-    monkeypatch.setattr(
-        post_v2_sandboxes, "sync_detailed", Mock(return_value=_created_sandbox())
-    )
+    mock_control_plane(monkeypatch)
     sandbox = Sandbox.create(api_key=test_api_key)
-    requests = _mock_api(monkeypatch)
+    requests = mock_control_plane(monkeypatch).requests
 
     sandbox.set_paused_retention(2 * DAY)
     sandbox.set_paused_retention(None)
@@ -264,13 +214,9 @@ def test_instance_set_paused_retention(monkeypatch, test_api_key):
 
 
 async def test_async_instance_set_paused_retention(monkeypatch, test_api_key):
-    monkeypatch.setattr(
-        post_v2_sandboxes,
-        "asyncio_detailed",
-        AsyncMock(return_value=_created_sandbox()),
-    )
+    mock_control_plane(monkeypatch)
     sandbox = await AsyncSandbox.create(api_key=test_api_key)
-    requests = _mock_api(monkeypatch)
+    requests = mock_control_plane(monkeypatch).requests
 
     await sandbox.set_paused_retention(2 * DAY)
     await sandbox.set_paused_retention(None)
@@ -285,7 +231,7 @@ async def test_async_instance_set_paused_retention(monkeypatch, test_api_key):
 def test_set_paused_retention_rejects_invalid_values(
     monkeypatch, test_api_key, paused_retention
 ):
-    requests = _mock_api(monkeypatch)
+    requests = mock_control_plane(monkeypatch).requests
 
     with pytest.raises(InvalidArgumentException, match=r"^paused_retention must be"):
         Sandbox.set_paused_retention(SANDBOX_ID, paused_retention, api_key=test_api_key)
@@ -297,7 +243,7 @@ def test_set_paused_retention_rejects_invalid_values(
 async def test_async_set_paused_retention_rejects_invalid_values(
     monkeypatch, test_api_key, paused_retention
 ):
-    requests = _mock_api(monkeypatch)
+    requests = mock_control_plane(monkeypatch).requests
 
     with pytest.raises(InvalidArgumentException):
         await AsyncSandbox.set_paused_retention(
@@ -308,7 +254,7 @@ async def test_async_set_paused_retention_rejects_invalid_values(
 
 
 def test_set_paused_retention_debug_makes_no_request(monkeypatch, test_api_key):
-    requests = _mock_api(monkeypatch)
+    requests = mock_control_plane(monkeypatch).requests
 
     Sandbox.set_paused_retention(SANDBOX_ID, DAY, api_key=test_api_key, debug=True)
     sandbox = Sandbox.create(api_key=test_api_key, debug=True)
@@ -321,7 +267,7 @@ def test_set_paused_retention_debug_makes_no_request(monkeypatch, test_api_key):
 async def test_async_set_paused_retention_debug_makes_no_request(
     monkeypatch, test_api_key
 ):
-    requests = _mock_api(monkeypatch)
+    requests = mock_control_plane(monkeypatch).requests
 
     await AsyncSandbox.set_paused_retention(
         SANDBOX_ID, DAY, api_key=test_api_key, debug=True
@@ -334,14 +280,18 @@ async def test_async_set_paused_retention_debug_makes_no_request(
 
 
 def test_set_paused_retention_unknown_sandbox(monkeypatch, test_api_key):
-    _mock_api(monkeypatch, 404, {"code": 404, "message": "sandbox not found"})
+    mock_control_plane(
+        monkeypatch, lambda _: (404, {"code": 404, "message": "sandbox not found"})
+    )
 
     with pytest.raises(SandboxNotFoundException):
         Sandbox.set_paused_retention(SANDBOX_ID, DAY, api_key=test_api_key)
 
 
 async def test_async_set_paused_retention_changing_state(monkeypatch, test_api_key):
-    _mock_api(monkeypatch, 409, {"code": 409, "message": "sandbox is pausing"})
+    mock_control_plane(
+        monkeypatch, lambda _: (409, {"code": 409, "message": "sandbox is pausing"})
+    )
 
     with pytest.raises(SandboxException) as exc:
         await AsyncSandbox.set_paused_retention(SANDBOX_ID, DAY, api_key=test_api_key)
@@ -369,7 +319,7 @@ def _sandbox_data(**fields) -> Dict[str, Any]:
 def test_info_reports_paused_retention_and_expiry():
     data = _sandbox_data(pausedRetentionSeconds=DAY, expiresAt="2026-01-02T01:00:00Z")
 
-    info = SandboxInfo._from_sandbox_detail(SandboxDetail.from_dict(data))
+    info = SandboxInfo._from_sandbox_detail(SandboxDetail.model_validate(data))
 
     assert info.lifecycle == {
         "on_timeout": "pause",
@@ -382,7 +332,7 @@ def test_info_reports_paused_retention_and_expiry():
 def test_info_without_paused_retention():
     data = _sandbox_data(pausedRetentionSeconds=None, expiresAt=None)
 
-    info = SandboxInfo._from_sandbox_detail(SandboxDetail.from_dict(data))
+    info = SandboxInfo._from_sandbox_detail(SandboxDetail.model_validate(data))
 
     assert info.lifecycle is not None
     assert info.lifecycle["paused_retention"] is None
@@ -399,6 +349,6 @@ def test_info_without_paused_retention():
 def test_listed_sandbox_reports_expiry(expires_at, expected):
     data = _sandbox_data(pausedRetentionSeconds=3_600, expiresAt=expires_at)
 
-    info = SandboxInfo._from_listed_sandbox(ListedSandbox.from_dict(data))
+    info = SandboxInfo._from_listed_sandbox(ListedSandbox.model_validate(data))
 
     assert info.paused_expires_at == expected

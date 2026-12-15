@@ -8,32 +8,15 @@ from e2b.api import (
     api_exception_from_code,
     handle_api_exception,
 )
-from e2b.api.client.api.sandboxes import (
-    delete_sandboxes_sandbox_id,
-    get_sandboxes_sandbox_id,
-    get_sandboxes_sandbox_id_metrics,
-    post_v2_sandboxes,
-    post_v_2_sandboxes_sandbox_id_connect,
-    post_sandboxes_sandbox_id_fork,
-    post_sandboxes_sandbox_id_pause,
-    post_sandboxes_sandbox_id_snapshots,
-    post_sandboxes_sandbox_id_timeout,
-    put_sandboxes_sandbox_id_network,
-    put_sandboxes_sandbox_id_paused_retention,
+from e2b.api.control_plane import (
+    OMIT,
+    acall_control_plane,
+    get_async_control_plane,
 )
-from e2b.api.client.models import (
-    ConnectSandboxV2,
-    Error,
-    NewSandboxV2,
-    SandboxSnapshotRequest,
-    SandboxTimeoutRequest,
-    SandboxForkRequest,
+from e2b.api.fern.types import (
     SandboxNetworkConfig,
-    SandboxPauseRequest,
-    SandboxPausedRetentionRequest,
     SandboxVolumeMount as SandboxVolumeMountAPI,
 )
-from e2b.api.client.types import UNSET, Unset
 from e2b.api.client_async import get_api_client
 from e2b.connection_config import ApiParams, ConnectionConfig
 from e2b.exceptions import (
@@ -117,11 +100,8 @@ class SandboxApi(SandboxBase):
         """
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
-        api_client = get_api_client(config)
-        res = await get_sandboxes_sandbox_id.asyncio_detailed(
-            sandbox_id,
-            client=api_client,
-        )
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(cp.sandboxes.with_raw_response.get(sandbox_id))
 
         if res.status_code == 404:
             raise SandboxNotFoundException(f"Sandbox {sandbox_id} not found")
@@ -131,9 +111,6 @@ class SandboxApi(SandboxBase):
 
         if res.parsed is None:
             raise Exception("Body of the request is None")
-
-        if isinstance(res.parsed, Error):
-            raise SandboxException(f"{res.parsed.message}: Request failed")
 
         return SandboxInfo._from_sandbox_detail(res.parsed)
 
@@ -149,11 +126,8 @@ class SandboxApi(SandboxBase):
             # Skip killing the sandbox in debug mode
             return True
 
-        api_client = get_api_client(config)
-        res = await delete_sandboxes_sandbox_id.asyncio_detailed(
-            sandbox_id,
-            client=api_client,
-        )
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(cp.sandboxes.with_raw_response.kill(sandbox_id))
 
         if res.status_code == 404:
             return False
@@ -176,11 +150,9 @@ class SandboxApi(SandboxBase):
             # Skip setting the timeout in debug mode
             return
 
-        api_client = get_api_client(config)
-        res = await post_sandboxes_sandbox_id_timeout.asyncio_detailed(
-            sandbox_id,
-            client=api_client,
-            body=SandboxTimeoutRequest(timeout=timeout),
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(
+            cp.sandboxes.with_raw_response.set_timeout(sandbox_id, timeout=timeout)
         )
 
         if res.status_code == 404:
@@ -208,11 +180,11 @@ class SandboxApi(SandboxBase):
             # Skip setting the paused retention in debug mode
             return
 
-        api_client = get_api_client(config)
-        res = await put_sandboxes_sandbox_id_paused_retention.asyncio_detailed(
-            sandbox_id,
-            client=api_client,
-            body=SandboxPausedRetentionRequest(paused_retention_seconds=seconds),
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(
+            cp.sandboxes.with_raw_response.set_paused_retention(
+                sandbox_id, paused_retention_seconds=seconds
+            )
         )
 
         if res.status_code == 404:
@@ -230,11 +202,11 @@ class SandboxApi(SandboxBase):
     ) -> None:
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
-        api_client = get_api_client(config)
-        res = await put_sandboxes_sandbox_id_network.asyncio_detailed(
-            sandbox_id,
-            client=api_client,
-            body=build_network_update_body(network),
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(
+            cp.sandboxes.with_raw_response.update_network(
+                sandbox_id, **build_network_update_body(network)
+            )
         )
 
         if res.status_code == 404:
@@ -272,31 +244,30 @@ class SandboxApi(SandboxBase):
         # against the workload tokens this request registers.
         iam_body = build_iam_config(iam)
         network_body = build_network_config(network, iam_body)
-        body = NewSandboxV2(
-            template_id=template,
-            auto_pause=lifecycle_body.auto_pause,
-            auto_pause_memory=lifecycle_body.auto_pause_memory,
-            auto_resume=lifecycle_body.auto_resume,
-            paused_retention_seconds=lifecycle_body.paused_retention_seconds,
-            metadata=metadata or {},
-            timeout=timeout if timeout is not None else UNSET,
-            cpu_count=cpu_count if cpu_count is not None else UNSET,
-            memory_mb=memory_mb if memory_mb is not None else UNSET,
-            env_vars=env_vars or {},
-            mcp=cast(Any, mcp) or UNSET,
-            allow_internet_access=(
-                allow_internet_access if allow_internet_access is not None else UNSET
-            ),
-            network=SandboxNetworkConfig(**network_body) if network_body else UNSET,
-            iam=iam_body or UNSET,
-            volume_mounts=volume_mounts if volume_mounts else UNSET,
-        )
-
-        api_client = get_api_client(config)
-        res = await post_v2_sandboxes.asyncio_detailed(
-            body=body,
-            client=api_client,
-            idempotency_key=key if key is not None else UNSET,
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(
+            cp.sandboxes.with_raw_response.create(
+                template_id=template,
+                idempotency_key=key,
+                auto_pause=lifecycle_body.auto_pause,
+                auto_pause_memory=lifecycle_body.auto_pause_memory,
+                auto_resume=lifecycle_body.auto_resume,
+                paused_retention_seconds=lifecycle_body.paused_retention_seconds,
+                metadata=metadata or {},
+                timeout=timeout if timeout is not None else OMIT,
+                cpu_count=cpu_count if cpu_count is not None else OMIT,
+                memory_mb=memory_mb if memory_mb is not None else OMIT,
+                env_vars=env_vars or {},
+                mcp=cast(Any, mcp) or OMIT,
+                allow_internet_access=(
+                    allow_internet_access if allow_internet_access is not None else OMIT
+                ),
+                network=(
+                    SandboxNetworkConfig(**network_body) if network_body else OMIT
+                ),
+                iam=iam_body or OMIT,
+                volume_mounts=volume_mounts if volume_mounts else OMIT,
+            )
         )
 
         if res.status_code >= 300:
@@ -304,9 +275,6 @@ class SandboxApi(SandboxBase):
 
         if res.parsed is None:
             raise Exception("Body of the request is None")
-
-        if isinstance(res.parsed, Error):
-            raise SandboxException(f"{res.parsed.message}: Request failed")
 
         if Version(res.parsed.envd_version) < Version("0.1.0"):
             await SandboxApi._cls_kill(res.parsed.sandbox_id, **params)
@@ -339,12 +307,13 @@ class SandboxApi(SandboxBase):
             # Skip getting the metrics in debug mode
             return []
 
-        api_client = get_api_client(config)
-        res = await get_sandboxes_sandbox_id_metrics.asyncio_detailed(
-            sandbox_id,
-            start=int(start.timestamp()) if start else UNSET,
-            end=int(end.timestamp()) if end else UNSET,
-            client=api_client,
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(
+            cp.sandboxes.with_raw_response.get_metrics(
+                sandbox_id,
+                start=int(start.timestamp()) if start else None,
+                end=int(end.timestamp()) if end else None,
+            )
         )
 
         if res.status_code == 404:
@@ -355,10 +324,6 @@ class SandboxApi(SandboxBase):
 
         if res.parsed is None:
             return []
-
-        # Check if res.parse is Error
-        if isinstance(res.parsed, Error):
-            raise SandboxException(f"{res.parsed.message}: Request failed")
 
         # Convert to typed SandboxMetrics objects
         return [
@@ -386,14 +351,13 @@ class SandboxApi(SandboxBase):
     ) -> SnapshotInfo:
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
-        api_client = get_api_client(config)
-        res = await post_sandboxes_sandbox_id_snapshots.asyncio_detailed(
-            sandbox_id,
-            client=api_client,
-            body=SandboxSnapshotRequest(
-                name=name if name else UNSET,
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(
+            cp.snapshots.with_raw_response.create(
+                sandbox_id,
+                name=name if name else OMIT,
                 memory=resolve_snapshot_memory("mode", mode),
-            ),
+            )
         )
 
         if res.status_code == 404:
@@ -404,9 +368,6 @@ class SandboxApi(SandboxBase):
 
         if res.parsed is None:
             raise Exception("Body of the request is None")
-
-        if isinstance(res.parsed, Error):
-            raise SandboxException(f"{res.parsed.message}: Request failed")
 
         return SnapshotInfo(
             snapshot_id=res.parsed.snapshot_id,
@@ -437,14 +398,13 @@ class SandboxApi(SandboxBase):
 
         config = ConnectionConfig(**cls._resolve_api_params(**opts))
 
-        api_client = get_api_client(config)
-        res = await post_sandboxes_sandbox_id_pause.asyncio_detailed(
-            sandbox_id,
-            client=api_client,
-            body=SandboxPauseRequest(
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(
+            cp.sandboxes.with_raw_response.pause(
+                sandbox_id,
                 memory=memory,
-                require_healthy_guest=True if strict else UNSET,
-            ),
+                require_healthy_guest=True if strict else OMIT,
+            )
         )
 
         if res.status_code == 404:
@@ -456,10 +416,6 @@ class SandboxApi(SandboxBase):
 
         if res.status_code >= 300:
             raise handle_api_exception(res)
-
-        # Check if res.parse is Error
-        if isinstance(res.parsed, Error):
-            raise SandboxException(f"{res.parsed.message}: Request failed")
 
         return True
 
@@ -475,37 +431,29 @@ class SandboxApi(SandboxBase):
         validate_fork_count(count)
         config = ConnectionConfig(logger=logger, **cls._resolve_api_params(**opts))
 
-        api_client = get_api_client(config)
-        res = await post_sandboxes_sandbox_id_fork.asyncio_detailed(
-            sandbox_id,
-            client=api_client,
-            body=SandboxForkRequest(
-                timeout=timeout if timeout is not None else UNSET,
-                count=count if count is not None else UNSET,
-            ),
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(
+            cp.sandboxes.with_raw_response.fork(
+                sandbox_id,
+                timeout=timeout if timeout is not None else OMIT,
+                count=count if count is not None else OMIT,
+            )
         )
 
         if res.status_code == 404:
-            message = (
-                res.parsed.message
-                if isinstance(res.parsed, Error)
-                else f"Sandbox {sandbox_id} not found"
-            )
+            message = res.message or f"Sandbox {sandbox_id} not found"
             raise SandboxNotFoundException(message)
 
         if res.status_code >= 300:
             raise handle_api_exception(res)
-
-        if isinstance(res.parsed, Error):
-            raise SandboxException(f"{res.parsed.message}: Request failed")
 
         if res.parsed is None:
             raise Exception("Body of the request is None")
 
         results: List[Union[SandboxCreateResponse, Exception]] = []
         for result in res.parsed:
-            sandbox = None if isinstance(result.sandbox, Unset) else result.sandbox
-            error = None if isinstance(result.error, Unset) else result.error
+            sandbox = result.sandbox
+            error = result.error
 
             if error is not None or sandbox is None:
                 if error is None:
@@ -540,16 +488,15 @@ class SandboxApi(SandboxBase):
         resume = resolve_connect_resume(on_resume)
         config = ConnectionConfig(logger=logger, **cls._resolve_api_params(**opts))
 
-        api_client = get_api_client(config)
-        res = await post_v_2_sandboxes_sandbox_id_connect.asyncio_detailed(
-            sandbox_id,
-            client=api_client,
-            body=ConnectSandboxV2(
-                timeout=timeout if timeout is not None else UNSET,
+        cp = get_async_control_plane(get_api_client(config))
+        res = await acall_control_plane(
+            cp.sandboxes.with_raw_response.connect(
+                sandbox_id,
+                timeout=timeout if timeout is not None else OMIT,
                 memory=resume.memory,
                 memory_mb=resume.memory_mb,
                 cpu_count=resume.cpu_count,
-            ),
+            )
         )
 
         if res.status_code == 404:
@@ -557,10 +504,6 @@ class SandboxApi(SandboxBase):
 
         if res.status_code >= 300:
             raise handle_api_exception(res)
-
-        # Check if res.parse is Error
-        if isinstance(res.parsed, Error):
-            raise SandboxException(f"{res.parsed.message}: Request failed")
 
         if res.parsed is None:
             raise Exception("Body of the request is None")

@@ -2,13 +2,9 @@ import urllib.parse
 from typing import Optional, List, Unpack
 
 from e2b.api import handle_api_exception
-from e2b.api.client.api.sandboxes import get_v2_sandboxes
-from e2b.api.client.api.snapshots import get_snapshots
-from e2b.api.client.models.error import Error
-from e2b.api.client.models.order_direction import OrderDirection
-from e2b.api.client.types import UNSET
 from e2b.connection_config import ApiParams, ConnectionConfig, merge_api_params
-from e2b.exceptions import InvalidArgumentException, SandboxException
+from e2b.api.control_plane import call_control_plane, get_control_plane
+from e2b.exceptions import InvalidArgumentException
 from e2b.sandbox.sandbox_api import (
     SandboxPaginatorBase,
     SandboxInfo,
@@ -56,33 +52,29 @@ class SandboxPaginator(SandboxPaginatorBase):
             }
             metadata = urllib.parse.urlencode(quoted_metadata)
 
-        if self.order is None:
-            order = UNSET
-        else:
-            try:
-                order = OrderDirection(self.order)
-            except ValueError:
-                raise InvalidArgumentException(
-                    f"Invalid order {self.order!r}, expected 'asc' or 'desc'"
-                )
+        if self.order is not None and self.order not in ("asc", "desc"):
+            raise InvalidArgumentException(
+                f"Invalid order {self.order!r}, expected 'asc' or 'desc'"
+            )
 
         config = ConnectionConfig(**merge_api_params(self._opts, opts))
-        api_client = get_api_client(config)
-        res = get_v2_sandboxes.sync_detailed(
-            client=api_client,
-            metadata=metadata if metadata else UNSET,
-            state=self.query.state if self.query and self.query.state else UNSET,
-            started_after=(
-                self.query.started_after.astimezone()
-                if self.query and self.query.started_after
-                else UNSET
-            ),
-            template=(
-                self.query.template if self.query and self.query.template else UNSET
-            ),
-            order=order,
-            limit=self.limit if self.limit else UNSET,
-            next_token=self._next_token if self._next_token else UNSET,
+        cp = get_control_plane(get_api_client(config))
+        res = call_control_plane(
+            lambda: cp.sandboxes.with_raw_response.list(
+                metadata=metadata if metadata else None,
+                state=self.query.state if self.query and self.query.state else None,
+                started_after=(
+                    self.query.started_after.astimezone()
+                    if self.query and self.query.started_after
+                    else None
+                ),
+                template=(
+                    self.query.template if self.query and self.query.template else None
+                ),
+                order=self.order,
+                limit=self.limit if self.limit else None,
+                next_token=self._next_token if self._next_token else None,
+            )
         )
 
         if res.status_code >= 300:
@@ -92,10 +84,6 @@ class SandboxPaginator(SandboxPaginatorBase):
 
         if res.parsed is None:
             return []
-
-        # Check if res.parsed is Error
-        if isinstance(res.parsed, Error):
-            raise SandboxException(f"{res.parsed.message}: Request failed")
 
         return [SandboxInfo._from_listed_sandbox(sandbox) for sandbox in res.parsed]
 
@@ -130,13 +118,14 @@ class SnapshotPaginator(SnapshotPaginatorBase):
             raise Exception("No more items to fetch")
 
         config = ConnectionConfig(**merge_api_params(self._opts, opts))
-        api_client = get_api_client(config)
-        res = get_snapshots.sync_detailed(
-            client=api_client,
-            sandbox_id=self.sandbox_id if self.sandbox_id else UNSET,
-            name=self.name if self.name else UNSET,
-            limit=self.limit if self.limit else UNSET,
-            next_token=self._next_token if self._next_token else UNSET,
+        cp = get_control_plane(get_api_client(config))
+        res = call_control_plane(
+            lambda: cp.snapshots.with_raw_response.list(
+                sandbox_id=self.sandbox_id if self.sandbox_id else None,
+                name=self.name if self.name else None,
+                limit=self.limit if self.limit else None,
+                next_token=self._next_token if self._next_token else None,
+            )
         )
 
         if res.status_code >= 300:
@@ -146,9 +135,6 @@ class SnapshotPaginator(SnapshotPaginatorBase):
 
         if res.parsed is None:
             return []
-
-        if isinstance(res.parsed, Error):
-            raise SandboxException(f"{res.parsed.message}: Request failed")
 
         return [
             SnapshotInfo(
