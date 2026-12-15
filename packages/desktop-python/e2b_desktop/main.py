@@ -549,6 +549,13 @@ class Sandbox(SandboxBase):
         :param delay_in_ms: The delay between each chunk of text.
         """
 
+        if (
+            isinstance(chunk_size, bool)
+            or not isinstance(chunk_size, int)
+            or chunk_size <= 0
+        ):
+            raise ValueError("chunk_size must be a positive integer")
+
         def break_into_chunks(text: str, n: int):
             for i in range(0, len(text), n):
                 yield text[i : i + n]

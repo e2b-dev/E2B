@@ -469,6 +469,9 @@ export class Sandbox extends SandboxBase {
       delayInMs: 75,
     }
   ): Promise<void> {
+    if (!Number.isInteger(options.chunkSize) || options.chunkSize <= 0) {
+      throw new Error('chunkSize must be a positive integer')
+    }
     const chunks = this.breakIntoChunks(text, options.chunkSize)
 
     for (const chunk of chunks) {
@@ -631,8 +634,9 @@ export class Sandbox extends SandboxBase {
   }
 
   private *breakIntoChunks(text: string, n: number): Generator<string> {
-    for (let i = 0; i < text.length; i += n) {
-      yield text.slice(i, i + n)
+    const codePoints = Array.from(text)
+    for (let i = 0; i < codePoints.length; i += n) {
+      yield codePoints.slice(i, i + n).join('')
     }
   }
 
