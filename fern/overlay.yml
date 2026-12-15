@@ -1,0 +1,20 @@
+# Applied by Fern on top of spec/openapi_generated.fern.yml (the redocly bundle
+# of the synced control-plane spec, see redocly.yaml). The spec itself is never
+# edited by hand.
+#
+# The SDKs authenticate with headers they build themselves (an API key, or a
+# caller-supplied Authorization header with X-Team-ID — see ApiClient in
+# packages/js-sdk/src/api/index.ts and packages/python-sdk/e2b/api/__init__.py),
+# so the security schemes are dropped: otherwise every generated client would
+# require the team ID and admin token as constructor arguments.
+overlay: 1.0.0
+info:
+  title: E2B SDK control-plane client
+  version: 1.0.0
+actions:
+  - target: $.paths.*.*.security
+    remove: true
+  - target: $.security
+    remove: true
+  - target: $.components.securitySchemes
+    remove: true

@@ -49,6 +49,20 @@ apis:
       filter-out:
         property: x-not-implemented
         value: [true]
+  # Input to the Fern-generated control-plane clients (fern/generators.yml,
+  # which narrows it further to the endpoints the SDKs call).
+  fern:
+    root: spec/openapi.yml
+    decorators:
+      filter-in:
+        property: tags
+        value: [sandboxes, snapshots]
+        matchStrategy: any
+        applyTo: Operation
+      remove-unused-components: on
+      filter-out:
+        property: x-not-implemented
+        value: [true]
   envd:
     root: spec/envd/envd.yaml
     decorators:
