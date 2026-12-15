@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 try:
     from typing import Unpack
@@ -51,18 +51,33 @@ if TYPE_CHECKING:
 try:
     import httpx
 
-    # httpx transport errors mean the request did not get a usable response.
+    # Only failures that happen while *establishing* a connection are safe to
+    # replay: the create POST cannot have reached the control plane yet.
     # Recognise by exception *type*, not by substring of str(exc): a
     # ReadTimeout("timed out") contains neither "timeout" nor "connection".
-    _TRANSPORT_ERRORS: tuple[type[BaseException], ...] = (
-        httpx.TimeoutException,
-        httpx.NetworkError,
+    _CONNECT_ERRORS: tuple[type[BaseException], ...] = (
+        httpx.ConnectTimeout,
+        httpx.ConnectError,
+        httpx.PoolTimeout,
+    )
+    # A read/write timeout means the POST may already have created a sandbox.
+    # Classify it as NETWORK (so it is no longer UNKNOWN) but never replay it:
+    # without an idempotency key a retry would leak a duplicate sandbox.
+    _RESPONSE_TIMEOUT_ERRORS: tuple[type[BaseException], ...] = (
+        httpx.ReadTimeout,
+        httpx.WriteTimeout,
+        httpx.ReadError,
+        httpx.WriteError,
+    )
+    _OTHER_TRANSPORT_ERRORS: tuple[type[BaseException], ...] = (
         httpx.RemoteProtocolError,
         httpx.ProtocolError,
         httpx.TransportError,
     )
 except ImportError:  # pragma: no cover - httpx is a hard dependency of the SDK
-    _TRANSPORT_ERRORS = ()
+    _CONNECT_ERRORS = ()
+    _RESPONSE_TIMEOUT_ERRORS = ()
+    _OTHER_TRANSPORT_ERRORS = ()
 
 DEFAULT_STARTUP_MAX_RETRIES = 3
 """Default number of *retries* after the initial attempt."""
@@ -120,18 +135,42 @@ _CLASSIFIER: dict[type, StartupFailureResult] = {
 }
 
 
-def _should_retry_header(exc: Exception) -> bool:
-    """Return True only when the API explicitly opted in to a replay."""
+def _headers(exc: Exception):
+    """Return whatever response headers the exception retained, if any."""
     headers = getattr(exc, "headers", None)
     if headers is None:
-        response = getattr(exc, "response", None)
-        headers = getattr(response, "headers", None)
+        headers = getattr(getattr(exc, "response", None), "headers", None)
+    return headers
+
+
+def _should_retry_header(exc: Exception) -> Optional[bool]:
+    """Tri-state ``Should-Retry`` signal: True, False, or absent (None).
+
+    The SDK transport treats a present header as authoritative, so ``false``
+    must veto a status we would otherwise replay (e.g. 503).
+    """
+    headers = _headers(exc)
     if not headers:
-        return False
+        return None
     try:
-        return str(headers.get("Should-Retry", "")).lower() == "true"
+        raw = headers.get("Should-Retry")
     except (AttributeError, TypeError):
-        return False
+        return None
+    if raw is None:
+        return None
+    return str(raw).lower() == "true"
+
+
+def _retry_after_seconds(exc: Exception) -> Optional[float]:
+    """Read a numeric ``Retry-After`` so 429 backoff respects the server."""
+    headers = _headers(exc)
+    if not headers:
+        return None
+    try:
+        raw = headers.get("Retry-After")
+        return max(0.0, float(raw)) if raw is not None else None
+    except (AttributeError, TypeError, ValueError):
+        return None
 
 
 def classify_startup_failure(exc: Exception) -> StartupFailureResult:
@@ -145,18 +184,34 @@ def classify_startup_failure(exc: Exception) -> StartupFailureResult:
     if not isinstance(exc, BaseException):
         raise TypeError("exc must be an exception instance")
 
+    signal = _should_retry_header(exc)
+
     for exc_type, result in _CLASSIFIER.items():
         if isinstance(exc, exc_type):
+            if result.category is StartupFailureCategory.RATE_LIMIT:
+                retry_after = _retry_after_seconds(exc)
+                if retry_after is not None:
+                    result = _result(
+                        result.category, result.should_retry,
+                        max(result.backoff_seconds, retry_after),
+                    )
+            # An explicit "false" vetoes any replay, including 503/429.
+            if signal is False:
+                return _result(result.category, False, 0.0)
             return result
 
     # A response-level error may be replayable only with an explicit signal or
     # one of the four documented idempotent statuses.
     if isinstance(exc, SandboxException) and getattr(exc, "status_code", None) is not None:
         code = exc.status_code
+        retry_after = _retry_after_seconds(exc)
         if code == 429:
-            return _result(StartupFailureCategory.RATE_LIMIT, True, 5.0)
+            return _result(
+                StartupFailureCategory.RATE_LIMIT, signal is not False,
+                max(5.0, retry_after or 0.0),
+            )
         if code == 503:
-            return _result(StartupFailureCategory.CAPACITY, True, 10.0)
+            return _result(StartupFailureCategory.CAPACITY, signal is not False, 10.0)
         # _create_sandbox() emits generic SandboxException for these statuses;
         # recover the documented template/auth distinction before the 4xx
         # fallback so callers can pick the right recovery action.
@@ -164,18 +219,25 @@ def classify_startup_failure(exc: Exception) -> StartupFailureResult:
             return _result(StartupFailureCategory.TEMPLATE, False, 0.0)
         if code in (401, 403):
             return _result(StartupFailureCategory.AUTH, False, 0.0)
-        if code in _RETRYABLE_STATUS_CODES:
-            return _result(StartupFailureCategory.NETWORK, True, 2.0)
-        if _should_retry_header(exc):
+        if signal is False:
+            category = (StartupFailureCategory.CONFIG if 400 <= code < 500
+                        else StartupFailureCategory.UNKNOWN)
+            return _result(category, False, 0.0)
+        if code in _RETRYABLE_STATUS_CODES or signal is True:
             return _result(StartupFailureCategory.NETWORK, True, 2.0)
         if 400 <= code < 500:
             return _result(StartupFailureCategory.CONFIG, False, 0.0)
         # Arbitrary 5xx (e.g. 500) is not replayable: the write may have landed.
         return _result(StartupFailureCategory.UNKNOWN, False, 0.0)
 
-    # Connection-level failures happen before a response, so replaying is safe.
-    if _TRANSPORT_ERRORS and isinstance(exc, _TRANSPORT_ERRORS):
+    # Connection-establishment failures happen before the POST lands, so
+    # replaying is safe. Response-phase timeouts are classified but not replayed.
+    if _CONNECT_ERRORS and isinstance(exc, _CONNECT_ERRORS):
         return _result(StartupFailureCategory.NETWORK, True, 2.0)
+    if _RESPONSE_TIMEOUT_ERRORS and isinstance(exc, _RESPONSE_TIMEOUT_ERRORS):
+        return _result(StartupFailureCategory.NETWORK, False, 0.0)
+    if _OTHER_TRANSPORT_ERRORS and isinstance(exc, _OTHER_TRANSPORT_ERRORS):
+        return _result(StartupFailureCategory.NETWORK, False, 0.0)
 
     return _result(StartupFailureCategory.UNKNOWN, False, 0.0)
 
