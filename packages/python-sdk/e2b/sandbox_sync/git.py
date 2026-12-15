@@ -226,31 +226,33 @@ class Git:
         )
 
         result = None
-        operation_error: Exception | None = None
+        operation_error: BaseException | None = None
+        restore_error: BaseException | None = None
         try:
             if operation is None:
                 raise InvalidArgumentException("Operation is required.")
             result = operation()
-        except Exception as err:
+        except BaseException as err:
             operation_error = err
+        finally:
+            try:
+                self._run_git(
+                    ["remote", "set-url", remote, original_url],
+                    path,
+                    envs,
+                    user,
+                    cwd,
+                    timeout,
+                    request_timeout,
+                )
+            except BaseException as err:
+                restore_error = err
 
-        restore_error: Exception | None = None
-        try:
-            self._run_git(
-                ["remote", "set-url", remote, original_url],
-                path,
-                envs,
-                user,
-                cwd,
-                timeout,
-                request_timeout,
-            )
-        except Exception as err:
-            restore_error = err
-
-        if operation_error:
+        if operation_error is not None:
+            if restore_error is not None:
+                raise operation_error from restore_error
             raise operation_error
-        if restore_error:
+        if restore_error is not None:
             raise restore_error
 
         return result
