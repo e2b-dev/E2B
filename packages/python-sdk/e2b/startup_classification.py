@@ -1,26 +1,36 @@
-"""
-Sandbox Startup Failure Classification Helper
+"""Sandbox startup failure classification helpers.
 
-This module provides utilities to classify and handle sandbox startup failures
-in the E2B Python SDK. It categorizes failures into actionable buckets so
-applications can decide whether to retry with backoff, switch templates, or
-fail fast with a clear error message.
+This module classifies failures raised while creating a sandbox so callers can
+decide whether to retry with backoff, fix the template, or fix credentials.
+
+The retry policy deliberately follows the SDK's own transport policy: retry
+*connections*, not requests. A request whose bytes may already have reached the
+server is only retried when the API explicitly sets ``Should-Retry: true`` or
+when the status is one of 429/502/503/504. Arbitrary 5xx responses, an unknown
+sandbox state, and string-matched error messages are never replayed.
 
 Failure categories:
-    - NETWORK: Transient network issue — retry with backoff.
-    - RATE_LIMIT: API rate limit (429) — retry with longer backoff.
-    - CAPACITY: Service busy (503) — retry or switch region.
-    - TEMPLATE: Bad or missing template — do not retry, fix configuration.
-    - AUTH: Auth failure — do not retry, fix credentials.
-    - CONFIG: Invalid arguments — do not retry, fix call.
-    - UNKNOWN: Unclassified — log and optionally retry once.
+    - NETWORK: Transport-level failure before a response — retry with backoff.
+    - RATE_LIMIT: API rate limit (429).
+    - CAPACITY: Service busy (503).
+    - TEMPLATE: Bad or missing template — never retry.
+    - AUTH: Auth failure — never retry.
+    - CONFIG: Invalid arguments — never retry.
+    - UNKNOWN: Unclassified — never retry without an explicit signal.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
+from typing import TYPE_CHECKING
 
+try:
+    from typing import Unpack
+except ImportError:  # Python < 3.11
+    from typing_extensions import Unpack
+
+from e2b.connection_config import ApiParams
 from e2b.exceptions import (
     AuthenticationException,
     InvalidArgumentException,
@@ -35,117 +45,231 @@ from e2b.exceptions import (
     TimeoutException,
 )
 
+if TYPE_CHECKING:
+    from e2b import AsyncSandbox, Sandbox
+
+try:
+    import httpx
+
+    # httpx transport errors mean the request did not get a usable response.
+    # Recognise by exception *type*, not by substring of str(exc): a
+    # ReadTimeout("timed out") contains neither "timeout" nor "connection".
+    _TRANSPORT_ERRORS: tuple[type[BaseException], ...] = (
+        httpx.TimeoutException,
+        httpx.NetworkError,
+        httpx.RemoteProtocolError,
+        httpx.ProtocolError,
+        httpx.TransportError,
+    )
+except ImportError:  # pragma: no cover - httpx is a hard dependency of the SDK
+    _TRANSPORT_ERRORS = ()
+
+DEFAULT_STARTUP_MAX_RETRIES = 3
+"""Default number of *retries* after the initial attempt."""
+
+# Statuses the API considers safe to replay without an explicit Should-Retry.
+_RETRYABLE_STATUS_CODES = frozenset({429, 502, 503, 504})
+
 
 class StartupFailureCategory(str, Enum):
     """High-level bucket for sandbox startup failures."""
 
-    NETWORK = "network"          # transient network, DNS, TLS
-    RATE_LIMIT = "rate_limit"    # HTTP 429
-    CAPACITY = "capacity"        # HTTP 503 service busy
-    TEMPLATE = "template"        # bad/missing template
-    AUTH = "auth"                # bad API key / permissions
-    CONFIG = "config"            # invalid args (timeout, region, etc.)
-    UNKNOWN = "unknown"          # couldn't classify
+    NETWORK = "network"
+    RATE_LIMIT = "rate_limit"
+    CAPACITY = "capacity"
+    TEMPLATE = "template"
+    AUTH = "auth"
+    CONFIG = "config"
+    UNKNOWN = "unknown"
 
 
-# Sub-classifier dict maps exception types → (category, should_retry, backoff_hint_s)
-_CLASSIFIER: dict[type, tuple[StartupFailureCategory, bool, float]] = {
-    RateLimitException: (StartupFailureCategory.RATE_LIMIT, True, 5.0),
-    ServiceBusyException: (StartupFailureCategory.CAPACITY, True, 10.0),
-    TemplateNotFoundException: (StartupFailureCategory.TEMPLATE, False, 0.0),
-    TemplateException: (StartupFailureCategory.TEMPLATE, False, 0.0),
-    AuthenticationException: (StartupFailureCategory.AUTH, False, 0.0),
-    InvalidArgumentException: (StartupFailureCategory.CONFIG, False, 0.0),
-    SandboxNotFoundException: (StartupFailureCategory.NETWORK, True, 1.0),
-    SandboxNotRunningException: (StartupFailureCategory.NETWORK, True, 1.0),
-    SandboxUnreachableException: (StartupFailureCategory.NETWORK, True, 1.0),
-    TimeoutException: (StartupFailureCategory.NETWORK, True, 2.0),
+@dataclass(frozen=True)
+class StartupFailureResult:
+    """Classification of a startup failure and its retry recommendation.
+
+    :param category: High-level failure bucket.
+    :param should_retry: Whether replaying the create request is safe.
+    :param backoff_seconds: Suggested delay before the next attempt.
+    """
+
+    category: StartupFailureCategory
+    should_retry: bool
+    backoff_seconds: float
+
+
+def _result(
+    category: StartupFailureCategory, should_retry: bool, backoff_seconds: float
+) -> StartupFailureResult:
+    return StartupFailureResult(category, should_retry, backoff_seconds)
+
+
+# Exceptions that carry an unambiguous, non-retryable meaning.
+_CLASSIFIER: dict[type, StartupFailureResult] = {
+    RateLimitException: _result(StartupFailureCategory.RATE_LIMIT, True, 5.0),
+    ServiceBusyException: _result(StartupFailureCategory.CAPACITY, True, 10.0),
+    TemplateNotFoundException: _result(StartupFailureCategory.TEMPLATE, False, 0.0),
+    TemplateException: _result(StartupFailureCategory.TEMPLATE, False, 0.0),
+    AuthenticationException: _result(StartupFailureCategory.AUTH, False, 0.0),
+    InvalidArgumentException: _result(StartupFailureCategory.CONFIG, False, 0.0),
+    # These describe a sandbox that already exists (or no longer exists) —
+    # replaying the create request cannot fix them.
+    SandboxNotFoundException: _result(StartupFailureCategory.CONFIG, False, 0.0),
+    SandboxNotRunningException: _result(StartupFailureCategory.CONFIG, False, 0.0),
+    SandboxUnreachableException: _result(StartupFailureCategory.CONFIG, False, 0.0),
+    TimeoutException: _result(StartupFailureCategory.UNKNOWN, False, 0.0),
 }
 
 
-def classify_startup_failure(exc: Exception) -> tuple[StartupFailureCategory, bool, float]:
-    """
-    Classify an exception raised during sandbox.start().
+def _should_retry_header(exc: Exception) -> bool:
+    """Return True only when the API explicitly opted in to a replay."""
+    headers = getattr(exc, "headers", None)
+    if headers is None:
+        response = getattr(exc, "response", None)
+        headers = getattr(response, "headers", None)
+    if not headers:
+        return False
+    try:
+        return str(headers.get("Should-Retry", "")).lower() == "true"
+    except (AttributeError, TypeError):
+        return False
 
-    Returns a tuple of (category, should_retry, suggested_backoff_seconds).
+
+def classify_startup_failure(exc: Exception) -> StartupFailureResult:
+    """Classify an exception raised by :meth:`Sandbox.create`.
+
+    :param exc: Exception raised while creating the sandbox.
+    :return: A :class:`StartupFailureResult` with the category, whether the
+        create request is safe to replay, and a suggested backoff in seconds.
+    :raises TypeError: If ``exc`` is not an exception instance.
     """
-    # Walk the MRO to catch subclasses correctly
-    for exc_type, classification in _CLASSIFIER.items():
+    if not isinstance(exc, BaseException):
+        raise TypeError("exc must be an exception instance")
+
+    for exc_type, result in _CLASSIFIER.items():
         if isinstance(exc, exc_type):
-            return classification
+            return result
 
-    # Inspect generic SandboxException by status_code
-    if isinstance(exc, SandboxException) and exc.status_code is not None:
+    # A response-level error may be replayable only with an explicit signal or
+    # one of the four documented idempotent statuses.
+    if isinstance(exc, SandboxException) and getattr(exc, "status_code", None) is not None:
         code = exc.status_code
         if code == 429:
-            return (StartupFailureCategory.RATE_LIMIT, True, 5.0)
+            return _result(StartupFailureCategory.RATE_LIMIT, True, 5.0)
         if code == 503:
-            return (StartupFailureCategory.CAPACITY, True, 10.0)
-        if 500 <= code < 600:
-            return (StartupFailureCategory.NETWORK, True, 2.0)
+            return _result(StartupFailureCategory.CAPACITY, True, 10.0)
+        # _create_sandbox() emits generic SandboxException for these statuses;
+        # recover the documented template/auth distinction before the 4xx
+        # fallback so callers can pick the right recovery action.
+        if code == 404:
+            return _result(StartupFailureCategory.TEMPLATE, False, 0.0)
+        if code in (401, 403):
+            return _result(StartupFailureCategory.AUTH, False, 0.0)
+        if code in _RETRYABLE_STATUS_CODES:
+            return _result(StartupFailureCategory.NETWORK, True, 2.0)
+        if _should_retry_header(exc):
+            return _result(StartupFailureCategory.NETWORK, True, 2.0)
         if 400 <= code < 500:
-            # Most 4xx during start are misconfiguration
-            return (StartupFailureCategory.CONFIG, False, 0.0)
+            return _result(StartupFailureCategory.CONFIG, False, 0.0)
+        # Arbitrary 5xx (e.g. 500) is not replayable: the write may have landed.
+        return _result(StartupFailureCategory.UNKNOWN, False, 0.0)
 
-    # Network-level errors (requests, urllib)
-    msg = str(exc).lower()
-    if any(k in msg for k in ("timeout", "connection", "network", "dns", "reset", "refused")):
-        return (StartupFailureCategory.NETWORK, True, 2.0)
+    # Connection-level failures happen before a response, so replaying is safe.
+    if _TRANSPORT_ERRORS and isinstance(exc, _TRANSPORT_ERRORS):
+        return _result(StartupFailureCategory.NETWORK, True, 2.0)
 
-    return (StartupFailureCategory.UNKNOWN, False, 0.0)
+    return _result(StartupFailureCategory.UNKNOWN, False, 0.0)
 
 
 def start_sandbox_with_classification(
     template: str,
-    api_key: Optional[str] = None,
-    region: Optional[str] = None,
-    max_retries: int = 3,
-    **start_kwargs,
-):
-    """
-    Wrapper around sandbox.start that uses classify_startup_failure to decide
-    whether to retry and with what backoff.
+    *,
+    max_retries: int = DEFAULT_STARTUP_MAX_RETRIES,
+    **opts: Unpack[ApiParams],
+) -> Sandbox:
+    """Create a sandbox with failure classification and bounded retry backoff.
 
-    Example:
-        sandbox = start_sandbox_with_classification(
-            template="my-template",
-            max_retries=5,
-        )
-    """
-    from e2b import Sandbox
+    The first attempt always runs; ``max_retries`` counts only subsequent
+    attempts, matching :func:`e2b.connection_config.ConnectionConfig` semantics
+    where zero disables retries rather than disabling creation.
 
+    :param template: Sandbox template name or ID.
+    :param max_retries: Retries after the initial attempt. Defaults to
+        ``DEFAULT_STARTUP_MAX_RETRIES``; zero performs exactly one attempt.
+    :param opts: Connection and create options from :class:`ApiParams`, e.g.
+        ``api_key``, ``region`` or ``timeout``.
+    :return: A running :class:`~e2b.Sandbox` created via ``Sandbox.create()``.
+    :raises Exception: The original exception when it is non-retryable or when
+        the retry budget is exhausted.
+    """
     import time
 
-    attempt = 0
-    last_exc: Optional[Exception] = None
+    from e2b import Sandbox
 
-    while attempt < max_retries:
-        attempt += 1
+    if max_retries < 0:
+        raise ValueError("max_retries must be non-negative")
+
+    for attempt in range(max_retries + 1):
         try:
-            kwargs = dict(start_kwargs)
-            if api_key is not None:
-                kwargs["api_key"] = api_key
-            sandbox = Sandbox(template=template, **kwargs) if region is None else Sandbox(template=template, region=region, **kwargs)
-            return sandbox
+            return Sandbox.create(template=template, **opts)
         except Exception as exc:
-            last_exc = exc
-            category, should_retry, backoff = classify_startup_failure(exc)
+            result = classify_startup_failure(exc)
             print(
-                f"[Startup] Attempt {attempt}/{max_retries} failed. "
-                f"category={category.value}, should_retry={should_retry}, "
-                f"error={exc}"
+                f"[Startup] Attempt {attempt + 1}/{max_retries + 1} failed: "
+                f"category={result.category.value}, "
+                f"should_retry={result.should_retry}, error={exc}"
             )
-            if not should_retry or attempt >= max_retries:
+            if not result.should_retry or attempt >= max_retries:
                 raise
-            # Exponential backoff
-            time.sleep(backoff * (2 ** (attempt - 1)))
+            time.sleep(result.backoff_seconds * (2**attempt))
 
-    assert last_exc is not None
-    raise last_exc
+    # Unreachable: the loop either returns or raises.
+    raise AssertionError("unreachable")
+
+
+async def async_start_sandbox_with_classification(
+    template: str,
+    *,
+    max_retries: int = DEFAULT_STARTUP_MAX_RETRIES,
+    **opts: Unpack[ApiParams],
+) -> AsyncSandbox:
+    """Async counterpart of :func:`start_sandbox_with_classification`.
+
+    Uses ``AsyncSandbox.create()`` and ``asyncio.sleep`` so a retry backoff
+    never blocks the event loop. Classification and retry rules are shared
+    with the synchronous helper.
+
+    :param template: Sandbox template name or ID.
+    :param max_retries: Retries after the initial attempt. Zero performs
+        exactly one attempt.
+    :param opts: Connection and create options from :class:`ApiParams`.
+    :return: A running :class:`~e2b.AsyncSandbox`.
+    :raises Exception: The original exception when it is non-retryable or when
+        the retry budget is exhausted.
+    """
+    import asyncio
+
+    from e2b import AsyncSandbox
+
+    if max_retries < 0:
+        raise ValueError("max_retries must be non-negative")
+
+    for attempt in range(max_retries + 1):
+        try:
+            return await AsyncSandbox.create(template=template, **opts)
+        except Exception as exc:
+            result = classify_startup_failure(exc)
+            if not result.should_retry or attempt >= max_retries:
+                raise
+            await asyncio.sleep(result.backoff_seconds * (2**attempt))
+
+    raise AssertionError("unreachable")
 
 
 __all__ = [
+    "DEFAULT_STARTUP_MAX_RETRIES",
     "StartupFailureCategory",
+    "StartupFailureResult",
+    "async_start_sandbox_with_classification",
     "classify_startup_failure",
     "start_sandbox_with_classification",
 ]
