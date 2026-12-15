@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import * as fs from 'fs/promises'
 import * as os from 'os'
 import * as path from 'path'
-import { execSync } from 'child_process'
+import { execSync, spawnSync } from 'child_process'
+import ts from 'typescript'
 import { Language } from '../../../src/commands/template/generators'
 
 interface FileNames {
@@ -281,6 +282,90 @@ dockerfile = "e2b.Dockerfile"`
           }
         )
       }).toThrow()
+    })
+  })
+
+  describe('Generated code quoting', () => {
+    test('generated TypeScript compiles and preserves quotes, escapes, and COPY options', async () => {
+      const dockerfile = `FROM node:18
+RUN echo 'hello world' > /app/hello.txt
+RUN printf "line1\\\\nline2" >> /tmp/log
+ENV MESSAGE="say \\\\"hi\\\\""
+COPY --chown=1000:1000 --chmod=0644 package.json /app/
+`
+      const config = `template_id = "quoting"
+dockerfile = "e2b.Dockerfile"`
+      await fs.writeFile(path.join(testDir, 'e2b.Dockerfile'), dockerfile)
+      await fs.writeFile(path.join(testDir, 'e2b.toml'), config)
+
+      execSync(`node ${cliPath} template migrate --language typescript`, {
+        cwd: testDir,
+      })
+
+      const templateFile = await fs.readFile(
+        path.join(testDir, 'template.ts'),
+        'utf-8'
+      )
+      const result = ts.transpileModule(templateFile, {
+        compilerOptions: {
+          target: ts.ScriptTarget.ESNext,
+          module: ts.ModuleKind.ESNext,
+        },
+        reportDiagnostics: true,
+      })
+      const errors = (result.diagnostics ?? []).filter(
+        (diagnostic: ts.Diagnostic) =>
+          diagnostic.category === ts.DiagnosticCategory.Error
+      )
+      expect(
+        errors.map((diagnostic: ts.Diagnostic) =>
+          ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
+        )
+      ).toEqual([])
+      expect(templateFile).toContain(
+        ".copy('package.json', '/app/', { user: '1000:1000', mode: 0o644 })"
+      )
+    })
+
+    test('generated Python parses and preserves quotes, escapes, and COPY options', async () => {
+      const dockerfile = `FROM node:18
+RUN echo 'hello world' > /app/hello.txt
+RUN printf "line1\\\\nline2" >> /tmp/log
+ENV MESSAGE="say \\\\"hi\\\\""
+COPY --chown=1000:1000 --chmod=0644 package.json /app/
+`
+      const config = `template_id = "quoting"
+dockerfile = "e2b.Dockerfile"`
+      await fs.writeFile(path.join(testDir, 'e2b.Dockerfile'), dockerfile)
+      await fs.writeFile(path.join(testDir, 'e2b.toml'), config)
+
+      execSync(`node ${cliPath} template migrate --language python-sync`, {
+        cwd: testDir,
+      })
+
+      const templateFile = await fs.readFile(
+        path.join(testDir, 'template.py'),
+        'utf-8'
+      )
+      const python = process.platform === 'win32' ? 'python' : 'python3'
+      const parsed = spawnSync(
+        python,
+        [
+          '-c',
+          'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())',
+          path.join(testDir, 'template.py'),
+        ],
+        { encoding: 'utf-8' }
+      )
+      if (
+        (parsed.error as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT'
+      ) {
+        expect(parsed.stderr).toBe('')
+        expect(parsed.status).toBe(0)
+      }
+      expect(templateFile).toContain(
+        '.copy("package.json", "/app/", user="1000:1000", mode=0o644)'
+      )
     })
   })
 

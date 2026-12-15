@@ -22,12 +22,26 @@ class Handlebars {
       return ''
     })
 
+    const escapeStringLiteral = (value: unknown, quote: "'" | '"') => {
+      if (value === null || value === undefined) {
+        return ''
+      }
+      return String(value)
+        .replace(/\\/g, '\\\\')
+        .replace(/\r/g, '\\r')
+        .replace(/\n/g, '\\n')
+        .replace(/\t/g, '\\t')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029')
+        .replace(quote === "'" ? /'/g : /"/g, `\\${quote}`)
+    }
+
     handlebars.registerHelper('escapeQuotes', function (str) {
-      return str ? str.replace(/'/g, "\\'") : str
+      return escapeStringLiteral(str, "'")
     })
 
     handlebars.registerHelper('escapeDoubleQuotes', function (str) {
-      return str ? str.replace(/"/g, '\\"') : str
+      return escapeStringLiteral(str, '"')
     })
 
     this.handlebars = handlebars
@@ -44,6 +58,8 @@ interface HandlebarStep {
   envVars?: Record<string, string>
   src?: string
   dest?: string
+  user?: string
+  mode?: string
 }
 
 /**
@@ -81,10 +97,16 @@ async function transformTemplateData(
           if (!dest || dest === '') {
             dest = '.'
           }
+          const user = step.args[2] || undefined
+          const mode = step.args[3]
+            ? parseInt(step.args[3], 8).toString(8)
+            : undefined
           transformedSteps.push({
             type: 'COPY',
             src,
             dest,
+            user,
+            mode,
           })
         }
         break
