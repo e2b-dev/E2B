@@ -342,3 +342,46 @@ def test_client_params_are_copied(api_server):
 
     assert api_keys() == [API_KEY_A]
     assert sandbox.connection_config.api_key == API_KEY_A
+
+
+@pytest.mark.parametrize("option", ["headers", "api_headers"])
+@pytest.mark.parametrize("initial", [None, "original"])
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_client_header_maps_are_copied(api_server, option, initial, asynchronous):
+    headers: Dict[str, str] = {}
+    if initial is not None:
+        headers["X-Snapshot"] = initial
+
+    # Pass each header map under its own keyword. ty cannot check a dynamic
+    # key against ApiParams, and a union of the two shapes is not unpackable.
+    if option == "headers":
+        client = E2B(api_key=API_KEY_A, api_url=api_server, headers=headers)
+    elif option == "api_headers":
+        client = E2B(api_key=API_KEY_A, api_url=api_server, api_headers=headers)
+    else:
+        raise AssertionError(f"unexpected header option {option!r}")
+
+    headers["X-Snapshot"] = "changed"
+
+    if asynchronous:
+        asyncio.run(client.AsyncSecret.list().next_items())
+    else:
+        client.Secret.list().next_items()
+
+    assert requests()[-1][2].get("x-snapshot") == initial
+
+    per_call = {"X-Snapshot": "per-call"}
+    if option == "headers":
+        if asynchronous:
+            asyncio.run(client.AsyncSecret.list().next_items(headers=per_call))
+        else:
+            client.Secret.list().next_items(headers=per_call)
+    elif option == "api_headers":
+        if asynchronous:
+            asyncio.run(client.AsyncSecret.list().next_items(api_headers=per_call))
+        else:
+            client.Secret.list().next_items(api_headers=per_call)
+    else:
+        raise AssertionError(f"unexpected header option {option!r}")
+
+    assert requests()[-1][2].get("x-snapshot") == "per-call"
