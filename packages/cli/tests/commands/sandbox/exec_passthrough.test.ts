@@ -58,9 +58,9 @@ vi.mock(
   }
 )
 
-async function runExec(argv: string[]): Promise<{ command: string; opts: any }> {
-  vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
-
+async function runExec(
+  argv: string[]
+): Promise<{ command: string; opts: any }> {
   const commander = await import('@commander-js/extra-typings')
   const { sandboxCommand } = await import('../../../src/commands/sandbox')
   const program = new commander.Command()
@@ -77,6 +77,8 @@ async function runExec(argv: string[]): Promise<{ command: string; opts: any }> 
 }
 
 describe('sandbox exec option pass-through', () => {
+  const originalExitCode = process.exitCode
+
   beforeEach(() => {
     vi.resetModules()
     vi.clearAllMocks()
@@ -98,6 +100,7 @@ describe('sandbox exec option pass-through', () => {
   })
 
   afterEach(() => {
+    process.exitCode = originalExitCode
     vi.restoreAllMocks()
   })
 

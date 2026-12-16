@@ -66,6 +66,8 @@ vi.mock(
 )
 
 describe('sandbox exec stdin run flag', () => {
+  const originalExitCode = process.exitCode
+
   beforeEach(() => {
     vi.resetModules()
     vi.clearAllMocks()
@@ -94,14 +96,11 @@ describe('sandbox exec stdin run flag', () => {
   })
 
   afterEach(() => {
+    process.exitCode = originalExitCode
     vi.restoreAllMocks()
   })
 
   test('does not pass stdin flag when stdin is not piped', async () => {
-    const exitSpy = vi
-      .spyOn(process, 'exit')
-      .mockImplementation((() => undefined) as never)
-
     const { execCommand } = await import('../../../src/commands/sandbox/exec')
     await execCommand.parseAsync(['sandbox-id', 'echo', 'hello'], {
       from: 'user',
@@ -111,7 +110,7 @@ describe('sandbox exec stdin run flag', () => {
     const runOpts = mocks.run.mock.calls[0][1]
     expect(runOpts).not.toHaveProperty('stdin')
     expect(mocks.streamStdinChunks).not.toHaveBeenCalled()
-    expect(exitSpy).toHaveBeenCalledWith(0)
+    expect(process.exitCode).toBe(0)
   })
 
   test('passes stdin: true when stdin piping is active', async () => {
@@ -134,10 +133,6 @@ describe('sandbox exec stdin run flag', () => {
         events.push('stream-end')
       }
     )
-    const exitSpy = vi
-      .spyOn(process, 'exit')
-      .mockImplementation((() => undefined) as never)
-
     const { execCommand } = await import('../../../src/commands/sandbox/exec')
     await execCommand.parseAsync(['sandbox-id', 'cat'], {
       from: 'user',
@@ -153,6 +148,6 @@ describe('sandbox exec stdin run flag', () => {
     expect(events).toContain('stream-start')
     expect(events.indexOf('setup')).toBeLessThan(events.indexOf('stream-start'))
     expect(events).toContain('cleanup')
-    expect(exitSpy).toHaveBeenCalledWith(0)
+    expect(process.exitCode).toBe(0)
   })
 })
