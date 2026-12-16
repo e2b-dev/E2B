@@ -96,6 +96,7 @@ export const execCommand = new commander.Command('exec')
 
       const exitCode = await runCommand(sandbox, command, opts, canPipeStdin)
 
+      await flushOutput()
       process.exit(exitCode)
     } catch (err: any) {
       console.error(err)
@@ -161,6 +162,17 @@ async function runCommand(
   } finally {
     removeSignalHandlers()
   }
+}
+
+// process.exit() drops writes still queued for a slow pipe reader, so wait
+// for stdout and stderr to drain first. Write callbacks run in order.
+function flushOutput(): Promise<unknown> {
+  return Promise.all(
+    [process.stdout, process.stderr].map(
+      (stream) =>
+        new Promise<void>((resolve) => stream.write('', () => resolve()))
+    )
+  )
 }
 
 async function sendStdin(sandbox: Sandbox, pid: number): Promise<void> {
