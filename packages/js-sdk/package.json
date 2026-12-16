@@ -22,6 +22,19 @@
   "main": "dist/index.js",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "prepublishOnly": "pnpm build",
     "prebuild": "pnpm --dir ../dockerfile-utils-js build",
@@ -40,6 +53,7 @@
     "test:browser": "vitest run --config tests/runtimes/browser/vitest.config.mts",
     "test:bun": "bunx --bun vitest run --project unit --project connectionConfig --project template",
     "test:cf": "vitest run --config tests/runtimes/cloudflare/vitest.config.mts",
+    "test:cf:nocompat": "vitest run --config tests/runtimes/cloudflare-nocompat/vitest.config.mts",
     "test:cf:deploy": "vitest run --config tests/runtimes/cloudflare-deploy/vitest.config.mts",
     "test:deno": "deno run -A ./node_modules/vitest/vitest.mjs run --project unit --project connectionConfig --project template",
     "typecheck": "tsc --noEmit",

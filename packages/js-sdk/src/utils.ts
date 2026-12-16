@@ -52,6 +52,15 @@ function getRuntime(): { runtime: Runtime; version: string } {
 
 export const { runtime, version: runtimeVersion } = getRuntime()
 
+/**
+ * Whether the current runtime has direct local filesystem and Node builtin
+ * access (Node.js, Bun, Deno). Edge runtimes (Cloudflare Workers, Vercel Edge),
+ * browsers, and WASM environments do not.
+ */
+export function hasLocalFilesystem(): boolean {
+  return runtime === 'node' || runtime === 'bun' || runtime === 'deno'
+}
+
 export async function sha256(data: string): Promise<string> {
   // WebCrypto is available in all supported runtimes (Node >= 22, browsers, edge)
   const encoder = new TextEncoder()
@@ -66,8 +75,8 @@ export function timeoutToSeconds(timeout: number): number {
 }
 
 /**
- * Import an optional, runtime-resolved package (e.g. `undici`, `glob`, `tar`)
- * without letting downstream bundlers resolve it at build time.
+ * Import an optional, runtime-resolved package (e.g. `undici`, `glob`, `tar`,
+ * `node:fs`) without letting downstream bundlers resolve it at build time.
  *
  * The variable specifier plus the `webpackIgnore`/`@vite-ignore` annotations
  * keep the import opaque to bundlers, so browser/edge builds don't try to
@@ -75,8 +84,10 @@ export function timeoutToSeconds(timeout: number): number {
  * natively at runtime.
  */
 export async function dynamicImport<T>(module: string): Promise<T> {
-  if (runtime === 'browser') {
-    throw new Error('Browser runtime is not supported for dynamic import')
+  if (!hasLocalFilesystem()) {
+    throw new Error(
+      `Dynamic import of "${module}" is not supported in the ${runtime} runtime`
+    )
   }
 
   // @ts-ignore
