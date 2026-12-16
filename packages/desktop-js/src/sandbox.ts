@@ -766,6 +766,14 @@ class VNCServer {
       await this.novncHandle.kill()
       this.novncHandle = null
     }
+
+    // Killing the handle only ends the shell that launched the proxy, and a
+    // stream started through another sandbox object has no handle here. Stop
+    // the proxy itself, or it keeps the port and serves a dead stream. The
+    // brackets keep pkill from matching the shell running this command.
+    await this.desktop.commands.run(
+      'pkill -f "[n]ovnc_proxy"; pkill -f "[w]ebsockify --web /opt/noVNC"; true'
+    )
   }
 
   /**

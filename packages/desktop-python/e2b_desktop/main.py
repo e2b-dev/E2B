@@ -28,6 +28,7 @@ from e2b import (
     Volume,
 )
 from e2b.connection_config import ApiParams
+from e2b.sandbox.main import SandboxOpts
 
 MOUSE_BUTTONS = {"left": 1, "right": 3, "middle": 2}
 
@@ -240,12 +241,33 @@ class _VNCServer:
             self.__novnc_handle.kill()
             self.__novnc_handle = None
 
+        # Killing the handle only ends the shell that launched the proxy, and
+        # a stream started through another sandbox object has no handle here.
+        # Stop the proxy itself, or it keeps the port and serves a dead stream.
+        # The brackets keep pkill from matching the shell running this command.
+        self.__desktop.commands.run(
+            'pkill -f "[n]ovnc_proxy"; pkill -f "[w]ebsockify --web /opt/noVNC"; true'
+        )
+
 
 class Sandbox(SandboxBase):
     default_template = "desktop"
     __vnc_server: _VNCServer
     _last_xfce4_pid: Optional[str] = None
     _display: str
+
+    def __init__(self, **opts: Unpack[SandboxOpts]):
+        """
+        :deprecated: This constructor is deprecated
+
+        Use `Sandbox.create()` to create a new sandbox instead.
+        """
+        super().__init__(**opts)
+
+        # Set here, not in `create()`: `connect()` and `fork()` build the
+        # sandbox through the constructor too, and need a stream as well.
+        self._display = ":0"
+        self.__vnc_server = _VNCServer(self)
 
     @classmethod
     def create(
@@ -323,7 +345,6 @@ class Sandbox(SandboxBase):
             ):
                 raise TimeoutException("Could not start Xvfb")
 
-            sbx.__vnc_server = _VNCServer(sbx)
             sbx._start_xfce4()
         except Exception:
             try:
