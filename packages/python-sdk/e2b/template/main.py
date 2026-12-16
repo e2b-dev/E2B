@@ -374,7 +374,7 @@ class TemplateBuilder:
         if not g:
             args.append("--user")
         if packages:
-            args.extend(packages)
+            args.extend(shlex.quote(package) for package in packages)
         else:
             args.append(".")
 
@@ -412,7 +412,7 @@ class TemplateBuilder:
         if dev:
             args.append("--save-dev")
         if packages:
-            args.extend(packages)
+            args.extend(shlex.quote(package) for package in packages)
 
         return self.run_cmd(" ".join(args), user="root" if g else None)
 
@@ -449,7 +449,7 @@ class TemplateBuilder:
         if dev:
             args.append("--dev")
         if packages:
-            args.extend(packages)
+            args.extend(shlex.quote(package) for package in packages)
 
         return self.run_cmd(" ".join(args), user="root" if g else None)
 
@@ -481,7 +481,7 @@ class TemplateBuilder:
         return self.run_cmd(
             [
                 "apt-get update",
-                f"DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes apt-get install -y {'--no-install-recommends ' if no_install_recommends else ''}{'--fix-missing ' if fix_missing else ''}{' '.join(packages)}",
+                f"DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes apt-get install -y {'--no-install-recommends ' if no_install_recommends else ''}{'--fix-missing ' if fix_missing else ''}{' '.join(shlex.quote(package) for package in packages)}",
             ],
             user="root",
         )
@@ -512,7 +512,10 @@ class TemplateBuilder:
         if isinstance(servers, str):
             servers = [servers]
 
-        return self.run_cmd(f"mcp-gateway pull {' '.join(servers)}", user="root")
+        return self.run_cmd(
+            f"mcp-gateway pull {' '.join(shlex.quote(server) for server in servers)}",
+            user="root",
+        )
 
     def git_clone(
         self,
