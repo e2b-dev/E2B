@@ -1,5 +1,25 @@
 # @e2b/python-sdk
 
+## 2.68.0
+
+### Minor Changes
+
+- 88b50cf: `lifecycle.onTimeout` / `lifecycle["on_timeout"]` is now optional and documented as defaulting to `kill`
+- 776aa8f: Reject an unrecognized `format` on `files.read` / `Volume.readFile` (`read_file`) with `InvalidArgumentError` / `InvalidArgumentException` instead of returning None or the file as text. An explicit `format: null` (JS) / `format=None` (Python) is now rejected too; omit `format` to read as text.
+- 5ade9f0: Support randomized secret placeholders: `Secret.create` takes `randomizedPlaceholder` / `randomized_placeholder`, `Secret.create`, and for a caller with write access `Secret.getInfo` / `get_info` and `Secret.list`, return the secret's placeholder, `getInfo` / `get_info` takes an optional `includePlaceholder` / `include_placeholder`, and `SecretInfo` carries `placeholder` and `randomizedPlaceholder` / `randomized_placeholder`.
+
+  `Secret.fill` now also takes a `SecretInfo` and returns its `placeholder`, falling back to `${e2b.secrets.<name>}` only when `randomizedPlaceholder` / `randomized_placeholder` is `false`; otherwise it throws `InvalidArgumentError` / `InvalidArgumentException`. A secret name still returns `${e2b.secrets.<name>}`.
+
+- d5dbee8: Add `symlinkTargetType` / `symlink_target_type` to `EntryInfo`. For a symlink, it is the type of the object the link points to (`FileType.FILE` or `FileType.DIR`), as reported by envd. Since `type` now reports `FileType.SYMLINK` for every link, this lets callers such as recursive file browsers follow links to directories without an extra `getInfo()` / `get_info()` call per link. It is unset when the entry is not a symlink, when the target does not exist, or when the sandbox runs an envd that does not report target types.
+- bb00968: Fix custom GitHub MCP servers in the Python SDK being ignored by the MCP gateway: `run_cmd` and `install_cmd` are now converted to the gateway's `runCmd` / `installCmd` wire keys when the sandbox starts the gateway.
+
+### Patch Changes
+
+- ed9ffa6: Allow `wcmatch` 12 in the Python SDK
+- 03dda62: Remove dead internal code and de-duplicate file URL signing and volume connection config helpers across the JS SDK, Python SDK, and CLI.
+- c43cb95: Document `ConnectionConfig.setIntegration` / `set_integration` as supported for packages that wrap the SDK
+- b0b52c8: Fix type annotations surfaced by ty 1.0 (`run_code` overloads, `serialize_results` return type, volume API params)
+
 ## 2.67.1
 
 ### Patch Changes

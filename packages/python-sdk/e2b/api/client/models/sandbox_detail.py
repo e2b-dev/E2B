@@ -47,6 +47,8 @@ class SandboxDetail:
         allow_internet_access (Union[None, Unset, bool]): Whether internet access was explicitly enabled or disabled for
             the sandbox. Null means it was not explicitly set.
         domain (Union[None, Unset, str]): Base domain where the sandbox traffic is accessible
+        max_cpu_count (Union[Unset, int]): CPU cores for the sandbox
+        max_memory_mb (Union[Unset, int]): Memory for the sandbox in MiB
         metadata (Union[Unset, Any]):
         network (Union[Unset, SandboxNetworkConfig]):
         lifecycle (Union[Unset, SandboxLifecycle]): Sandbox lifecycle policy returned by sandbox info.
@@ -74,6 +76,8 @@ class SandboxDetail:
     envd_access_token: Union[Unset, str] = UNSET
     allow_internet_access: Union[None, Unset, bool] = UNSET
     domain: Union[None, Unset, str] = UNSET
+    max_cpu_count: Union[Unset, int] = UNSET
+    max_memory_mb: Union[Unset, int] = UNSET
     metadata: Union[Unset, Any] = UNSET
     network: Union[Unset, "SandboxNetworkConfig"] = UNSET
     lifecycle: Union[Unset, "SandboxLifecycle"] = UNSET
@@ -129,6 +133,10 @@ class SandboxDetail:
         else:
             domain = self.domain
 
+        max_cpu_count = self.max_cpu_count
+
+        max_memory_mb = self.max_memory_mb
+
         metadata = self.metadata
 
         network: Union[Unset, dict[str, Any]] = UNSET
@@ -178,6 +186,10 @@ class SandboxDetail:
             field_dict["allowInternetAccess"] = allow_internet_access
         if domain is not UNSET:
             field_dict["domain"] = domain
+        if max_cpu_count is not UNSET:
+            field_dict["maxCpuCount"] = max_cpu_count
+        if max_memory_mb is not UNSET:
+            field_dict["maxMemoryMB"] = max_memory_mb
         if metadata is not UNSET:
             field_dict["metadata"] = metadata
         if network is not UNSET:
@@ -268,6 +280,10 @@ class SandboxDetail:
 
         domain = _parse_domain(d.pop("domain", UNSET))
 
+        max_cpu_count = d.pop("maxCpuCount", UNSET)
+
+        max_memory_mb = d.pop("maxMemoryMB", UNSET)
+
         metadata = d.pop("metadata", UNSET)
 
         _network = d.pop("network", UNSET)
@@ -316,6 +332,8 @@ class SandboxDetail:
             envd_access_token=envd_access_token,
             allow_internet_access=allow_internet_access,
             domain=domain,
+            max_cpu_count=max_cpu_count,
+            max_memory_mb=max_memory_mb,
             metadata=metadata,
             network=network,
             lifecycle=lifecycle,

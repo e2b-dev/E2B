@@ -1,5 +1,30 @@
 # @e2b/cli
 
+## 2.26.2
+
+### Patch Changes
+
+- debf4f9: Drop the `statuses` and `async-listen` dependencies in favor of `http.STATUS_CODES` and `server.listen` with `events.once`.
+- f08fad5: Fail CLI commands when the API returns an error status with an empty body, instead of treating the response as successful.
+- 03dda62: Remove dead internal code and de-duplicate file URL signing and volume connection config helpers across the JS SDK, Python SDK, and CLI.
+- e1421f5: Bump `undici` to `^8.14.1`, `glob` to `^14.0.8` and `tar` to `^8.1.4` in the JS SDK, and `jose` to `^6.3.0` in the CLI.
+- 9577e02: Bump `undici` to `^8.14.0`, `tar` to `^8.0.3` and `glob` to `^14.0.7` in the JS SDK, and `ws` to `^8.23.1` in the CLI.
+- Updated dependencies [595fe4b]
+- Updated dependencies [8e2bc95]
+- Updated dependencies [5ec1bab]
+- Updated dependencies [77a14d5]
+- Updated dependencies [2986681]
+- Updated dependencies [2a6afdc]
+- Updated dependencies [88b50cf]
+- Updated dependencies [776aa8f]
+- Updated dependencies [03dda62]
+- Updated dependencies [e1421f5]
+- Updated dependencies [9577e02]
+- Updated dependencies [5ade9f0]
+- Updated dependencies [c43cb95]
+- Updated dependencies [d5dbee8]
+  - e2b@2.68.0
+
 ## 2.26.1
 
 ### Patch Changes

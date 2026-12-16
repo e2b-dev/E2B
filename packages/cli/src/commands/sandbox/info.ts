@@ -66,7 +66,6 @@ export const infoCommand = new commander.Command('info')
       if (err instanceof NotFoundError) {
         console.error(`Sandbox ${asBold(sandboxID)} wasn't found`)
         process.exit(1)
-        return
       }
       console.error(err)
       process.exit(1)

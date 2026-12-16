@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 
+import { InvalidArgumentError, Sandbox } from '../src'
 import {
   buildDispatchedFetch,
   createRuntimeFetch,
@@ -322,3 +323,69 @@ test('keeps the dispatcher on other fetch failures', async () => {
   expect(agents).toHaveLength(1)
   expect(agents[0].close).not.toHaveBeenCalled()
 })
+
+test('rejects requests with InvalidArgumentError when proxy is configured and undici cannot load', async () => {
+  await expect(
+    buildDispatchedFetch({
+      connections: 1,
+      proxy: 'http://127.0.0.1:8080',
+      loadUndici: async () => undefined,
+    })
+  ).rejects.toThrow(InvalidArgumentError)
+})
+
+test.each(['browser', 'deno', 'cloudflare-worker', 'vercel-edge', 'unknown'])(
+  'rejects proxy configuration with InvalidArgumentError on %s',
+  (unsupportedRuntime) => {
+    expect(() =>
+      createRuntimeFetch(unsupportedRuntime, vi.fn(), {
+        proxy: 'http://127.0.0.1:8080',
+      })
+    ).toThrow(InvalidArgumentError)
+  }
+)
+
+test.skipIf(runtime !== 'bun')(
+  'routes SDK requests through the configured proxy on Bun',
+  async () => {
+    const BunRuntime = (
+      globalThis as unknown as {
+        Bun: {
+          serve: (opts: {
+            port: number
+            fetch: (req: Request) => Response
+          }) => { port: number; stop: () => void }
+        }
+      }
+    ).Bun
+    const seen: Array<{ url: string; auth: string | null }> = []
+    const server = BunRuntime.serve({
+      port: 0,
+      fetch: (req) => {
+        seen.push({
+          url: req.url,
+          auth: req.headers.get('proxy-authorization'),
+        })
+        return new Response('[]', {
+          headers: { 'content-type': 'application/json' },
+        })
+      },
+    })
+    try {
+      const items = await Sandbox.list({
+        apiKey: 'test-key',
+        apiUrl: 'http://example.invalid',
+        proxy: `http://user:pass@127.0.0.1:${server.port}`,
+      }).nextItems()
+      expect(items).toEqual([])
+      expect(seen).toEqual([
+        {
+          url: 'http://example.invalid/v2/sandboxes',
+          auth: 'Basic dXNlcjpwYXNz',
+        },
+      ])
+    } finally {
+      server.stop()
+    }
+  }
+)
