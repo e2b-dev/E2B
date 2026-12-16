@@ -2,8 +2,9 @@ import asyncio
 import os
 import random
 import string
+import time
 from http import HTTPStatus
-from typing import Callable, Dict, Optional
+from typing import Awaitable, Callable, Dict, Optional, TypeVar
 from uuid import uuid4
 
 import attrs
@@ -225,6 +226,9 @@ def skip_by_debug(request, debug):
             pytest.skip("skipped because E2B_DEBUG is set")
 
 
+T = TypeVar("T")
+
+
 class Helpers:
     @staticmethod
     def catch_cmd_exit_error_in_background(cmd: AsyncCommandHandle):
@@ -255,6 +259,39 @@ class Helpers:
             assert False, f"command failed with exit code {e.exit_code}: {e.stderr}"
         except Exception as e:
             raise e
+
+    # The sandbox list is eventually consistent: a sandbox can take a second or
+    # two to appear after it is created, to change state after a pause, and to
+    # disappear after it is killed. Tests that list sandboxes retry their
+    # assertions instead of checking the first response.
+    LIST_TIMEOUT = 15.0
+    LIST_INTERVAL = 0.5
+
+    @staticmethod
+    def eventually(check: Callable[[], T], timeout: float = LIST_TIMEOUT) -> T:
+        """Call `check` until it stops raising AssertionError or `timeout` passes."""
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                return check()
+            except AssertionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(Helpers.LIST_INTERVAL)
+
+    @staticmethod
+    async def async_eventually(
+        check: Callable[[], Awaitable[T]], timeout: float = LIST_TIMEOUT
+    ) -> T:
+        """Await `check` until it stops raising AssertionError or `timeout` passes."""
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                return await check()
+            except AssertionError:
+                if time.monotonic() >= deadline:
+                    raise
+                await asyncio.sleep(Helpers.LIST_INTERVAL)
 
 
 @pytest.fixture

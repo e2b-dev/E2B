@@ -194,6 +194,14 @@ function generateRandomString(length: number = 8): string {
     .substring(2, length + 2)
 }
 
+/**
+ * Options for `vi.waitFor` around sandbox list checks. The sandbox list is
+ * eventually consistent: a sandbox can take a second or two to appear after it
+ * is created, to change state after a pause, and to disappear after it is
+ * killed.
+ */
+export const listWaitOptions = { timeout: 15_000, interval: 500 }
+
 export async function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
