@@ -349,35 +349,39 @@ export class PatternMatcher {
   }
 
   /**
-   * Whether the path is excluded. Like BuildKit, the patterns are evaluated
-   * on each parent directory first, and a pattern that matched a parent
-   * directory also matches the paths under it.
+   * Whether the path is excluded. Patterns are evaluated in order; a pattern
+   * that matches the path or one of its parent directories matches paths
+   * under that directory too.
    *
    * @param p Slash-separated path relative to the context root
    * @returns True if the path is excluded
    */
   matches(p: string): boolean {
-    const segments = this.toSlash(p).split('/')
-    let parentMatched: boolean[] = []
+    const file = this.toSlash(p)
+    const segments = file.split('/')
+    const parentSegments = segments.slice(0, -1)
+    const hasParent =
+      parentSegments.length > 0 &&
+      !(parentSegments.length === 1 && parentSegments[0] === '.')
     let matched = false
-    for (let depth = 1; depth <= segments.length; depth++) {
-      const current = segments.slice(0, depth).join('/')
-      matched = false
-      parentMatched = this.compiled.map((pattern, i) => {
-        let match = parentMatched[i] ?? false
-        if (!match) {
-          // An inclusion can't change an already matched path, and an
-          // exclusion can't change a path that hasn't matched yet
-          if (pattern.exclusion !== matched) {
-            return false
+    for (const pattern of this.compiled) {
+      // An inclusion can't change an already matched path, and an exclusion
+      // can't change a path that hasn't matched yet.
+      if (pattern.exclusion !== matched) {
+        continue
+      }
+      let match = pattern.match(file)
+      if (!match && hasParent) {
+        for (let depth = 1; depth <= parentSegments.length; depth++) {
+          match = pattern.match(parentSegments.slice(0, depth).join('/'))
+          if (match) {
+            break
           }
-          match = pattern.match(current)
         }
-        if (match) {
-          matched = !pattern.exclusion
-        }
-        return match
-      })
+      }
+      if (match) {
+        matched = !pattern.exclusion
+      }
     }
     return matched
   }

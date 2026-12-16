@@ -41,6 +41,19 @@ def test_parent_match_excludes_everything_under_it():
     assert not matcher.matches("build/keep/file")
 
 
+def test_re_including_a_parent_directory_includes_paths_under_it():
+    matcher = PatternMatcher(["**/*.log", "!logs"])
+    assert not matcher.matches("logs/app.log")
+    assert not matcher.matches("logs/nested/app.log")
+    assert matcher.matches("other/app.log")
+
+
+def test_later_patterns_still_apply_after_a_parent_re_inclusion():
+    matcher = PatternMatcher(["*", "!a/b", "*"])
+    assert matcher.matches("a/b")
+    assert matcher.matches("a/b/c")
+
+
 def test_may_match_under():
     matcher = PatternMatcher(["*", "!src/lib/**", "!a/b/c"])
     assert matcher.may_match_under("src")
