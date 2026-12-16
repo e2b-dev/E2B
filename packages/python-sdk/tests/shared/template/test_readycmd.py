@@ -45,4 +45,7 @@ def test_wait_for_file_keeps_simple_paths_unquoted():
 
 def test_wait_for_timeout_converts_milliseconds_to_seconds():
     assert wait_for_timeout(5000).get_cmd() == "sleep 5"
+    assert wait_for_timeout(1500).get_cmd() == "sleep 1.5"
+    assert wait_for_timeout(1250).get_cmd() == "sleep 1.25"
+    assert wait_for_timeout(1000).get_cmd() == "sleep 1"
     assert wait_for_timeout(100).get_cmd() == "sleep 1"
