@@ -28,4 +28,15 @@ api:
             - GET /snapshots
 # One group per SDK, each writing into that SDK's source tree; the SDKs add
 # their groups as they adopt the generated client.
-groups: {}
+groups:
+  js-sdk:
+    generators:
+      - name: fernapi/fern-typescript-sdk
+        version: 3.109.7
+        output:
+          location: local-file-system
+          path: ../packages/js-sdk/src/api/fern
+        config:
+          namespaceExport: ControlPlane
+          omitUndefined: true
+          includeCredentialsOnCrossOriginRequests: false

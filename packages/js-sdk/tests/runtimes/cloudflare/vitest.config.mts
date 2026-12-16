@@ -48,6 +48,9 @@ export default defineConfig(
       SDK_ERROR_NAMES.has(String(error.name)) ||
       isConnectRpcRejection(error, message) ||
       // Stub rejection from tests/sandbox/git/validation.test.ts.
-      message === 'commands.run should not be called',
+      message === 'commands.run should not be called' ||
+      // msw's `Response.error()` network failure, asserted on by
+      // tests/sandbox/controlPlaneTransport.test.ts.
+      (error.name === 'TypeError' && message.includes('Failed to fetch')),
   })
 )
