@@ -1,8 +1,11 @@
+import { Code, ConnectError } from '@connectrpc/connect'
+
 import {
   handleRpcErrorWithHealthCheck,
   SandboxHealthCheck,
 } from '../../envd/rpc'
 import { SandboxError } from '../../errors'
+import type { Logger } from '../../logs'
 import { ConnectResponse, StartResponse } from '../../envd/process/process_pb'
 import type { CommandRequestOpts } from '.'
 
@@ -118,6 +121,7 @@ export class CommandHandle<Output extends string | undefined = string>
   private iterationError?: Error
 
   private disconnected = false
+  private cancelLogged = false
 
   private readonly _wait: Promise<void>
 
@@ -142,7 +146,13 @@ export class CommandHandle<Output extends string | undefined = string>
       opts?: CommandRequestOpts
     ) => Promise<void>,
     private readonly checkHealth?: SandboxHealthCheck,
-    retainOutput = true
+    retainOutput = true,
+    private readonly logger?: Logger,
+    /**
+     * Per-call correlation ID sent in the `X-E2B-Request-Id` header.
+     */
+    readonly requestId?: string,
+    private readonly signal?: AbortSignal
   ) {
     if (retainOutput) {
       this._stdout = ''
@@ -221,6 +231,7 @@ export class CommandHandle<Output extends string | undefined = string>
    */
   async disconnect() {
     this.disconnected = true
+    this.logCancel('disconnect', 'info')
     this.handleDisconnect()
   }
 
@@ -379,6 +390,75 @@ export class CommandHandle<Output extends string | undefined = string>
     }
   }
 
+  private logCancel(
+    cause: string,
+    level: 'info' | 'warn' | 'error',
+    detail?: string
+  ) {
+    if (this.cancelLogged || !this.logger) return
+    this.cancelLogged = true
+    const parts = [`Command stream closed: cause=${cause} pid=${this.pid}`]
+    if (this.requestId) {
+      parts.push(`requestId=${this.requestId}`)
+    }
+    if (detail) {
+      parts.push(`detail=${detail}`)
+    }
+    this.logger[level]?.(parts.join(' '))
+  }
+
+  private classifyError(err: unknown): {
+    cause: string
+    level: 'warn' | 'error'
+    detail?: string
+  } {
+    const reason = this.signal?.reason
+    if (
+      (err instanceof ConnectError && err.code === Code.DeadlineExceeded) ||
+      (err instanceof Error && err.name === 'TimeoutError') ||
+      (reason instanceof Error && reason.name === 'TimeoutError')
+    ) {
+      return {
+        cause: 'timeout',
+        level: 'warn',
+        detail: err instanceof Error ? err.message : String(err),
+      }
+    }
+
+    if (
+      (err instanceof Error && err.name === 'AbortError') ||
+      this.signal?.aborted
+    ) {
+      const detail =
+        reason !== undefined
+          ? reason instanceof Error
+            ? reason.message
+            : String(reason)
+          : err instanceof Error
+            ? err.message
+            : String(err)
+      return {
+        cause: 'aborted',
+        level: 'warn',
+        detail,
+      }
+    }
+
+    if (err instanceof ConnectError && err.code === Code.Canceled) {
+      return {
+        cause: 'canceled',
+        level: 'warn',
+        detail: err.message,
+      }
+    }
+
+    return {
+      cause: 'rpc_error',
+      level: 'error',
+      detail: err instanceof Error ? err.message : String(err),
+    }
+  }
+
   private async handleEvents() {
     try {
       for await (const [stdout, stderr, pty] of this.iterateEvents()) {
@@ -401,7 +481,15 @@ export class CommandHandle<Output extends string | undefined = string>
           await this.onPty?.(pty)
         }
       }
+
+      if (this.result === undefined && !this.disconnected) {
+        this.logCancel('stream_ended_without_result', 'warn')
+      }
     } catch (e) {
+      if (!this.disconnected) {
+        const { cause, level, detail } = this.classifyError(e)
+        this.logCancel(cause, level, detail)
+      }
       this.iterationError = await handleRpcErrorWithHealthCheck(
         e,
         this.checkHealth
