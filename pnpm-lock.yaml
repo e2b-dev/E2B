@@ -321,9 +321,6 @@ importers:
       glob:
         specifier: ^14.0.8
         version: 14.0.8
-      platform:
-        specifier: ^1.3.6
-        version: 1.3.6
       tar:
         specifier: ^8.1.4
         version: 8.1.4
@@ -337,9 +334,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.7
-      '@types/platform':
-        specifier: ^1.3.6
-        version: 1.3.6
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -1770,9 +1764,6 @@ packages:
   '@types/npmcli__package-json@4.0.4':
     resolution: {integrity: sha512-6QjlFUSHBmZJWuC08bz1ZCx6tm4t+7+OJXAdvM6tL2pI7n6Bh5SIp/YxQvnOLFf8MzCXs2ijyFgrzaiu1UFBGA==}
 
-  '@types/platform@1.3.6':
-    resolution: {integrity: sha512-ZmSaqHuvzv+jC232cFoz2QqPUkaj6EvMmCrWcx3WRr7xTPVFCMUOTcOq8m2d+Zw1iKRc1kDiaA+jtNrV0hkVew==}
-
   '@types/proper-lockfile@4.1.4':
     resolution: {integrity: sha512-uo2ABllncSqg9F1D4nugVl9v93RmjxF6LJzQLMLDdPaXCUIDPeOJ21Gbqi43xNKzBi/WQ0Q0dICqufzQbMjipQ==}
 
@@ -2999,9 +2990,6 @@ packages:
   pify@4.0.1:
     resolution: {integrity: sha512-uB80kBFb/tfd68bVleG9T5GGsGPjJrLAUpR5PZIrhBnIaRTQRjqdJSsIKkOP6OAIFbj7GOrcudc5pNjZ+geV2g==}
     engines: {node: '>=6'}
-
-  platform@1.3.6:
-    resolution: {integrity: sha512-fnWVljUchTro6RiCFvCXBbNhJc2NijN7oIQxbwsyL0buWJPG85v81ehlHI9fXrJsMNgTofEoWIQeClKpgxFLrg==}
 
   playwright-core@1.65.2:
     resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
@@ -4696,8 +4684,6 @@ snapshots:
 
   '@types/npmcli__package-json@4.0.4': {}
 
-  '@types/platform@1.3.6': {}
-
   '@types/proper-lockfile@4.1.4':
     dependencies:
       '@types/retry': 0.12.5
@@ -5840,8 +5826,6 @@ snapshots:
   pidtree@1.0.0: {}
 
   pify@4.0.1: {}
-
-  platform@1.3.6: {}
 
   playwright-core@1.65.2: {}
 
