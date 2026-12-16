@@ -207,23 +207,10 @@ export class Sandbox extends BaseSandbox {
         }, requestTimeout)
       : undefined
 
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'E2b-Sandbox-Id': this.sandboxId,
-      'E2b-Sandbox-Port': JUPYTER_PORT.toString(),
-    }
-
-    if (this.trafficAccessToken) {
-      headers['E2B-Traffic-Access-Token'] = this.trafficAccessToken
-    }
-    if (this.envdAccessToken) {
-      headers['X-Access-Token'] = this.envdAccessToken
-    }
-
     try {
       const res = await fetch(`${this.jupyterUrl}/execute`, {
         method: 'POST',
-        headers,
+        headers: this.jupyterHeaders(),
         body: JSON.stringify({
           code,
           context_id: opts?.context?.id,
@@ -289,19 +276,9 @@ export class Sandbox extends BaseSandbox {
    */
   async createCodeContext(opts?: CreateCodeContextOpts): Promise<Context> {
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'E2b-Sandbox-Id': this.sandboxId,
-        'E2b-Sandbox-Port': JUPYTER_PORT.toString(),
-      }
-
-      if (this.trafficAccessToken) {
-        headers['E2B-Traffic-Access-Token'] = this.trafficAccessToken
-      }
-
       const res = await fetch(`${this.jupyterUrl}/contexts`, {
         method: 'POST',
-        headers,
+        headers: this.jupyterHeaders(),
         body: JSON.stringify({
           language: opts?.language,
           cwd: opts?.cwd,
@@ -331,19 +308,9 @@ export class Sandbox extends BaseSandbox {
   async removeCodeContext(context: Context | string): Promise<void> {
     try {
       const id = typeof context === 'string' ? context : context.id
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'E2b-Sandbox-Id': this.sandboxId,
-        'E2b-Sandbox-Port': JUPYTER_PORT.toString(),
-      }
-
-      if (this.trafficAccessToken) {
-        headers['E2B-Traffic-Access-Token'] = this.trafficAccessToken
-      }
-
       const res = await fetch(`${this.jupyterUrl}/contexts/${id}`, {
         method: 'DELETE',
-        headers,
+        headers: this.jupyterHeaders(),
         keepalive: true,
         signal: this.connectionConfig.getSignal(
           this.connectionConfig.requestTimeoutMs
@@ -366,19 +333,9 @@ export class Sandbox extends BaseSandbox {
    */
   async listCodeContexts(): Promise<Context[]> {
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'E2b-Sandbox-Id': this.sandboxId,
-        'E2b-Sandbox-Port': JUPYTER_PORT.toString(),
-      }
-
-      if (this.trafficAccessToken) {
-        headers['E2B-Traffic-Access-Token'] = this.trafficAccessToken
-      }
-
       const res = await fetch(`${this.jupyterUrl}/contexts`, {
         method: 'GET',
-        headers,
+        headers: this.jupyterHeaders(),
         keepalive: true,
         signal: this.connectionConfig.getSignal(
           this.connectionConfig.requestTimeoutMs
@@ -406,19 +363,9 @@ export class Sandbox extends BaseSandbox {
   async restartCodeContext(context: Context | string): Promise<void> {
     try {
       const id = typeof context === 'string' ? context : context.id
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'E2b-Sandbox-Id': this.sandboxId,
-        'E2b-Sandbox-Port': JUPYTER_PORT.toString(),
-      }
-
-      if (this.trafficAccessToken) {
-        headers['E2B-Traffic-Access-Token'] = this.trafficAccessToken
-      }
-
       const res = await fetch(`${this.jupyterUrl}/contexts/${id}/restart`, {
         method: 'POST',
-        headers,
+        headers: this.jupyterHeaders(),
         keepalive: true,
         signal: this.connectionConfig.getSignal(
           this.connectionConfig.requestTimeoutMs
@@ -432,6 +379,23 @@ export class Sandbox extends BaseSandbox {
     } catch (error) {
       throw await this.handleRequestError(error)
     }
+  }
+
+  private jupyterHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'E2b-Sandbox-Id': this.sandboxId,
+      'E2b-Sandbox-Port': JUPYTER_PORT.toString(),
+    }
+
+    if (this.trafficAccessToken) {
+      headers['E2B-Traffic-Access-Token'] = this.trafficAccessToken
+    }
+    if (this.envdAccessToken) {
+      headers['X-Access-Token'] = this.envdAccessToken
+    }
+
+    return headers
   }
 
   /**
