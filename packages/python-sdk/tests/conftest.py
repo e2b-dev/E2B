@@ -264,7 +264,7 @@ class Helpers:
     # two to appear after it is created, to change state after a pause, and to
     # disappear after it is killed. Tests that list sandboxes retry their
     # assertions instead of checking the first response.
-    LIST_TIMEOUT = 15.0
+    LIST_TIMEOUT = 10.0
     LIST_INTERVAL = 0.5
 
     @staticmethod

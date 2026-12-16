@@ -200,7 +200,7 @@ function generateRandomString(length: number = 8): string {
  * is created, to change state after a pause, and to disappear after it is
  * killed.
  */
-export const listWaitOptions = { timeout: 15_000, interval: 500 }
+export const listWaitOptions = { timeout: 10_000, interval: 500 }
 
 export async function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))

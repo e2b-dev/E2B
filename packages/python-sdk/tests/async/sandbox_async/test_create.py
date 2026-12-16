@@ -50,18 +50,19 @@ async def test_start(async_sandbox):
 
 @pytest.mark.skip_debug()
 async def test_metadata(async_sandbox_factory, helpers):
-    sbx = await async_sandbox_factory(timeout=5, metadata={"test-key": "test-value"})
+    # A unique value, so concurrent runs on the same team don't match. The
+    # lifetime outlasts the list retries.
+    value = f"test-value-{uuid4()}"
+    sbx = await async_sandbox_factory(timeout=60, metadata={"test-key": value})
 
     async def check():
-        paginator = AsyncSandbox.list(
-            query=SandboxQuery(metadata={"test-key": "test-value"})
-        )
+        paginator = AsyncSandbox.list(query=SandboxQuery(metadata={"test-key": value}))
         sandboxes = await paginator.next_items()
 
         for sbx_info in sandboxes:
             if sbx.sandbox_id == sbx_info.sandbox_id:
                 assert sbx_info.metadata is not None
-                assert sbx_info.metadata["test-key"] == "test-value"
+                assert sbx_info.metadata["test-key"] == value
                 break
         else:
             assert False, "Sandbox not found"

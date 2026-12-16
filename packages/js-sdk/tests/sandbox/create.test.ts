@@ -16,11 +16,13 @@ test.skipIf(isDebug)('create', async () => {
 })
 
 test.skipIf(isDebug)('metadata', async () => {
+  // A unique value, so concurrent runs on the same team don't match. The
+  // lifetime outlasts the list retries.
   const metadata = {
-    'test-key': 'test-value',
+    'test-key': `test-value-${crypto.randomUUID()}`,
   }
 
-  const sbx = await Sandbox.create(template, { timeoutMs: 5_000, metadata })
+  const sbx = await Sandbox.create(template, { timeoutMs: 60_000, metadata })
 
   try {
     // The sandbox list is eventually consistent.
