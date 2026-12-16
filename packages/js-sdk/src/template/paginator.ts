@@ -45,7 +45,7 @@ export class TemplatePaginator extends Paginator<TemplateInfo> {
   /**
    * Get the next page of templates.
    *
-   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   * @param opts per-call connection options, merged on top of the ones the paginator was constructed with.
    *
    * @returns next page of templates.
    *
@@ -151,7 +151,7 @@ export class TemplateBuildPaginator extends Paginator<TemplateBuildWithTags> {
   /**
    * Get the next page of builds, newest first.
    *
-   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   * @param opts per-call connection options, merged on top of the ones the paginator was constructed with.
    *
    * @returns next page of builds, newest first.
    *

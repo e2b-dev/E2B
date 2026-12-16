@@ -174,7 +174,7 @@ export class SecretPaginator extends Paginator<SecretInfo> {
   /**
    * Get the next page of secrets.
    *
-   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   * @param opts per-call connection options, merged on top of the ones the paginator was constructed with.
    *
    * @returns next page of secrets.
    *

@@ -51,7 +51,7 @@ class SecretPaginator(SecretPaginatorBase):
 
         :param opts: Per-call connection options (e.g. `api_key`, `domain`,
             `headers`, `request_timeout`). When provided, this call uses these
-            options instead of the ones the paginator was constructed with.
+            options on top of the ones the paginator was constructed with.
 
         :return: List of secret metadata.
         """

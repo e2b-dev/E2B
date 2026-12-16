@@ -37,7 +37,7 @@ class AsyncTemplatePaginator(PaginatorBase[TemplateInfo, ApiParams]):
 
         :param opts: Per-call connection options (e.g. `api_key`, `domain`,
             `headers`, `request_timeout`). When provided, this call uses these
-            options instead of the ones the paginator was constructed with.
+            options on top of the ones the paginator was constructed with.
 
         :return: List of templates.
         """
@@ -88,7 +88,7 @@ class AsyncTemplateBuildPaginator(TemplateBuildPaginatorBase):
 
         Call this method only if `has_next` is `True`, otherwise it will raise an exception.
 
-        :param opts: Per-call connection options, used instead of the ones the
+        :param opts: Per-call connection options, merged on top of the ones the
             paginator was constructed with.
 
         :return: Next page of builds, newest first

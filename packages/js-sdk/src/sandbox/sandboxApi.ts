@@ -2425,7 +2425,7 @@ export class SandboxPaginator extends Paginator<SandboxInfo, SandboxApiOpts> {
   /**
    * Get the next page of sandboxes.
    *
-   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   * @param opts per-call connection options, merged on top of the ones the paginator was constructed with.
    *
    * @returns next page of sandboxes.
    *
@@ -2527,7 +2527,7 @@ export class SnapshotPaginator extends Paginator<SnapshotInfo, SandboxApiOpts> {
   /**
    * Get the next page of snapshots.
    *
-   * @param opts per-call connection options, used instead of the ones the paginator was constructed with.
+   * @param opts per-call connection options, merged on top of the ones the paginator was constructed with.
    *
    * @returns next page of snapshots.
    *
