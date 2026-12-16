@@ -18,8 +18,16 @@ ifeq ($(CODEGEN_IMAGE),)
 	@echo "Building codegen image"
 	docker build -q -t codegen-env . -f codegen.Dockerfile
 endif
+	$(MAKE) generate-fern
 	@echo "Generating code"
 	docker run -v $$PWD:/workspace $(or $(CODEGEN_IMAGE),codegen-env) make generate
+
+# The Fern control-plane clients (fern/generators.yml). Fern runs its
+# generators in Docker itself, so this runs on the host, not in the codegen
+# image — and before it, so the image's `ruff format` covers the Python client.
+.PHONY: generate-fern
+generate-fern:
+	./scripts/generate-fern.sh
 
 generate: generate-js generate-cli generate-python
 
