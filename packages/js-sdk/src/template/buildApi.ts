@@ -4,7 +4,8 @@ import stream from 'node:stream'
 import { ApiClient, handleApiError, components } from '../api'
 import { createApiFetch } from '../api/http2'
 import { buildRequestSignal, type HttpVersion } from '../connectionConfig'
-import { loadUndici } from '../undici'
+import { hasEnvProxy, loadUndici } from '../undici'
+import { runtime } from '../utils'
 import {
   BuildError,
   FileUploadError,
@@ -162,7 +163,10 @@ export async function uploadFile(
   } = options
   // Resolve the proxy-aware fetcher before spooling the archive so
   // unsupported runtimes fail fast with `InvalidArgumentError`.
-  const proxyFetch = proxy ? createApiFetch({ proxy, httpVersion }) : undefined
+  const proxyFetch =
+    proxy || (runtime === 'node' && hasEnvProxy())
+      ? createApiFetch({ proxy, httpVersion })
+      : undefined
 
   // Spool the archive to a temporary file and stream it from disk instead of
   // buffering it in memory. S3 presigned PUT URLs reject Transfer-Encoding:

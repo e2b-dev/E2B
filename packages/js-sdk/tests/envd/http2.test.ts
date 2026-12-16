@@ -177,6 +177,41 @@ test('caches envd fetchers per proxy and HTTP version', async () => {
   }
 })
 
+test.skipIf(runtime !== 'node')(
+  'caches envd fetchers per environment proxy setting when no explicit proxy is given',
+  async () => {
+    const prevHttps = process.env.HTTPS_PROXY
+    const prevLowerHttps = process.env.https_proxy
+    const prevHttp = process.env.HTTP_PROXY
+    const prevLowerHttp = process.env.http_proxy
+    delete process.env.HTTPS_PROXY
+    delete process.env.https_proxy
+    delete process.env.HTTP_PROXY
+    delete process.env.http_proxy
+
+    try {
+      const { createEnvdFetch } = await import('../../src/envd/http2')
+
+      const direct = createEnvdFetch()
+      expect(createEnvdFetch()).toBe(direct)
+
+      process.env.HTTPS_PROXY = 'http://127.0.0.1:8080'
+      const envProxyA = createEnvdFetch()
+      expect(envProxyA).not.toBe(direct)
+      expect(createEnvdFetch()).toBe(envProxyA)
+    } finally {
+      if (prevHttps === undefined) delete process.env.HTTPS_PROXY
+      else process.env.HTTPS_PROXY = prevHttps
+      if (prevLowerHttps === undefined) delete process.env.https_proxy
+      else process.env.https_proxy = prevLowerHttps
+      if (prevHttp === undefined) delete process.env.HTTP_PROXY
+      else process.env.HTTP_PROXY = prevHttp
+      if (prevLowerHttp === undefined) delete process.env.http_proxy
+      else process.env.http_proxy = prevLowerHttp
+    }
+  }
+)
+
 test('passes Request objects to undici as URL plus init', async () => {
   const requests: Array<{ input: RequestInfo | URL; init?: RequestInit }> = []
 

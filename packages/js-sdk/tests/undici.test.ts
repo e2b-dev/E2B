@@ -14,6 +14,49 @@ import {
   foreignRequestClasses,
 } from './foreignPlatformObjects'
 
+// Use the real undici dispatcher rather than the MSW globalFetchFallback mock
+// so the Node proxy tests exercise undici's proxy routing through public SDK calls.
+vi.unmock('../src/undici')
+
+const PROXY_ENV_KEYS = [
+  'HTTP_PROXY',
+  'http_proxy',
+  'HTTPS_PROXY',
+  'https_proxy',
+  'NO_PROXY',
+  'no_proxy',
+] as const
+
+async function withProxyEnv<T>(
+  overrides: Partial<Record<(typeof PROXY_ENV_KEYS)[number], string>>,
+  fn: () => Promise<T>
+): Promise<T> {
+  const env = globalThis.process?.env
+  if (!env) {
+    return fn()
+  }
+  const previous = new Map<string, string | undefined>()
+  for (const key of PROXY_ENV_KEYS) {
+    previous.set(key, env[key])
+    if (overrides[key] !== undefined) {
+      env[key] = overrides[key]
+    } else {
+      delete env[key]
+    }
+  }
+  try {
+    return await fn()
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) {
+        delete env[key]
+      } else {
+        env[key] = value
+      }
+    }
+  }
+}
+
 test.each(['20.20.2', '22.18.0'])(
   'does not load undici on Node %s',
   async (v) => expect(await loadUndici(v)).toBeUndefined()
@@ -188,22 +231,24 @@ test.skipIf(runtime !== 'node')(
 
     vi.stubGlobal('Request', GlobalShimRequest)
     try {
-      const fetcher = await buildDispatchedFetch({
-        connections: 1,
-        loadUndici: async () => ({
-          ...undici,
-          // buildDispatchedFetch builds its own dispatcher; hand it the mock.
-          Agent: class {
-            constructor() {
-              return mockAgent
-            }
-          } as unknown as UndiciModule['Agent'],
-        }),
-      })
+      await withProxyEnv({}, async () => {
+        const fetcher = await buildDispatchedFetch({
+          connections: 1,
+          loadUndici: async () => ({
+            ...undici,
+            // buildDispatchedFetch builds its own dispatcher; hand it the mock.
+            Agent: class {
+              constructor() {
+                return mockAgent
+              }
+            } as unknown as UndiciModule['Agent'],
+          }),
+        })
 
-      const response = await fetcher(request)
-      expect(response.status).toBe(201)
-      expect(await response.text()).toBe('created')
+        const response = await fetcher(request)
+        expect(response.status).toBe(201)
+        expect(await response.text()).toBe('created')
+      })
     } finally {
       vi.unstubAllGlobals()
       mockAgent.assertNoPendingInterceptors()
@@ -257,6 +302,7 @@ function fakeUndiciWithDispatchers(responses: Array<() => Promise<Response>>) {
 
   const undici = {
     Agent,
+    EnvHttpProxyAgent: class extends Agent {},
     ProxyAgent: class extends Agent {},
     fetch: (_input: unknown, init?: { dispatcher?: unknown }) => {
       dispatched.push(init?.dispatcher)
@@ -274,17 +320,21 @@ test('retires the dispatcher once after its HTTP/2 session is poisoned', async (
     () => Promise.resolve(new Response('ok')),
   ])
 
-  const fetcher = await buildDispatchedFetch({
-    connections: 1,
-    loadUndici: () => Promise.resolve(undici),
-  })
+  const fetcher = await withProxyEnv({}, () =>
+    buildDispatchedFetch({
+      connections: 1,
+      loadUndici: () => Promise.resolve(undici),
+    })
+  )
 
   // Two requests in flight on the same poisoned session: both fail, the
   // dispatcher is replaced once, and the replacement is not closed in turn.
-  const results = await Promise.allSettled([
-    fetcher('https://example.com/a'),
-    fetcher('https://example.com/b'),
-  ])
+  const results = await withProxyEnv({}, () =>
+    Promise.allSettled([
+      fetcher('https://example.com/a'),
+      fetcher('https://example.com/b'),
+    ])
+  )
   expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected'])
   expect(agents).toHaveLength(2)
   expect(agents[0].close).toHaveBeenCalledOnce()
@@ -387,5 +437,262 @@ test.skipIf(runtime !== 'bun')(
     } finally {
       server.stop()
     }
+  }
+)
+
+async function withLocalProxyAndOrigin(
+  fn: (ctx: {
+    originUrl: string
+    originHits: string[]
+    proxyUrl: string
+    proxyEvents: Array<{
+      kind: 'http' | 'connect'
+      target: string
+      auth?: string
+    }>
+    stopProxy: () => Promise<void>
+  }) => Promise<void>
+): Promise<void> {
+  const { createServer } = await import('node:http')
+
+  const originHits: string[] = []
+  const origin = createServer((req, res) => {
+    originHits.push(req.url ?? '')
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end('[]')
+  })
+  await new Promise<void>((resolve) => origin.listen(0, '127.0.0.1', resolve))
+  const originPort = (origin.address() as { port: number }).port
+
+  const proxyEvents: Array<{
+    kind: 'http' | 'connect'
+    target: string
+    auth?: string
+  }> = []
+  const proxy = createServer((req, res) => {
+    proxyEvents.push({
+      kind: 'http',
+      target: req.url ?? '',
+      auth: req.headers['proxy-authorization'],
+    })
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end('[]')
+  })
+  proxy.on('connect', (req, clientSocket) => {
+    proxyEvents.push({
+      kind: 'connect',
+      target: req.url ?? '',
+      auth: req.headers['proxy-authorization'],
+    })
+    clientSocket.write('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n')
+    clientSocket.end()
+  })
+  await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+  const proxyPort = (proxy.address() as { port: number }).port
+
+  let proxyClosed = false
+  const stopProxy = async () => {
+    if (proxyClosed) return
+    proxyClosed = true
+    await new Promise<void>((resolve) => proxy.close(() => resolve()))
+  }
+
+  try {
+    await fn({
+      originUrl: `http://127.0.0.1:${originPort}`,
+      originHits,
+      proxyUrl: `http://user:pass@127.0.0.1:${proxyPort}`,
+      proxyEvents,
+      stopProxy,
+    })
+  } finally {
+    await stopProxy()
+    await new Promise<void>((resolve) => origin.close(() => resolve()))
+  }
+}
+
+test.skipIf(runtime !== 'node')(
+  'routes HTTPS API requests through HTTPS_PROXY with auth',
+  async () => {
+    await withLocalProxyAndOrigin(async ({ proxyUrl, proxyEvents }) => {
+      await withProxyEnv({ HTTPS_PROXY: proxyUrl }, async () => {
+        await expect(
+          Sandbox.list({
+            apiKey: 'test-key',
+            apiUrl: 'https://api.e2b.invalid',
+            retries: 0,
+          }).nextItems()
+        ).rejects.toThrow()
+        expect(proxyEvents).toEqual([
+          {
+            kind: 'connect',
+            target: 'api.e2b.invalid:443',
+            auth: 'Basic dXNlcjpwYXNz',
+          },
+        ])
+      })
+    })
+  }
+)
+
+test.skipIf(runtime !== 'node')(
+  'sends HTTP API requests direct when only HTTPS_PROXY is set',
+  async () => {
+    await withLocalProxyAndOrigin(
+      async ({ originUrl, originHits, proxyUrl, proxyEvents }) => {
+        await withProxyEnv({ HTTPS_PROXY: proxyUrl }, async () => {
+          const items = await Sandbox.list({
+            apiKey: 'test-key',
+            apiUrl: originUrl,
+            retries: 0,
+          }).nextItems()
+          expect(items).toEqual([])
+          expect(originHits).toEqual(['/v2/sandboxes'])
+          expect(proxyEvents).toEqual([])
+        })
+      }
+    )
+  }
+)
+
+test.skipIf(runtime !== 'node')(
+  'routes HTTP API requests through HTTP_PROXY',
+  async () => {
+    await withLocalProxyAndOrigin(async ({ proxyUrl, proxyEvents }) => {
+      await withProxyEnv({ HTTP_PROXY: proxyUrl }, async () => {
+        const items = await Sandbox.list({
+          apiKey: 'test-key',
+          apiUrl: 'http://api.e2b.invalid',
+          retries: 0,
+        }).nextItems()
+        expect(items).toEqual([])
+        expect(proxyEvents).toEqual([
+          {
+            kind: 'http',
+            target: 'http://api.e2b.invalid/v2/sandboxes',
+            auth: 'Basic dXNlcjpwYXNz',
+          },
+        ])
+      })
+    })
+  }
+)
+
+test.skipIf(runtime !== 'node')(
+  'bypasses HTTP_PROXY for hosts matching NO_PROXY',
+  async () => {
+    await withLocalProxyAndOrigin(
+      async ({ originUrl, originHits, proxyUrl, proxyEvents }) => {
+        await withProxyEnv(
+          { HTTP_PROXY: proxyUrl, NO_PROXY: '127.0.0.1' },
+          async () => {
+            const items = await Sandbox.list({
+              apiKey: 'test-key',
+              apiUrl: originUrl,
+              retries: 0,
+            }).nextItems()
+            expect(items).toEqual([])
+            expect(originHits).toEqual(['/v2/sandboxes'])
+            expect(proxyEvents).toEqual([])
+          }
+        )
+      }
+    )
+  }
+)
+
+test.skipIf(runtime !== 'node')(
+  'prefers explicit proxy option over HTTPS_PROXY',
+  async () => {
+    await withLocalProxyAndOrigin(async ({ proxyUrl, proxyEvents }) => {
+      await withProxyEnv({ HTTPS_PROXY: 'http://127.0.0.1:1' }, async () => {
+        await expect(
+          Sandbox.list({
+            apiKey: 'test-key',
+            apiUrl: 'https://api.e2b.invalid',
+            proxy: proxyUrl,
+            retries: 0,
+          }).nextItems()
+        ).rejects.toThrow()
+        expect(proxyEvents).toEqual([
+          {
+            kind: 'connect',
+            target: 'api.e2b.invalid:443',
+            auth: 'Basic dXNlcjpwYXNz',
+          },
+        ])
+      })
+    })
+  }
+)
+
+test.skipIf(runtime !== 'node')(
+  'falls back to uppercase HTTPS_PROXY when lowercase https_proxy is empty',
+  async () => {
+    await withLocalProxyAndOrigin(async ({ proxyUrl, proxyEvents }) => {
+      await withProxyEnv(
+        { https_proxy: '', HTTPS_PROXY: proxyUrl },
+        async () => {
+          await expect(
+            Sandbox.list({
+              apiKey: 'test-key',
+              apiUrl: 'https://api.e2b.invalid',
+              retries: 0,
+            }).nextItems()
+          ).rejects.toThrow()
+          expect(proxyEvents).toEqual([
+            {
+              kind: 'connect',
+              target: 'api.e2b.invalid:443',
+              auth: 'Basic dXNlcjpwYXNz',
+            },
+          ])
+        }
+      )
+    })
+  }
+)
+
+test.skipIf(runtime !== 'node')(
+  'does not poison the cached direct fetcher when HTTP_PROXY changes before the first request',
+  async () => {
+    vi.resetModules()
+    await withLocalProxyAndOrigin(
+      async ({ originUrl, originHits, proxyUrl, proxyEvents, stopProxy }) => {
+        await withProxyEnv({}, async () => {
+          const { ApiClient: FreshApiClient, ConnectionConfig: FreshConfig } =
+            await import('../src')
+
+          const clientA = new FreshApiClient(
+            new FreshConfig({
+              apiKey: 'test-key',
+              apiUrl: originUrl,
+              httpVersion: '1.1',
+              retries: 0,
+            })
+          )
+
+          process.env.HTTP_PROXY = proxyUrl
+          const resA = await clientA.api.GET('/v2/sandboxes')
+          expect(resA.response.status).toBe(200)
+
+          delete process.env.HTTP_PROXY
+          await stopProxy()
+
+          const clientB = new FreshApiClient(
+            new FreshConfig({
+              apiKey: 'test-key',
+              apiUrl: originUrl,
+              httpVersion: '1.1',
+              retries: 0,
+            })
+          )
+          const resB = await clientB.api.GET('/v2/sandboxes')
+          expect(resB.response.status).toBe(200)
+          expect(originHits).toEqual(['/v2/sandboxes', '/v2/sandboxes'])
+          expect(proxyEvents).toEqual([])
+        })
+      }
+    )
   }
 )
