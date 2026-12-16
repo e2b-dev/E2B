@@ -33,6 +33,8 @@ def _get_kwargs(
 def _parse_response(
     *, client: Union[AuthenticatedClient, Client], response: httpx.Response
 ) -> Optional[Union[Error, VolumeEntryStat]]:
+    if response.status_code in {404, 413} and not response.content:
+        return None
     if response.status_code == 200:
         response_200 = VolumeEntryStat.from_dict(response.json())
 
