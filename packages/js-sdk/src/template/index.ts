@@ -61,8 +61,7 @@ import {
   validateRelativePath,
 } from './utils'
 
-const DOCKERFILE_ENV_QUOTE_RE = /[\s"'\\]/
-const DOCKERFILE_COPY_JSON_RE = /[\s"'\\]/
+const DOCKERFILE_QUOTE_RE = /[\s"'\\]/
 
 function formatDockerfileEnvValue(value: string): string {
   if (value.includes('\n') || value.includes('\r')) {
@@ -70,7 +69,7 @@ function formatDockerfileEnvValue(value: string): string {
       'Dockerfile ENV values cannot contain newline characters'
     )
   }
-  if (value === '' || DOCKERFILE_ENV_QUOTE_RE.test(value)) {
+  if (value === '' || DOCKERFILE_QUOTE_RE.test(value)) {
     return `"${value.replace(/([\\"])/g, '\\$1')}"`
   }
   return value
@@ -82,7 +81,7 @@ function escapeDockerfileCopyWord(path: string): string {
 
 function formatDockerfileCopy(src: string, dest: string): string {
   const needsJson = (p: string) =>
-    p === '' || DOCKERFILE_COPY_JSON_RE.test(p) || p.startsWith('[')
+    p === '' || DOCKERFILE_QUOTE_RE.test(p) || p.startsWith('[')
   if (needsJson(src) || needsJson(dest)) {
     return `COPY [${JSON.stringify(escapeDockerfileCopyWord(src))}, ${JSON.stringify(escapeDockerfileCopyWord(dest))}]`
   }
@@ -144,6 +143,7 @@ export class TemplateBase
    * @param template The template to convert
    * @returns Dockerfile string representation
    * @throws Error if the template is based on another E2B template
+   * @throws InvalidArgumentError if an ENV value contains newline characters
    */
   static toDockerfile(template: TemplateClass): string {
     return (template as TemplateBase).toDockerfile()
@@ -1151,6 +1151,7 @@ export class TemplateBase
    *
    * @returns Dockerfile string representation
    * @throws Error if template is based on another E2B template or has no base image
+   * @throws InvalidArgumentError if an ENV value contains newline characters
    */
   private toDockerfile(): string {
     if (this.baseTemplate !== undefined) {

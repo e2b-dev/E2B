@@ -29,8 +29,7 @@ from e2b.template.utils import (
 )
 from types import TracebackType
 
-_DOCKERFILE_ENV_QUOTE_RE = re.compile(r'[\s"\'\\]')
-_DOCKERFILE_COPY_JSON_RE = re.compile(r'[\s"\'\\]')
+_DOCKERFILE_QUOTE_RE = re.compile(r'[\s"\'\\]')
 
 
 def _format_dockerfile_env_value(value: str) -> str:
@@ -38,7 +37,7 @@ def _format_dockerfile_env_value(value: str) -> str:
         raise InvalidArgumentException(
             "Dockerfile ENV values cannot contain newline characters"
         )
-    if value == "" or _DOCKERFILE_ENV_QUOTE_RE.search(value):
+    if value == "" or _DOCKERFILE_QUOTE_RE.search(value):
         escaped = re.sub(r'([\\"])', r"\\\1", value)
         return f'"{escaped}"'
     return value
@@ -50,7 +49,7 @@ def _escape_dockerfile_copy_word(path: str) -> str:
 
 def _format_dockerfile_copy(src: str, dest: str) -> str:
     def needs_json(p: str) -> bool:
-        return p == "" or bool(_DOCKERFILE_COPY_JSON_RE.search(p)) or p.startswith("[")
+        return p == "" or bool(_DOCKERFILE_QUOTE_RE.search(p)) or p.startswith("[")
 
     if needs_json(src) or needs_json(dest):
         return (
@@ -1197,6 +1196,7 @@ class TemplateBase(ClientFactory):
         :return: Dockerfile string representation
 
         :raises ValueError: If the template is based on another E2B template or has no base image
+        :raises InvalidArgumentException: If an ENV value contains newline characters
 
         Example
         ```python
