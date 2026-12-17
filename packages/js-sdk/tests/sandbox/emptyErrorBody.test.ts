@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'vitest'
 
 import { http, HttpResponse } from 'msw'
 
-import { Sandbox, SandboxNotFoundError } from '../../src'
+import { Sandbox, SandboxError, SandboxNotFoundError } from '../../src'
 import { setupMockApi } from '../mockApi'
 import { apiUrl, TEST_API_KEY } from '../setup'
 
@@ -43,4 +43,16 @@ test('pause returns false for a 409 without a body', async () => {
   await expect(Sandbox.pause('paused', { apiKey: TEST_API_KEY })).resolves.toBe(
     false
   )
+})
+
+test('getInfo throws SandboxError for a 2xx without a body', async () => {
+  server.use(
+    http.get(
+      apiUrl('/sandboxes/empty-body'),
+      () => new HttpResponse(null, { status: 200 })
+    )
+  )
+  await expect(
+    Sandbox.getInfo('empty-body', { apiKey: TEST_API_KEY })
+  ).rejects.toBeInstanceOf(SandboxError)
 })
