@@ -1688,7 +1688,7 @@ export class SandboxApi extends ClientFactory {
     }
 
     if (!res.data) {
-      throw new Error('Sandbox not found')
+      throw new SandboxError('Sandbox info response had no body')
     }
 
     return {
