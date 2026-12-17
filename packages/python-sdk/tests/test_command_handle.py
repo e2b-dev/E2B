@@ -6,6 +6,7 @@ import pytest
 from protobuf import Oneof
 
 from e2b.envd.process import process_pb
+from e2b.exceptions import SandboxException
 from e2b.sandbox.commands.command_handle import CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 from e2b.sandbox_sync.commands.command_handle import CommandHandle
@@ -365,3 +366,21 @@ async def test_async_exit_exception_without_retained_output():
 
     assert exc_info.value.stdout is None
     assert exc_info.value.stderr is None
+
+
+def test_sync_wait_raises_sandbox_exception_without_end_event():
+    def events():
+        yield _stdout_event(b"partial")
+
+    handle = CommandHandle(pid=1, handle_kill=lambda: True, events=events())
+    with pytest.raises(SandboxException, match="Command ended without an end event"):
+        handle.wait()
+
+
+async def test_async_wait_raises_sandbox_exception_without_end_event():
+    async def events():
+        yield _stdout_event(b"partial")
+
+    handle = AsyncCommandHandle(pid=1, handle_kill=_kill, events=events())
+    with pytest.raises(SandboxException, match="Command ended without an end event"):
+        await handle.wait()
