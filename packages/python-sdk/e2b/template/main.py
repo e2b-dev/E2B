@@ -1,4 +1,5 @@
 import json
+import re
 import shlex
 from typing import Dict, List, Optional, Union, Literal
 from pathlib import Path
@@ -27,6 +28,27 @@ from e2b.template.utils import (
     validate_relative_path,
 )
 from types import TracebackType
+
+_DOCKERFILE_ENV_QUOTE_RE = re.compile(r'[\s"\'\\$]')
+_DOCKERFILE_COPY_JSON_RE = re.compile(r'[\s"\'\\]')
+
+
+def _format_dockerfile_env_value(value: str) -> str:
+    if "\n" in value or "\r" in value:
+        raise ValueError("Dockerfile ENV values cannot contain newline characters")
+    if value == "" or _DOCKERFILE_ENV_QUOTE_RE.search(value):
+        escaped = re.sub(r'([\\"$])', r"\\\1", value)
+        return f'"{escaped}"'
+    return value
+
+
+def _format_dockerfile_copy(src: str, dest: str) -> str:
+    def needs_json(p: str) -> bool:
+        return p == "" or bool(_DOCKERFILE_COPY_JSON_RE.search(p)) or p.startswith("[")
+
+    if needs_json(src) or needs_json(dest):
+        return f"COPY [{json.dumps(src)}, {json.dumps(dest)}]"
+    return f"COPY {src} {dest}"
 
 
 class TemplateBuilder:
@@ -1191,7 +1213,7 @@ class TemplateBase(ClientFactory):
 
             if instruction["type"] == InstructionType.COPY:
                 dockerfile += (
-                    f"COPY {instruction['args'][0]} {instruction['args'][1]}\n"
+                    f"{_format_dockerfile_copy(instruction['args'][0], instruction['args'][1])}\n"
                 )
                 continue
 
@@ -1199,7 +1221,9 @@ class TemplateBase(ClientFactory):
                 args = instruction["args"]
                 values = []
                 for i in range(0, len(args), 2):
-                    values.append(f"{args[i]}={args[i + 1]}")
+                    values.append(
+                        f"{args[i]}={_format_dockerfile_env_value(args[i + 1])}"
+                    )
                 dockerfile += f"ENV {' '.join(values)}\n"
                 continue
 
