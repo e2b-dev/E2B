@@ -15,11 +15,16 @@ const templateId =
   process.env.E2B_CLI_BACKEND_TEMPLATE_ID ||
   process.env.E2B_TEMPLATE_ID ||
   'base'
+// The shared sandbox must outlive every test in this file, including the
+// list retries in waitForSandboxInList.
 const sandboxTimeoutMs = parseEnvInt(
   'E2B_CLI_BACKEND_SANDBOX_TIMEOUT_MS',
-  20_000
+  60_000
 )
 const perTestTimeoutMs = parseEnvInt('E2B_CLI_BACKEND_TEST_TIMEOUT_MS', 30_000)
+// Retries stop at half the test timeout, so a test that never sees the
+// expected list fails on its own error instead of the test timeout.
+const listWaitMs = Math.min(15_000, perTestTimeoutMs / 2)
 const spawnTimeoutMs = perTestTimeoutMs
 const cliEnv: NodeJS.ProcessEnv = {
   ...process.env,
@@ -139,12 +144,17 @@ async function waitForSandboxInList(
   sandboxId: string,
   listed: boolean
 ): Promise<void> {
-  const deadline = Date.now() + 15_000
+  const deadline = Date.now() + listWaitMs
   const delayMs = 500
   let lastStatus: number | null = null
 
   while (Date.now() < deadline) {
-    const listResult = runCliInSandbox(['sandbox', 'list', '--format', 'json'])
+    // Each call gets only the time left, so a slow call can't overrun the
+    // deadline.
+    const listResult = runCli(['sandbox', 'list', '--format', 'json'], {
+      timeoutMs: deadline - Date.now(),
+      env: cliEnv,
+    })
     lastStatus = listResult.status
     if (
       listResult.status === 0 &&
