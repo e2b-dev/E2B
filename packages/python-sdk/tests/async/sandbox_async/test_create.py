@@ -49,25 +49,30 @@ async def test_start(async_sandbox):
 
 
 @pytest.mark.skip_debug()
-async def test_metadata(async_sandbox_factory):
-    sbx = await async_sandbox_factory(timeout=5, metadata={"test-key": "test-value"})
+async def test_metadata(async_sandbox_factory, helpers):
+    # A unique value, so concurrent runs on the same team don't match. The
+    # lifetime outlasts the list retries.
+    value = f"test-value-{uuid4()}"
+    sbx = await async_sandbox_factory(timeout=60, metadata={"test-key": value})
 
-    paginator = AsyncSandbox.list(
-        query=SandboxQuery(metadata={"test-key": "test-value"})
-    )
-    sandboxes = await paginator.next_items()
+    async def check():
+        paginator = AsyncSandbox.list(query=SandboxQuery(metadata={"test-key": value}))
+        sandboxes = await paginator.next_items()
 
-    for sbx_info in sandboxes:
-        if sbx.sandbox_id == sbx_info.sandbox_id:
-            assert sbx_info.metadata is not None
-            assert sbx_info.metadata["test-key"] == "test-value"
-            break
-    else:
-        assert False, "Sandbox not found"
+        for sbx_info in sandboxes:
+            if sbx.sandbox_id == sbx_info.sandbox_id:
+                assert sbx_info.metadata is not None
+                assert sbx_info.metadata["test-key"] == value
+                break
+        else:
+            assert False, "Sandbox not found"
+
+    # The sandbox list is eventually consistent.
+    await helpers.async_eventually(check)
 
 
 @pytest.mark.skip_debug()
-async def test_mcp_gateway_start_failure_kills_created_sandbox(template):
+async def test_mcp_gateway_start_failure_kills_created_sandbox(template, helpers):
     metadata = {"mcp_gateway_cleanup_test_id": str(uuid4())}
     query = SandboxQuery(state=[SandboxState.RUNNING], metadata=metadata)
     remaining_sandboxes = []
@@ -83,8 +88,14 @@ async def test_mcp_gateway_start_failure_kills_created_sandbox(template):
                 mcp=cast(Any, {"invalid_server": {}}),
             )
 
-        remaining_sandboxes = await AsyncSandbox.list(query=query).next_items()
-        assert remaining_sandboxes == []
+        # The sandbox list is eventually consistent, so a killed sandbox can
+        # still be listed for a moment.
+        async def check():
+            nonlocal remaining_sandboxes
+            remaining_sandboxes = await AsyncSandbox.list(query=query).next_items()
+            assert remaining_sandboxes == []
+
+        await helpers.async_eventually(check)
     finally:
         try:
             remaining_sandboxes = await AsyncSandbox.list(query=query).next_items()

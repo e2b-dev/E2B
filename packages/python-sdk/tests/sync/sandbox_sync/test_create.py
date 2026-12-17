@@ -48,23 +48,30 @@ def test_start(sandbox_factory):
 
 
 @pytest.mark.skip_debug()
-def test_metadata(sandbox_factory):
-    sbx = sandbox_factory(timeout=5, metadata={"test-key": "test-value"})
+def test_metadata(sandbox_factory, helpers):
+    # A unique value, so concurrent runs on the same team don't match. The
+    # lifetime outlasts the list retries.
+    value = f"test-value-{uuid4()}"
+    sbx = sandbox_factory(timeout=60, metadata={"test-key": value})
 
-    paginator = Sandbox.list(query=SandboxQuery(metadata={"test-key": "test-value"}))
-    sandboxes = paginator.next_items()
+    def check():
+        paginator = Sandbox.list(query=SandboxQuery(metadata={"test-key": value}))
+        sandboxes = paginator.next_items()
 
-    for sbx_info in sandboxes:
-        if sbx.sandbox_id == sbx_info.sandbox_id:
-            assert sbx_info.metadata is not None
-            assert sbx_info.metadata["test-key"] == "test-value"
-            break
-    else:
-        assert False, "Sandbox not found"
+        for sbx_info in sandboxes:
+            if sbx.sandbox_id == sbx_info.sandbox_id:
+                assert sbx_info.metadata is not None
+                assert sbx_info.metadata["test-key"] == value
+                break
+        else:
+            assert False, "Sandbox not found"
+
+    # The sandbox list is eventually consistent.
+    helpers.eventually(check)
 
 
 @pytest.mark.skip_debug()
-def test_mcp_gateway_start_failure_kills_created_sandbox(template):
+def test_mcp_gateway_start_failure_kills_created_sandbox(template, helpers):
     metadata = {"mcp_gateway_cleanup_test_id": str(uuid4())}
     query = SandboxQuery(state=[SandboxState.RUNNING], metadata=metadata)
     remaining_sandboxes = []
@@ -80,8 +87,14 @@ def test_mcp_gateway_start_failure_kills_created_sandbox(template):
                 mcp=cast(Any, {"invalid_server": {}}),
             )
 
-        remaining_sandboxes = Sandbox.list(query=query).next_items()
-        assert remaining_sandboxes == []
+        # The sandbox list is eventually consistent, so a killed sandbox can
+        # still be listed for a moment.
+        def check():
+            nonlocal remaining_sandboxes
+            remaining_sandboxes = Sandbox.list(query=query).next_items()
+            assert remaining_sandboxes == []
+
+        helpers.eventually(check)
     finally:
         try:
             remaining_sandboxes = Sandbox.list(query=query).next_items()
