@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 from typing import Callable, List, Optional, Union, Unpack
 
@@ -13,6 +14,7 @@ from e2b.template_async.paginator import (
 )
 from e2b.template.types import (
     BuildInfo,
+    Instruction,
     InstructionType,
     TemplateBuildStatus,
     TemplateDetail,
@@ -117,10 +119,15 @@ class AsyncTemplate(TemplateBase):
 
         instructions_with_hashes = template._template._instructions_with_hashes()
 
-        # Upload files
-        for index, file_upload in enumerate(instructions_with_hashes):
+        # Upload files in parallel. Each COPY instruction fetches its own upload
+        # link (keyed by its files_hash) and uploads to its own S3 URL, so the
+        # uploads are independent and can run concurrently — mirroring the JS
+        # SDK's `Promise.all`. `gather`'s default behavior cancels the remaining
+        # uploads and re-raises on the first failure, matching the previous
+        # sequential loop's `raise` semantics.
+        async def _upload_one(index: int, file_upload: Instruction) -> None:
             if file_upload["type"] != InstructionType.COPY:
-                continue
+                return
 
             args = file_upload.get("args", [])
             src = args[0] if len(args) > 0 else None
@@ -183,6 +190,13 @@ class AsyncTemplate(TemplateBase):
                             message=f"Skipping upload of '{src}', already cached",
                         )
                     )
+
+        await asyncio.gather(
+            *(
+                _upload_one(index, file_upload)
+                for index, file_upload in enumerate(instructions_with_hashes)
+            )
+        )
 
         if on_build_logs:
             on_build_logs(
