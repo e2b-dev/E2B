@@ -29,17 +29,23 @@ from e2b.template.utils import (
 )
 from types import TracebackType
 
-_DOCKERFILE_ENV_QUOTE_RE = re.compile(r'[\s"\'\\$]')
+_DOCKERFILE_ENV_QUOTE_RE = re.compile(r'[\s"\'\\]')
 _DOCKERFILE_COPY_JSON_RE = re.compile(r'[\s"\'\\]')
 
 
 def _format_dockerfile_env_value(value: str) -> str:
     if "\n" in value or "\r" in value:
-        raise ValueError("Dockerfile ENV values cannot contain newline characters")
+        raise InvalidArgumentException(
+            "Dockerfile ENV values cannot contain newline characters"
+        )
     if value == "" or _DOCKERFILE_ENV_QUOTE_RE.search(value):
-        escaped = re.sub(r'([\\"$])', r"\\\1", value)
+        escaped = re.sub(r'([\\"])', r"\\\1", value)
         return f'"{escaped}"'
     return value
+
+
+def _escape_dockerfile_copy_word(path: str) -> str:
+    return re.sub(r'([\\"\'])', r"\\\1", path)
 
 
 def _format_dockerfile_copy(src: str, dest: str) -> str:
@@ -47,7 +53,10 @@ def _format_dockerfile_copy(src: str, dest: str) -> str:
         return p == "" or bool(_DOCKERFILE_COPY_JSON_RE.search(p)) or p.startswith("[")
 
     if needs_json(src) or needs_json(dest):
-        return f"COPY [{json.dumps(src)}, {json.dumps(dest)}]"
+        return (
+            f"COPY [{json.dumps(_escape_dockerfile_copy_word(src))}, "
+            f"{json.dumps(_escape_dockerfile_copy_word(dest))}]"
+        )
     return f"COPY {src} {dest}"
 
 

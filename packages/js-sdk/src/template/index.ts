@@ -61,24 +61,30 @@ import {
   validateRelativePath,
 } from './utils'
 
-const DOCKERFILE_ENV_QUOTE_RE = /[\s"'\\$]/
+const DOCKERFILE_ENV_QUOTE_RE = /[\s"'\\]/
 const DOCKERFILE_COPY_JSON_RE = /[\s"'\\]/
 
 function formatDockerfileEnvValue(value: string): string {
   if (value.includes('\n') || value.includes('\r')) {
-    throw new Error('Dockerfile ENV values cannot contain newline characters')
+    throw new InvalidArgumentError(
+      'Dockerfile ENV values cannot contain newline characters'
+    )
   }
   if (value === '' || DOCKERFILE_ENV_QUOTE_RE.test(value)) {
-    return `"${value.replace(/([\\"$])/g, '\\$1')}"`
+    return `"${value.replace(/([\\"])/g, '\\$1')}"`
   }
   return value
+}
+
+function escapeDockerfileCopyWord(path: string): string {
+  return path.replace(/([\\"'])/g, '\\$1')
 }
 
 function formatDockerfileCopy(src: string, dest: string): string {
   const needsJson = (p: string) =>
     p === '' || DOCKERFILE_COPY_JSON_RE.test(p) || p.startsWith('[')
   if (needsJson(src) || needsJson(dest)) {
-    return `COPY [${JSON.stringify(src)}, ${JSON.stringify(dest)}]`
+    return `COPY [${JSON.stringify(escapeDockerfileCopyWord(src))}, ${JSON.stringify(escapeDockerfileCopyWord(dest))}]`
   }
   return `COPY ${src} ${dest}`
 }
