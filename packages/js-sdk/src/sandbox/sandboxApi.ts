@@ -1480,7 +1480,7 @@ function rejectUnknownConfigKeys(
   )
   if (unknownKeys.length > 0) {
     throw new InvalidArgumentError(
-      `${name} has unknown keys: ${unknownKeys.sort().join(', ')}.`
+      `${name} has unknown keys: ${unknownKeys.sort().join(', ')}. Allowed keys: ${allowedKeys.join(', ')}.`
     )
   }
 }

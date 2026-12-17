@@ -54,23 +54,31 @@ afterEach(() => {
 })
 
 test('Sandbox.create rejects a misspelled network option before sending a request', async () => {
-  await expect(
-    Sandbox.create('base', {
-      apiKey: TEST_API_KEY,
-      network: { deny_out: ['0.0.0.0/0'] } as never,
-    })
-  ).rejects.toThrow(/deny_out/)
+  const error = await Sandbox.create('base', {
+    apiKey: TEST_API_KEY,
+    network: { deny_out: ['0.0.0.0/0'] } as never,
+  }).catch((err: unknown) => err)
+
+  expect(error).toBeInstanceOf(InvalidArgumentError)
+  expect((error as Error).message).toMatch(/deny_out/)
   expect(lastCreateBody).toBeUndefined()
 })
 
-test('updateNetwork rejects create-only options before sending a request', async () => {
-  await expect(
-    Sandbox.updateNetwork(sandboxId, { allowPublicTraffic: false } as never, {
+test.for([
+  ['misspelled key', { deny_out: ['0.0.0.0/0'] }, /deny_out/],
+  ['create-only key', { allowPublicTraffic: false }, /allowPublicTraffic/],
+] as const)(
+  'updateNetwork rejects %s before sending a request',
+  async ([, network, pattern]) => {
+    const error = await Sandbox.updateNetwork(sandboxId, network as never, {
       apiKey: TEST_API_KEY,
-    })
-  ).rejects.toThrow(/allowPublicTraffic/)
-  expect(lastUpdateBody).toBeUndefined()
-})
+    }).catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(InvalidArgumentError)
+    expect((error as Error).message).toMatch(pattern)
+    expect(lastUpdateBody).toBeUndefined()
+  }
+)
 
 test('Sandbox.create sends the egress proxy in the request body', async () => {
   await Sandbox.create('base', {

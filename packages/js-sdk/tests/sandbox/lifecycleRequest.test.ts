@@ -28,12 +28,13 @@ afterEach(() => {
 })
 
 test('Sandbox.create rejects a misspelled lifecycle option before sending a request', async () => {
-  await expect(
-    Sandbox.create('base', {
-      apiKey: TEST_API_KEY,
-      lifecycle: { on_timeout: 'pause' } as never,
-    })
-  ).rejects.toThrow(/on_timeout/)
+  const error = await Sandbox.create('base', {
+    apiKey: TEST_API_KEY,
+    lifecycle: { on_timeout: 'pause' } as never,
+  }).catch((err: unknown) => err)
+
+  expect(error).toBeInstanceOf(InvalidArgumentError)
+  expect((error as Error).message).toMatch(/on_timeout/)
   expect(lastCreateBody).toBeUndefined()
 })
 

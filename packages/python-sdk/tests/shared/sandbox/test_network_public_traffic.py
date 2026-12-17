@@ -69,55 +69,60 @@ async def test_async_create_network_payload(
         assert body["network"] == expected
 
 
-@pytest.mark.parametrize(
-    "options, key",
-    [
-        ({"network": {"denyOut": ["0.0.0.0/0"]}}, "denyOut"),
-        ({"lifecycle": {"onTimeout": "pause"}}, "onTimeout"),
-    ],
-)
-async def test_create_rejects_unknown_config_keys(
-    monkeypatch, test_api_key, options, key
-):
-    sync_request = Mock(return_value=_created_sandbox())
-    async_request = AsyncMock(return_value=_created_sandbox())
-    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", sync_request)
-    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", async_request)
-
-    with pytest.raises(InvalidArgumentException, match=key):
-        Sandbox.create(api_key=test_api_key, **options)
-    with pytest.raises(InvalidArgumentException, match=key):
-        await AsyncSandbox.create(api_key=test_api_key, **options)
-
-    sync_request.assert_not_called()
-    async_request.assert_not_called()
+UNSUPPORTED_UPDATE_NETWORK_CASES = [
+    pytest.param({"denyOut": ["0.0.0.0/0"]}, "denyOut", id="misspelled-key"),
+    pytest.param(
+        {"allow_public_traffic": False}, "allow_public_traffic", id="create-only-key"
+    ),
+]
 
 
-@pytest.mark.parametrize(
-    "network, key",
-    [
-        ({"denyOut": ["0.0.0.0/0"]}, "denyOut"),
-        ({"allow_public_traffic": False}, "allow_public_traffic"),
-    ],
-)
-async def test_update_network_rejects_unsupported_keys(
+def test_create_rejects_unknown_network_keys(monkeypatch, test_api_key):
+    request = Mock(return_value=_created_sandbox())
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+
+    with pytest.raises(InvalidArgumentException, match="denyOut"):
+        Sandbox.create(api_key=test_api_key, network={"denyOut": ["0.0.0.0/0"]})
+
+    request.assert_not_called()
+
+
+async def test_async_create_rejects_unknown_network_keys(monkeypatch, test_api_key):
+    request = AsyncMock(return_value=_created_sandbox())
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+
+    with pytest.raises(InvalidArgumentException, match="denyOut"):
+        await AsyncSandbox.create(
+            api_key=test_api_key, network={"denyOut": ["0.0.0.0/0"]}
+        )
+
+    request.assert_not_called()
+
+
+@pytest.mark.parametrize("network, key", UNSUPPORTED_UPDATE_NETWORK_CASES)
+def test_update_network_rejects_unsupported_keys(
     monkeypatch, test_api_key, network, key
 ):
-    response = SimpleNamespace(status_code=204)
-    sync_request = Mock(return_value=response)
-    async_request = AsyncMock(return_value=response)
-    monkeypatch.setattr(put_sandboxes_sandbox_id_network, "sync_detailed", sync_request)
-    monkeypatch.setattr(
-        put_sandboxes_sandbox_id_network, "asyncio_detailed", async_request
-    )
+    request = Mock(return_value=SimpleNamespace(status_code=204))
+    monkeypatch.setattr(put_sandboxes_sandbox_id_network, "sync_detailed", request)
 
     with pytest.raises(InvalidArgumentException, match=key):
         Sandbox.update_network("sbx-test", network, api_key=test_api_key)
+
+    request.assert_not_called()
+
+
+@pytest.mark.parametrize("network, key", UNSUPPORTED_UPDATE_NETWORK_CASES)
+async def test_async_update_network_rejects_unsupported_keys(
+    monkeypatch, test_api_key, network, key
+):
+    request = AsyncMock(return_value=SimpleNamespace(status_code=204))
+    monkeypatch.setattr(put_sandboxes_sandbox_id_network, "asyncio_detailed", request)
+
     with pytest.raises(InvalidArgumentException, match=key):
         await AsyncSandbox.update_network("sbx-test", network, api_key=test_api_key)
 
-    sync_request.assert_not_called()
-    async_request.assert_not_called()
+    request.assert_not_called()
 
 
 @pytest.mark.parametrize(

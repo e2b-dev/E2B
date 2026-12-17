@@ -1100,10 +1100,12 @@ def _build_network_egress(
 def _reject_unknown_config_keys(
     name: str, keys: Iterable[str], allowed_keys: Iterable[str]
 ) -> None:
-    unknown = set(keys).difference(allowed_keys)
+    allowed = tuple(allowed_keys)
+    unknown = set(keys).difference(allowed)
     if unknown:
         raise InvalidArgumentException(
-            f"{name} has unknown keys: {', '.join(sorted(map(str, unknown)))}."
+            f"{name} has unknown keys: {', '.join(sorted(map(str, unknown)))}. "
+            f"Allowed keys: {', '.join(allowed)}."
         )
 
 
