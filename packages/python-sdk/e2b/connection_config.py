@@ -254,6 +254,15 @@ class ConnectionConfig:
 
         return " ".join(user_agent_parts)
 
+    @staticmethod
+    def _pop_user_agent(headers: Dict[str, str]) -> Optional[str]:
+        """Remove all case-insensitive User-Agent keys and return the last value."""
+        user_agent = None
+        for name in list(headers):
+            if name.lower() == "user-agent":
+                user_agent = headers.pop(name)
+        return user_agent
+
     def _apply_user_agent(
         self,
         headers: Dict[str, str],
@@ -298,9 +307,10 @@ class ConnectionConfig:
         self.api_key = api_key or ConnectionConfig._api_key()
         self.validate_api_key = validate_api_key
         self.headers = {**(headers or {}), **(api_headers or {})}
+        user_agent_override = self._pop_user_agent(self.headers)
         self._user_agent_is_sdk_built = self._apply_user_agent(
             self.headers,
-            self.headers.get("User-Agent"),
+            user_agent_override,
         )
         self.__extra_sandbox_headers = extra_sandbox_headers or {}
 
@@ -418,12 +428,19 @@ class ConnectionConfig:
             req_headers.update(headers)
         if api_headers is not None:
             req_headers.update(api_headers)
-        if self._user_agent_is_sdk_built:
-            # Same precedence as the merge above: api_headers wins over headers.
-            per_call_user_agent = {**(headers or {}), **(api_headers or {})}.get(
-                "User-Agent"
-            )
+
+        # Header names are case-insensitive. Explicit per-call headers win over
+        # the base config, and api_headers win over headers.
+        per_call_user_agent = self._pop_user_agent(
+            {**(headers or {}), **(api_headers or {})}
+        )
+        self._pop_user_agent(req_headers)
+        if per_call_user_agent is not None:
             self._apply_user_agent(req_headers, per_call_user_agent)
+        elif self._user_agent_is_sdk_built:
+            self._apply_user_agent(req_headers, None)
+        else:
+            self._apply_user_agent(req_headers, self.headers["User-Agent"])
 
         # `logger` is a construction-time option rather than a per-request
         # ApiParams field, but it must propagate to the throwaway

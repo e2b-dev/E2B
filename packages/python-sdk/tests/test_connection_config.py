@@ -190,6 +190,50 @@ def test_custom_user_agent_is_preserved_without_integration():
     assert config.headers["User-Agent"] == "custom/1.0"
 
 
+@pytest.mark.parametrize("header_name", ["user-agent", "USER-AGENT"])
+def test_custom_user_agent_header_name_is_case_insensitive(header_name):
+    config = ConnectionConfig(api_headers={header_name: "custom/1.0"})
+
+    assert config.headers["User-Agent"] == "custom/1.0"
+    assert [name for name in config.headers if name.lower() == "user-agent"] == [
+        "User-Agent"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("headers", "api_headers"),
+    [
+        (
+            {"User-Agent": "from-headers/1.0"},
+            {"user-agent": "from-api-headers/1.0"},
+        ),
+        (
+            {"user-agent": "from-headers/1.0"},
+            {"User-Agent": "from-api-headers/1.0"},
+        ),
+    ],
+)
+def test_api_headers_user_agent_wins_over_headers_regardless_of_casing(
+    headers, api_headers
+):
+    config = ConnectionConfig(headers=headers, api_headers=api_headers)
+
+    assert config.headers["User-Agent"] == "from-api-headers/1.0"
+    assert [name for name in config.headers if name.lower() == "user-agent"] == [
+        "User-Agent"
+    ]
+
+
+def test_per_call_lowercase_user_agent_override_wins():
+    config = ConnectionConfig(api_headers={"User-Agent": "base/1.0"})
+    params = config.get_api_params(api_headers={"user-agent": "per-call/1.0"})
+
+    assert params["headers"]["User-Agent"] == "per-call/1.0"
+    assert [name for name in params["headers"] if name.lower() == "user-agent"] == [
+        "User-Agent"
+    ]
+
+
 def test_custom_user_agent_wins_over_integration(monkeypatch):
     monkeypatch.setattr(ConnectionConfig, "_integration", "testing/version")
 
