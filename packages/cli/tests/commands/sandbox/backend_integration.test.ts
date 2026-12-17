@@ -61,9 +61,7 @@ describe('sandbox cli backend integration', () => {
     'list shows the sandbox',
     { timeout: perTestTimeoutMs },
     async () => {
-      const listResult = runCliInSandbox(['sandbox', 'list', '--format', 'json'])
-      expect(listResult.status).toBe(0)
-      expect(sandboxExistsInList(listResult.stdout, sandbox.sandboxId)).toBe(true)
+      await waitForSandboxInList(sandbox.sandboxId, true)
     }
   )
 
@@ -130,28 +128,37 @@ describe('sandbox cli backend integration', () => {
       const killResult = runCliInSandbox(['sandbox', 'kill', sandbox.sandboxId])
       expect(killResult.status).toBe(0)
 
-      await assertSandboxNotListed(sandbox.sandboxId)
+      await waitForSandboxInList(sandbox.sandboxId, false)
     }
   )
 })
 
-async function assertSandboxNotListed(sandboxId: string): Promise<void> {
-  const retries = 10
+// The sandbox list is eventually consistent: a sandbox can take a second or
+// two to appear after it is created and to disappear after it is killed.
+async function waitForSandboxInList(
+  sandboxId: string,
+  listed: boolean
+): Promise<void> {
+  const deadline = Date.now() + 15_000
   const delayMs = 500
+  let lastStatus: number | null = null
 
-  for (let i = 0; i < retries; i++) {
+  while (Date.now() < deadline) {
     const listResult = runCliInSandbox(['sandbox', 'list', '--format', 'json'])
-    if (listResult.status === 0) {
-      const exists = sandboxExistsInList(listResult.stdout, sandboxId)
-      if (!exists) {
-        return
-      }
+    lastStatus = listResult.status
+    if (
+      listResult.status === 0 &&
+      sandboxExistsInList(listResult.stdout, sandboxId) === listed
+    ) {
+      return
     }
 
     await new Promise((resolve) => setTimeout(resolve, delayMs))
   }
 
-  throw new Error(`Sandbox ${sandboxId} still appears in sandbox list`)
+  throw new Error(
+    `Sandbox ${sandboxId} ${listed ? 'does not appear' : 'still appears'} in sandbox list (last exit status: ${lastStatus})`
+  )
 }
 
 function sandboxExistsInList(
