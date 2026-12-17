@@ -428,17 +428,28 @@ export class ConnectionConfig {
    * Set the `User-Agent` on `headers`: an explicitly provided value always
    * wins; otherwise the SDK-built one, tagged with the current integration.
    *
+   * Header names are case-insensitive, so duplicate casings are collapsed to
+   * the canonical `User-Agent` key. Later entries take precedence, matching
+   * the merge order of `headers` followed by `apiHeaders`.
+   *
    * An SDK-built value carried over from an earlier config (configs are
    * rebuilt via `new ConnectionConfig({ ...config })`) is recognized by its
    * prefix and rebuilt, so it stays in sync with the current integration.
    */
   private static applyUserAgent(headers: Record<string, string>) {
-    const userAgent = headers['User-Agent']
+    let userAgent: string | undefined
+    for (const name of Object.keys(headers)) {
+      if (name.toLowerCase() === 'user-agent') {
+        userAgent = headers[name]
+        delete headers[name]
+      }
+    }
 
     if (
       userAgent !== undefined &&
       !userAgent.startsWith(ConnectionConfig.sdkUserAgentPrefix)
     ) {
+      headers['User-Agent'] = userAgent
       return
     }
 
