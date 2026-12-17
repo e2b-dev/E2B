@@ -236,7 +236,8 @@ export class Sandbox extends SandboxBase {
         )
         const helper = '/opt/desktop/prepare.sh'
         const result = await sbx.commands.run(
-          `if [ -e ${helper} ]; then exec ${helper} ${size} ${dpi} ${restart ? 'restart' : 'reuse'}; else echo start; fi`
+          `if [ -e ${helper} ]; then exec ${helper} ${size} ${dpi} ${restart ? 'restart' : 'reuse'}; else echo start; fi`,
+          { signal: sandboxOpts?.signal }
         )
         if (result.stdout.trimEnd().split('\n').pop() === 'ready') {
           sbx.display = display

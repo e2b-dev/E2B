@@ -5,7 +5,15 @@ import {
   ServerResponse,
 } from 'node:http'
 import { AddressInfo } from 'node:net'
-import { afterAll, assert, beforeAll, beforeEach, test, vi } from 'vitest'
+import {
+  afterAll,
+  expect,
+  assert,
+  beforeAll,
+  beforeEach,
+  test,
+  vi,
+} from 'vitest'
 
 import { E2B, Sandbox, Volume } from '../src'
 
@@ -18,6 +26,7 @@ const DOMAIN_B = 'client-b.test'
 const DOMAIN_ENV = 'env.test'
 
 interface RecordedRequest {
+  method?: string
   path: string
   apiKey?: string
   headers: Record<string, string | string[] | undefined>
@@ -39,6 +48,7 @@ async function handler(req: IncomingMessage, res: ServerResponse) {
   const raw = Buffer.concat(chunks).toString()
 
   requests.push({
+    method: req.method,
     path: req.url ?? '',
     apiKey: (req.headers['x-api-key'] as string | undefined) ?? undefined,
     headers: { ...req.headers },
@@ -51,7 +61,9 @@ async function handler(req: IncomingMessage, res: ServerResponse) {
   }
 
   const path = req.url ?? ''
-  if (path.startsWith('/v2/sandboxes')) {
+  if (req.method === 'DELETE' && path === '/sandboxes/test-sandbox-id') {
+    res.writeHead(204).end()
+  } else if (path.startsWith('/v2/sandboxes')) {
     respond(201, {
       sandboxID: 'test-sandbox-id',
       templateID: 'desktop',
@@ -251,4 +263,36 @@ test('the top-level Sandbox keeps using the environment configuration', async ()
 
   assert.equal(lastRequest().apiKey, ENV_API_KEY)
   assert.equal(sandbox.sandboxDomain, DOMAIN_ENV)
+})
+
+test('options-only create sends the requested display to the sandbox', async () => {
+  await Sandbox.create({ apiUrl, display: ':1' })
+  assert.deepInclude(lastRequest().body, { envVars: { DISPLAY: ':1' } })
+})
+
+test('cancelling a pending startup helper closes the command and kills the sandbox', async () => {
+  const controller = new AbortController()
+  const envd = createServer((_, response) => {
+    controller.abort()
+    // Bound the failure case if the command ignores cancellation.
+    const timer = setTimeout(() => response.destroy(), 3000)
+    response.on('close', () => clearTimeout(timer))
+  })
+  await new Promise<void>((resolve) => envd.listen(0, '127.0.0.1', resolve))
+  try {
+    const sandboxUrl = `http://127.0.0.1:${(envd.address() as AddressInfo).port}`
+    await expect(
+      Sandbox.create('custom', {
+        apiUrl,
+        sandboxUrl,
+        signal: controller.signal,
+      })
+    ).rejects.toThrow(/abort|cancel/i)
+    assert.deepInclude(lastRequest(), {
+      method: 'DELETE',
+      path: '/sandboxes/test-sandbox-id',
+    })
+  } finally {
+    envd.close()
+  }
 })
