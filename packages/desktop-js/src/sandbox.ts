@@ -211,7 +211,7 @@ export class Sandbox extends SandboxBase {
         : { template: this.defaultTemplate, sandboxOpts: templateOrOpts }
 
     // Add DISPLAY environment variable if not already set
-    const display = opts?.display || ':0'
+    const display = sandboxOpts?.display || ':0'
     const sandboxOptsWithDisplay = {
       ...sandboxOpts,
       envs: {
@@ -225,6 +225,24 @@ export class Sandbox extends SandboxBase {
       sandboxOptsWithDisplay
     )) as InstanceType<S>
     try {
+      // Custom templates can keep a running desktop in their snapshot. Let the
+      // template reuse it or stop it before we launch Xvfb. Stock desktop starts cold.
+      if (template !== 'desktop') {
+        const [width, height] = sandboxOpts?.resolution ?? [1024, 768]
+        const size = sbx.quoteString(`${width}x${height}`)
+        const dpi = sbx.quoteString(String(sandboxOpts?.dpi ?? 96))
+        const restart = Object.keys(sandboxOpts?.envs ?? {}).some(
+          (key) => key !== 'DISPLAY'
+        )
+        const helper = '/opt/desktop/prepare.sh'
+        const result = await sbx.commands.run(
+          `if [ -e ${helper} ]; then exec ${helper} ${size} ${dpi} ${restart ? 'restart' : 'reuse'}; else echo start; fi`
+        )
+        if (result.stdout.trimEnd().split('\n').pop() === 'ready') {
+          sbx.display = display
+          return sbx
+        }
+      }
       await sbx._start(display, sandboxOptsWithDisplay)
     } catch (error) {
       await sbx.kill().catch(() => {})
