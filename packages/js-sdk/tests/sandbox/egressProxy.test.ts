@@ -53,6 +53,33 @@ afterEach(() => {
   server.resetHandlers()
 })
 
+test('Sandbox.create rejects a misspelled network option before sending a request', async () => {
+  const error = await Sandbox.create('base', {
+    apiKey: TEST_API_KEY,
+    network: { deny_out: ['0.0.0.0/0'] } as never,
+  }).catch((err: unknown) => err)
+
+  expect(error).toBeInstanceOf(InvalidArgumentError)
+  expect((error as Error).message).toMatch(/deny_out/)
+  expect(lastCreateBody).toBeUndefined()
+})
+
+test.for([
+  ['misspelled key', { deny_out: ['0.0.0.0/0'] }, /deny_out/],
+  ['create-only key', { allowPublicTraffic: false }, /allowPublicTraffic/],
+] as const)(
+  'updateNetwork rejects %s before sending a request',
+  async ([, network, pattern]) => {
+    const error = await Sandbox.updateNetwork(sandboxId, network as never, {
+      apiKey: TEST_API_KEY,
+    }).catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(InvalidArgumentError)
+    expect((error as Error).message).toMatch(pattern)
+    expect(lastUpdateBody).toBeUndefined()
+  }
+)
+
 test('Sandbox.create sends the egress proxy in the request body', async () => {
   await Sandbox.create('base', {
     apiKey: TEST_API_KEY,

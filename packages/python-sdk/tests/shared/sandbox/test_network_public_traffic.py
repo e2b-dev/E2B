@@ -4,9 +4,13 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from e2b import AsyncSandbox, Sandbox
-from e2b.api.client.api.sandboxes import post_v2_sandboxes
+from e2b.api.client.api.sandboxes import (
+    post_v2_sandboxes,
+    put_sandboxes_sandbox_id_network,
+)
 from e2b.api.client.models import Sandbox as SandboxModel
 from e2b.api.client.models import SandboxNetworkConfig
+from e2b.exceptions import InvalidArgumentException
 from e2b.sandbox.sandbox_api import from_client_network_config
 
 
@@ -63,6 +67,62 @@ async def test_async_create_network_payload(
         assert "network" not in body
     else:
         assert body["network"] == expected
+
+
+UNSUPPORTED_UPDATE_NETWORK_CASES = [
+    pytest.param({"denyOut": ["0.0.0.0/0"]}, "denyOut", id="misspelled-key"),
+    pytest.param(
+        {"allow_public_traffic": False}, "allow_public_traffic", id="create-only-key"
+    ),
+]
+
+
+def test_create_rejects_unknown_network_keys(monkeypatch, test_api_key):
+    request = Mock(return_value=_created_sandbox())
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+
+    with pytest.raises(InvalidArgumentException, match="denyOut"):
+        Sandbox.create(api_key=test_api_key, network={"denyOut": ["0.0.0.0/0"]})
+
+    request.assert_not_called()
+
+
+async def test_async_create_rejects_unknown_network_keys(monkeypatch, test_api_key):
+    request = AsyncMock(return_value=_created_sandbox())
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+
+    with pytest.raises(InvalidArgumentException, match="denyOut"):
+        await AsyncSandbox.create(
+            api_key=test_api_key, network={"denyOut": ["0.0.0.0/0"]}
+        )
+
+    request.assert_not_called()
+
+
+@pytest.mark.parametrize("network, key", UNSUPPORTED_UPDATE_NETWORK_CASES)
+def test_update_network_rejects_unsupported_keys(
+    monkeypatch, test_api_key, network, key
+):
+    request = Mock(return_value=SimpleNamespace(status_code=204))
+    monkeypatch.setattr(put_sandboxes_sandbox_id_network, "sync_detailed", request)
+
+    with pytest.raises(InvalidArgumentException, match=key):
+        Sandbox.update_network("sbx-test", network, api_key=test_api_key)
+
+    request.assert_not_called()
+
+
+@pytest.mark.parametrize("network, key", UNSUPPORTED_UPDATE_NETWORK_CASES)
+async def test_async_update_network_rejects_unsupported_keys(
+    monkeypatch, test_api_key, network, key
+):
+    request = AsyncMock(return_value=SimpleNamespace(status_code=204))
+    monkeypatch.setattr(put_sandboxes_sandbox_id_network, "asyncio_detailed", request)
+
+    with pytest.raises(InvalidArgumentException, match=key):
+        await AsyncSandbox.update_network("sbx-test", network, api_key=test_api_key)
+
+    request.assert_not_called()
 
 
 @pytest.mark.parametrize(
