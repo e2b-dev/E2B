@@ -52,6 +52,19 @@ describe('exec helpers', () => {
     expect(isPipedStdin(0, fsMock)).toBe(true)
   })
 
+  test('isPipedStdin returns true on Windows pipes where isFIFO() is false but mode has S_IFIFO', () => {
+    const fsMock = {
+      fstatSync: () => ({
+        mode: 0o10000,
+        isFIFO: () => false,
+        isFile: () => false,
+        isSocket: () => false,
+        isCharacterDevice: () => false,
+      }),
+    }
+    expect(isPipedStdin(0, fsMock)).toBe(true)
+  })
+
   test('isPipedStdin returns true for file redirection', () => {
     const fsMock = {
       fstatSync: () => ({ isFile: () => true, isCharacterDevice: () => false }),
