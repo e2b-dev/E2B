@@ -80,10 +80,7 @@ export const execCommand = new commander.Command('exec')
 
         try {
           if (canPipeStdin) {
-            await Promise.race([
-              sendStdin(sandbox, handle.pid),
-              handle.wait().catch(() => {}),
-            ])
+            await sendStdin(sandbox, handle.pid)
           }
         } finally {
           removeSignalHandlers()

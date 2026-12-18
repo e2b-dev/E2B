@@ -52,7 +52,7 @@ describe('exec helpers', () => {
     expect(isPipedStdin(0, fsMock)).toBe(true)
   })
 
-  test('isPipedStdin returns true on Windows pipes where isFIFO() is false but mode has S_IFIFO', () => {
+  test('isPipedStdin returns true for Windows pipes', () => {
     const fsMock = {
       fstatSync: () => ({
         mode: 0o10000,
