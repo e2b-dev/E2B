@@ -229,6 +229,7 @@ def test_symlink_target_type_is_none_for_unspecified_target_type():
 def test_sync_filesystem_list_keeps_dangling_symlinks():
     from unittest.mock import MagicMock
 
+    from e2b.envd.versions import ENVD_DEFAULT_USER
     from e2b.sandbox_sync.filesystem.filesystem import Filesystem
 
     dangling = filesystem_pb.EntryInfo(
@@ -243,7 +244,7 @@ def test_sync_filesystem_list_keeps_dangling_symlinks():
     fs._rpc.list_dir.return_value = filesystem_pb.ListDirResponse(entries=[dangling])
     fs._connection_config = MagicMock()
     fs._connection_config.get_request_timeout.return_value = 60.0
-    fs._envd_version = MagicMock()
+    fs._envd_version = ENVD_DEFAULT_USER
     fs._envd_health_api = MagicMock()
 
     entries = fs.list("/home/user/dir")
@@ -256,6 +257,7 @@ def test_sync_filesystem_list_keeps_dangling_symlinks():
 async def test_async_filesystem_list_keeps_dangling_symlinks():
     from unittest.mock import AsyncMock, MagicMock
 
+    from e2b.envd.versions import ENVD_DEFAULT_USER
     from e2b.sandbox_async.filesystem.filesystem import Filesystem
 
     dangling = filesystem_pb.EntryInfo(
@@ -272,7 +274,7 @@ async def test_async_filesystem_list_keeps_dangling_symlinks():
     )
     fs._connection_config = MagicMock()
     fs._connection_config.get_request_timeout.return_value = 60.0
-    fs._envd_version = MagicMock()
+    fs._envd_version = ENVD_DEFAULT_USER
     fs._envd_health_api = MagicMock()
 
     entries = await fs.list("/home/user/dir")
