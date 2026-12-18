@@ -906,8 +906,9 @@ export class Filesystem {
       const entries: EntryInfo[] = []
 
       for (const e of res.entries) {
-        // Skip entries with an unknown file type.
-        if (!mapFileType(e.type)) {
+        // Skip entries with an unknown file type. Newer envd marks symlinks
+        // with `isSymlink` and leaves `type` UNSPECIFIED for dangling symlinks.
+        if (!e.isSymlink && !mapFileType(e.type)) {
           continue
         }
 

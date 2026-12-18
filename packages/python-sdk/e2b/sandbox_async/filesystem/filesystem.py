@@ -554,8 +554,10 @@ class Filesystem:
 
             entries: List[EntryInfo] = []
             for entry in res.entries:
-                # Skip entries with an unknown file type.
-                if map_file_type(entry.type):
+                # Skip entries with an unknown file type. Newer envd marks
+                # symlinks with `is_symlink` and leaves `type` UNSPECIFIED for
+                # dangling symlinks or symlinks to special files.
+                if entry.is_symlink or map_file_type(entry.type):
                     entries.append(map_entry_info(entry))
 
             return entries
