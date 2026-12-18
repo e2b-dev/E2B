@@ -9,16 +9,15 @@ requires-python = ">=3.11"
 dependencies = [
     "python-dateutil>=2.8.2",
     "wcmatch>=10.1,<13",
-    "protobuf-py>=0.6.0,<0.7",
+    "protobuf-py>=0.7.0,<0.8",
     "httpx>=0.27.0,<1.0.0",
     "h2>=4.4.1,<5",
     "attrs>=23.2.0",
-    "packaging>=24.1",
     # 4.10 is the first release whose TypedDict accepts PEP 728's `closed`,
     # which the generated e2b/sandbox/mcp.py passes at class-creation time.
     "typing-extensions>=4.10.0",
     "rich>=14.0.0",
-    "connectrpc>=0.12.1,<0.13",
+    "connectrpc>=0.14.0,<0.15",
     "pyqwest>=0.15.0,<0.16",
     "e2b-dockerfile-utils>=0.1.0,<0.2",
 ]
@@ -49,8 +48,8 @@ codegen = [
     "black==26.12.0",
     "e2b-openapi-python-client==0.26.2",
     "datamodel-code-generator==0.87.0",
-    "protoc-gen-connectrpc==0.12.1",
-    "protoc-gen-py==0.6.0",
+    "protoc-gen-connectrpc==0.14.0",
+    "protoc-gen-py==0.7.0",
 ]
 
 [build-system]
