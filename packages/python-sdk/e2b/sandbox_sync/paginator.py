@@ -42,7 +42,7 @@ class SandboxPaginator(SandboxPaginatorBase):
             `headers`, `request_timeout`). When provided, this call uses these
             options on top of the ones the paginator was constructed with.
 
-        :returns: List of sandboxes
+        :return: List of sandboxes
         """
         if not self.has_next:
             raise Exception("No more items to fetch")
@@ -124,7 +124,7 @@ class SnapshotPaginator(SnapshotPaginatorBase):
             `headers`, `request_timeout`). When provided, this call uses these
             options on top of the ones the paginator was constructed with.
 
-        :returns: List of snapshots
+        :return: List of snapshots
         """
         if not self.has_next:
             raise Exception("No more items to fetch")

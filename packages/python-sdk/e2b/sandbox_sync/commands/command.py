@@ -137,7 +137,7 @@ class Commands:
         """
         Send data to command stdin.
 
-        :param pid Process ID of the command. You can get the list of processes using `sandbox.commands.list()`.
+        :param pid: Process ID of the command. You can get the list of processes using `sandbox.commands.list()`.
         :param data: Data to send to the command
         :param request_timeout: Timeout for the request in **seconds**
         """
@@ -193,7 +193,7 @@ class Commands:
 
         This signals EOF to the command. The command must have been started with `stdin=True`.
 
-        :param pid Process ID of the command. You can get the list of processes using `sandbox.commands.list()`.
+        :param pid: Process ID of the command. You can get the list of processes using `sandbox.commands.list()`.
         :param request_timeout: Timeout for the request in **seconds**
         """
         if self._envd_version < ENVD_ENVD_CLOSE:
@@ -304,7 +304,26 @@ class Commands:
         *,
         retain_output: bool,
         shell: Optional[Sequence[str]] = None,
-    ) -> CommandResult[Optional[str]]: ...
+    ) -> CommandResult[Optional[str]]:
+        """
+        Start a new command and wait until it finishes executing.
+
+        :param cmd: Command to execute
+        :param background: **`False` if the command should be executed in the foreground**, `True` if the command should be executed in the background
+        :param envs: Environment variables used for the command
+        :param user: User to run the command as
+        :param cwd: Working directory to run the command
+        :param on_stdout: Callback for command stdout output
+        :param on_stderr: Callback for command stderr output
+        :param stdin: If `True`, the command will have a stdin stream that you can send data to using `sandbox.commands.send_stdin()`
+        :param timeout: Timeout for the command connection in **seconds**. Using `0` will not limit the command connection time
+        :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
+        :param retain_output: If `False`, stdout and stderr are not accumulated in memory and are `None` on the result. Use `on_stdout`/`on_stderr` to consume the output instead
+        :param shell: Shell used to run the command, as the executable followed by its arguments. The command is passed as the last argument, e.g. `["/bin/sh", "-c"]` runs `/bin/sh -c <cmd>`. Defaults to `["/bin/bash", "-l", "-c"]`. Raises :class:`InvalidArgumentException` if `shell` is not a sequence (or is a string), is empty, or its first element is empty
+
+        :return: `CommandResult` result of the command execution
+        """
+        ...
 
     @overload
     def run(
@@ -331,6 +350,8 @@ class Commands:
         :param envs: Environment variables used for the command
         :param user: User to run the command as
         :param cwd: Working directory to run the command
+        :param on_stdout: Not supported with `background=True`; pass `on_stdout` to `CommandHandle.wait()` instead
+        :param on_stderr: Not supported with `background=True`; pass `on_stderr` to `CommandHandle.wait()` instead
         :param stdin: If `True`, the command will have a stdin stream that you can send data to using `sandbox.commands.send_stdin()`
         :param timeout: Timeout for the command connection in **seconds**. Using `0` will not limit the command connection time
         :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
@@ -366,6 +387,8 @@ class Commands:
         :param envs: Environment variables used for the command
         :param user: User to run the command as
         :param cwd: Working directory to run the command
+        :param on_stdout: Not supported with `background=True`; pass `on_stdout` to `CommandHandle.wait()` instead
+        :param on_stderr: Not supported with `background=True`; pass `on_stderr` to `CommandHandle.wait()` instead
         :param stdin: If `True`, the command will have a stdin stream that you can send data to using `sandbox.commands.send_stdin()`
         :param timeout: Timeout for the command connection in **seconds**. Using `0` will not limit the command connection time
         :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
@@ -392,7 +415,26 @@ class Commands:
         *,
         retain_output: bool,
         shell: Optional[Sequence[str]] = None,
-    ) -> CommandHandle[Optional[str]]: ...
+    ) -> CommandHandle[Optional[str]]:
+        """
+        Start a new command and return a handle to interact with it.
+
+        :param cmd: Command to execute
+        :param background: `False` if the command should be executed in the foreground, **`True` if the command should be executed in the background**
+        :param envs: Environment variables used for the command
+        :param user: User to run the command as
+        :param cwd: Working directory to run the command
+        :param on_stdout: Not supported with `background=True`; pass `on_stdout` to `CommandHandle.wait()` instead
+        :param on_stderr: Not supported with `background=True`; pass `on_stderr` to `CommandHandle.wait()` instead
+        :param stdin: If `True`, the command will have a stdin stream that you can send data to using `sandbox.commands.send_stdin()`
+        :param timeout: Timeout for the command connection in **seconds**. Using `0` will not limit the command connection time
+        :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
+        :param retain_output: If `False`, stdout and stderr are not accumulated in memory and are `None` on the result. Use `on_stdout`/`on_stderr` to consume the output instead
+        :param shell: Shell used to run the command, as the executable followed by its arguments. The command is passed as the last argument, e.g. `["/bin/sh", "-c"]` runs `/bin/sh -c <cmd>`. Defaults to `["/bin/bash", "-l", "-c"]`. Raises :class:`InvalidArgumentException` if `shell` is not a sequence (or is a string), is empty, or its first element is empty
+
+        :return: `CommandHandle` handle to interact with the running command
+        """
+        ...
 
     def run(
         self,
@@ -484,7 +526,19 @@ class Commands:
         request_timeout: Optional[float] = None,
         *,
         retain_output: Literal[False],
-    ) -> CommandHandle[None]: ...
+    ) -> CommandHandle[None]:
+        """
+        Connects to a running command.
+        You can use `CommandHandle.wait()` to wait for the command to finish and get execution results.
+
+        :param pid: Process ID of the command to connect to. You can get the list of processes using `sandbox.commands.list()`
+        :param timeout: Timeout for the connection in **seconds**. Using `0` will not limit the connection time
+        :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
+        :param retain_output: If `False`, stdout and stderr are not accumulated in memory and are `None` on the result
+
+        :return: `CommandHandle` handle to interact with the running command
+        """
+        ...
 
     @overload
     def connect(
@@ -494,7 +548,19 @@ class Commands:
         request_timeout: Optional[float] = None,
         *,
         retain_output: Literal[True] = True,
-    ) -> CommandHandle: ...
+    ) -> CommandHandle:
+        """
+        Connects to a running command.
+        You can use `CommandHandle.wait()` to wait for the command to finish and get execution results.
+
+        :param pid: Process ID of the command to connect to. You can get the list of processes using `sandbox.commands.list()`
+        :param timeout: Timeout for the connection in **seconds**. Using `0` will not limit the connection time
+        :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
+        :param retain_output: If `False`, stdout and stderr are not accumulated in memory and are `None` on the result
+
+        :return: `CommandHandle` handle to interact with the running command
+        """
+        ...
 
     @overload
     def connect(
@@ -504,7 +570,19 @@ class Commands:
         request_timeout: Optional[float] = None,
         *,
         retain_output: bool,
-    ) -> CommandHandle[Optional[str]]: ...
+    ) -> CommandHandle[Optional[str]]:
+        """
+        Connects to a running command.
+        You can use `CommandHandle.wait()` to wait for the command to finish and get execution results.
+
+        :param pid: Process ID of the command to connect to. You can get the list of processes using `sandbox.commands.list()`
+        :param timeout: Timeout for the connection in **seconds**. Using `0` will not limit the connection time
+        :param request_timeout: Not applied to this streaming call — both opening the stream and the stream itself are bounded by `timeout` (unlimited when `0`)
+        :param retain_output: If `False`, stdout and stderr are not accumulated in memory and are `None` on the result
+
+        :return: `CommandHandle` handle to interact with the running command
+        """
+        ...
 
     def connect(
         self,

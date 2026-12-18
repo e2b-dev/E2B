@@ -254,6 +254,7 @@ class SandboxNetworkRuleInfo(TypedDict):
     """
 
     transform: NotRequired[SandboxNetworkTransform]
+    """Transform applied to requests matching the rule."""
 
 
 @dataclass(frozen=True)
@@ -638,8 +639,11 @@ class SandboxNetworkInfo(TypedDict, total=False):
     """
 
     allow_out: List[str]
+    """See :attr:`SandboxNetworkOpts.allow_out`."""
     deny_out: List[str]
+    """See :attr:`SandboxNetworkOpts.deny_out`."""
     rules: Dict[str, List[SandboxNetworkRuleInfo]]
+    """See :attr:`SandboxNetworkOpts.rules`."""
     egress_proxy: SandboxEgressProxyInfo
     """
     Proxy the sandbox's egress is currently tunneled through, absent when it
@@ -653,10 +657,13 @@ class SandboxNetworkInfo(TypedDict, total=False):
     ``8.8.8.8``.
     """
     allow_public_traffic: bool
+    """See :attr:`SandboxNetworkOpts.allow_public_traffic`."""
     expose_localhost_ports: bool
     """See :attr:`SandboxNetworkOpts.expose_localhost_ports`."""
     mask_request_host: str
+    """See :attr:`SandboxNetworkOpts.mask_request_host`."""
     https_ports: List[int]
+    """See :attr:`SandboxNetworkOpts.https_ports`."""
 
 
 SnapshotMode = Literal["full", "filesystem"]

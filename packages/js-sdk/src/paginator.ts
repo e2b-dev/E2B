@@ -65,7 +65,7 @@ export abstract class Paginator<T, O extends ConnectionOpts = ConnectionOpts> {
    *
    * @param opts per-call connection options. When provided, this call uses
    * these options (e.g. `apiKey`, `domain`, `headers`, `requestTimeoutMs`,
-   * `signal`) instead of the ones the paginator was constructed with.
+   * `signal`) on top of the ones the paginator was constructed with.
    * Aborting a page via `signal` does not affect subsequent {@link Paginator.nextItems}
    * calls — pass a fresh signal each call you want to be cancellable.
    *

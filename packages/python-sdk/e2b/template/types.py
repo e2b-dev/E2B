@@ -27,9 +27,13 @@ class TemplateBuildStatus(str, Enum):
     """
 
     BUILDING = "building"
+    """The template is being built."""
     WAITING = "waiting"
+    """The build is waiting to start."""
     READY = "ready"
+    """The build finished and the template is ready to use."""
     ERROR = "error"
+    """The build failed."""
 
 
 @dataclass
@@ -381,12 +385,19 @@ class CopyItem(TypedDict):
     """
 
     src: Union[Union[str, Path], List[Union[str, Path]]]
+    """Source path or paths, relative to the template's file context."""
     dest: Union[str, Path]
+    """Destination path in the template."""
     forceUpload: NotRequired[Optional[Literal[True]]]
+    """Upload the files even if they are cached."""
     user: NotRequired[Optional[str]]
+    """User and optionally group (`user:group`) to own the files."""
     mode: NotRequired[Optional[int]]
+    """File permissions in octal format (e.g. `0o755`)."""
     resolveSymlinks: NotRequired[Optional[bool]]
+    """Copy the files symlinks point to instead of the symlinks themselves."""
     gzip: NotRequired[Optional[bool]]
+    """Compress the files with gzip before upload."""
 
 
 class Instruction(TypedDict):
@@ -460,8 +471,16 @@ class BuildInfo:
     """
 
     template_id: str
+    """Template identifier."""
     build_id: str
+    """Build identifier."""
     name: str
-    # Deprecated: use name instead
+    """Name of the template."""
     alias: str
+    """
+    First alias from the build (for backward compatibility).
+
+    :deprecated: Use `name` instead.
+    """
     tags: List[str] = field(default_factory=list)
+    """Tags assigned to this build."""

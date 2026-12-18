@@ -14,6 +14,9 @@ import type { Volume } from './index'
 
 const FILE_TIMEOUT_MS = 3_600_000 // 1 hour
 
+/**
+ * Connection options for requests to the volume content API.
+ */
 export interface VolumeApiOpts {
   /**
    * E2B API key to use for authentication.
@@ -81,18 +84,37 @@ export interface VolumeApiOpts {
   signal?: AbortSignal
 }
 
+/**
+ * Configuration for connecting to the volume content API, resolved from
+ * {@link VolumeApiOpts}, the volume's own settings and the `E2B_*`
+ * environment variables.
+ */
 export class VolumeConnectionConfig {
+  /** Domain of the volume content API. */
   readonly domain: string
+  /** Whether the SDK runs in debug mode and connects to a local volume API. */
   readonly debug: boolean
+  /** URL of the volume content API. */
   readonly apiUrl: string
+  /** Volume access token. */
   readonly token?: string
+  /** Additional headers sent with every request. */
   readonly headers?: Record<string, string>
+  /** Logger the SDK writes request logs to. */
   readonly logger?: Logger
+  /** Default timeout for requests in **milliseconds**. */
   readonly requestTimeoutMs: number
+  /** Abort signal applied to every request made with this config. */
   readonly signal?: AbortSignal
+  /** Proxy URL requests are sent through. */
   readonly proxy?: string
+  /** HTTP version for requests to the volume content API. */
   readonly httpVersion: HttpVersion
 
+  /**
+   * @hidden
+   * @internal
+   */
   constructor(volume: Volume, opts?: VolumeApiOpts) {
     this.domain = opts?.domain || volume.domain || VolumeConnectionConfig.domain
     this.debug = opts?.debug ?? volume.debug ?? VolumeConnectionConfig.debug
@@ -123,6 +145,14 @@ export class VolumeConnectionConfig {
     return getEnvVar('E2B_VOLUME_API_URL')
   }
 
+  /**
+   * Build the abort signal for a request: it aborts when the timeout elapses or when the signal aborts.
+   *
+   * @param requestTimeoutMs timeout in **milliseconds**, `0` to disable it. Defaults to {@link VolumeConnectionConfig.requestTimeoutMs}.
+   * @param signal caller's abort signal. Defaults to {@link VolumeConnectionConfig.signal}.
+   *
+   * @returns signal that aborts on the timeout or on the signal, or `undefined` when there is neither.
+   */
   getSignal(requestTimeoutMs?: number, signal?: AbortSignal) {
     return buildRequestSignal(
       requestTimeoutMs ?? this.requestTimeoutMs,

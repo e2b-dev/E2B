@@ -4,12 +4,19 @@ import shlex
 class ReadyCmd:
     """
     Wrapper class for ready check commands.
+
+    :param cmd: Shell command that exits with `0` once the sandbox is ready
     """
 
     def __init__(self, cmd: str):
         self.__cmd = cmd
 
     def get_cmd(self):
+        """
+        Get the ready check command.
+
+        :return: Shell command that exits with `0` once the sandbox is ready
+        """
         return self.__cmd
 
 

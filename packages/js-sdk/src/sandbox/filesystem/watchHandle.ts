@@ -79,6 +79,10 @@ export interface FilesystemEvent {
 export class WatchHandle {
   private stopped = false
 
+  /**
+   * @hidden
+   * @internal
+   */
   constructor(
     private readonly handleStop: () => void,
     private readonly events: AsyncIterable<WatchDirResponse>,
