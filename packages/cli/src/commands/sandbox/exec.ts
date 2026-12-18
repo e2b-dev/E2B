@@ -140,11 +140,17 @@ async function runCommand(
   })
 
   try {
+    // Wait for the command from the start: it can exit while local stdin is
+    // still an open pipe whose writer has not closed yet.
+    const exited = handle.wait()
     if (openStdin) {
-      await sendStdin(sandbox, handle.pid)
+      await Promise.race([
+        sendStdin(sandbox, handle.pid),
+        exited.catch(() => {}),
+      ])
     }
 
-    const result = await handle.wait()
+    const result = await exited
 
     return result.exitCode
   } catch (err) {

@@ -30,6 +30,7 @@ export const buildCommand = (commandParts: string[]): string => {
 }
 
 type StatLike = {
+  mode?: number
   isFIFO?: () => boolean
   isFile?: () => boolean
   isSocket?: () => boolean
@@ -45,8 +46,18 @@ export const isPipedStdin = (fd = 0, fsModule: FsLike = fs as FsLike) => {
     if (stdinStats.isCharacterDevice?.()) {
       return false
     }
-    return Boolean(
-      stdinStats.isFIFO?.() || stdinStats.isFile?.() || stdinStats.isSocket?.()
+    if (
+      stdinStats.isFIFO?.() ||
+      stdinStats.isFile?.() ||
+      stdinStats.isSocket?.()
+    ) {
+      return true
+    }
+    // Node's Stats.isFIFO() always returns false on Windows even for pipes,
+    // while the raw mode bits still carry S_IFIFO.
+    return (
+      stdinStats.mode !== undefined &&
+      (stdinStats.mode & fs.constants.S_IFMT) === fs.constants.S_IFIFO
     )
   } catch {
     return false

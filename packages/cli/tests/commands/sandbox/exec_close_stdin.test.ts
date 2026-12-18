@@ -127,7 +127,6 @@ describe('sandbox exec closeStdin handling', () => {
 
     expect(mocks.closeStdin).toHaveBeenCalledTimes(1)
     expect(mocks.kill).toHaveBeenCalledWith(1234)
-    expect(mocks.wait).not.toHaveBeenCalled()
     expect(exitSpy).toHaveBeenCalledWith(1)
   })
 
