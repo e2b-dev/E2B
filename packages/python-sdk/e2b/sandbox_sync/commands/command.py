@@ -1,3 +1,4 @@
+from contextlib import suppress
 from typing import (
     Any,
     Callable,
@@ -35,9 +36,10 @@ from e2b.envd.utils import (
 )
 from e2b.envd.client_sync import as_stream, create_rpc_client
 from e2b.envd.versions import ENVD_COMMANDS_STDIN, ENVD_ENVD_CLOSE
-from e2b.exceptions import SandboxException
+from e2b.exceptions import SandboxException, NotFoundException
+from e2b.sandbox.commands.throng import DEFAULT_THRONG_TIMEOUT, _command, _plan
 from e2b.sandbox.commands.main import ProcessInfo, shell_command
-from e2b.sandbox.commands.command_handle import CommandResult
+from e2b.sandbox.commands.command_handle import CommandExitException, CommandResult
 from e2b.sandbox.commands.stream_input import stream_input_sync
 from e2b.sandbox_sync.commands.command_handle import CommandHandle
 
@@ -570,3 +572,60 @@ class Commands:
             except Exception:
                 pass
             raise handle_rpc_exception_with_health(e, self._check_health)
+
+    def run_throng_plan(
+        self,
+        task: str,
+        cwd: str,
+        *,
+        install: bool = False,
+        timeout: float = DEFAULT_THRONG_TIMEOUT,
+        request_timeout: Optional[float] = None,
+    ) -> str:
+        """Ask Throng for a plan in a trusted sandbox checkout.
+
+        The configured model may receive source and incur charges. Repository
+        settings can change providers and load MCP servers. Plan mode is not
+        a security boundary.
+
+        :param task: Planning instructions, passed over stdin.
+        :param cwd: Path to a trusted checkout in the sandbox.
+        :param install: Download Throng 0.5.20 via mise on first use. Defaults
+            to False, which requires an existing executable on PATH.
+        :param timeout: Timeout in seconds for opening and running the command
+            stream, default 180. The synchronous transport uses its own connect timeout.
+        :param request_timeout: Timeout in seconds for each stdin request only.
+            It does not bound synchronous command startup. None uses the SDK default.
+        :return: The final plan without progress events.
+        :raises SandboxException: If command execution, transport or planning fails.
+        """
+        handle = self.run(
+            _command(install),
+            cwd=cwd,
+            background=True,
+            stdin=True,
+            timeout=timeout,
+            request_timeout=request_timeout,
+        )
+        missing = None
+        try:
+            try:
+                handle.send_stdin(task, request_timeout=request_timeout)
+                handle.close_stdin(request_timeout=request_timeout)
+            except NotFoundException as error:
+                # A startup error can race the first stdin request.
+                missing = error
+            result = handle.wait()
+        except CommandExitException as error:
+            raise SandboxException(
+                f"Throng exited with code {error.exit_code}"
+            ) from None
+        except BaseException as error:
+            with suppress(Exception):
+                handle.kill()
+            if missing is not None and isinstance(error, Exception):
+                raise missing from None
+            raise
+        if missing is not None:
+            raise missing
+        return _plan(result.stdout)

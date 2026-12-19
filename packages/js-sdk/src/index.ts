@@ -128,6 +128,7 @@ export type {
   CommandRequestOpts,
   CommandConnectOpts,
   CommandStartOpts,
+  ThrongPlanOpts,
   Commands,
   Pty,
 } from './sandbox/commands'
