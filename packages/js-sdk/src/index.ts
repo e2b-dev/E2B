@@ -38,7 +38,6 @@ export {
 export type { Logger } from './logs'
 export type { UploadData } from './utils'
 
-export { runThrongPlan } from './sandbox/throng'
 export { getSignature } from './sandbox/signature'
 
 export { FileType } from './sandbox/filesystem'
@@ -129,6 +128,7 @@ export type {
   CommandRequestOpts,
   CommandConnectOpts,
   CommandStartOpts,
+  ThrongPlanOpts,
   Commands,
   Pty,
 } from './sandbox/commands'

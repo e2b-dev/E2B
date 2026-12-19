@@ -26,10 +26,30 @@ import {
   SandboxHealthCheck,
 } from '../../envd/rpc'
 import { ENVD_COMMANDS_STDIN, ENVD_ENVD_CLOSE } from '../../envd/versions'
-import { InvalidArgumentError, SandboxError } from '../../errors'
-import { CommandHandle, CommandOutput, CommandResult } from './commandHandle'
+import { InvalidArgumentError, SandboxError, NotFoundError } from '../../errors'
+import {
+  CommandExitError,
+  CommandHandle,
+  CommandOutput,
+  CommandResult,
+} from './commandHandle'
 import { CommandInputHandle, CommandStreamInputOpts } from './inputHandle'
 export { Pty } from './pty'
+
+const DEFAULT_THRONG_TIMEOUT_MS = 180_000
+
+export interface ThrongPlanOpts extends CommandRequestOpts {
+  /**
+   * Install Throng 0.5.20 via mise on first use instead of relying on PATH.
+   * @default false
+   */
+  install?: boolean
+  /**
+   * Command timeout in milliseconds.
+   * @default 180_000
+   */
+  timeoutMs?: number
+}
 
 const DEFAULT_SHELL = ['/bin/bash', '-l', '-c']
 
@@ -174,6 +194,81 @@ export class Commands {
    */
   get supportsStdinClose(): boolean {
     return compareVersions(this.envdVersion, ENVD_ENVD_CLOSE) >= 0
+  }
+
+  /**
+   * Ask Throng for a plan in a trusted checkout. The configured model may
+   * receive source and incur charges. Repository settings can change providers
+   * and load MCP servers. Plan mode is not a security boundary.
+   *
+   * @param task Planning instructions, passed over stdin.
+   * @param cwd Path to a trusted checkout in the sandbox.
+   * @param opts Optional installation, timeout and request options.
+   * @returns The final plan without progress events.
+   * @throws {SandboxError} If command execution, transport or planning fails.
+   * @example
+   * ```typescript
+   * const plan = await sandbox.commands.runThrongPlan('Review the migration', '/repo')
+   * ```
+   */
+  async runThrongPlan(
+    task: string,
+    cwd: string,
+    opts?: ThrongPlanOpts
+  ): Promise<string> {
+    const prefix = opts?.install
+      ? 'mise --no-config x aqua:Mattbusel/throng@0.5.20 -- '
+      : ''
+    const request = {
+      requestTimeoutMs: opts?.requestTimeoutMs,
+      signal: opts?.signal,
+    }
+    const handle = await this.run(
+      prefix + 'throng --mode plan --repo . --json -p -',
+      {
+        ...request,
+        cwd,
+        background: true,
+        stdin: true,
+        timeoutMs: opts?.timeoutMs ?? DEFAULT_THRONG_TIMEOUT_MS,
+      }
+    )
+    let stdout: string
+    let missing: NotFoundError | undefined
+    try {
+      try {
+        await handle.sendStdin(task, request)
+        await handle.closeStdin(request)
+      } catch (error) {
+        if (!(error instanceof NotFoundError)) throw error
+        // A startup error can race the first stdin request.
+        missing = error
+      }
+      stdout = (await handle.wait()).stdout.trimEnd()
+    } catch (error) {
+      if (error instanceof CommandExitError) {
+        throw new SandboxError('Throng exited with code ' + error.exitCode)
+      }
+      await handle.kill().catch(() => false)
+      throw missing ?? error
+    }
+    if (missing) throw missing
+    let result
+    try {
+      result = JSON.parse(stdout.slice(stdout.lastIndexOf('\n') + 1))
+    } catch {
+      throw new SandboxError('Throng did not return a complete plan')
+    }
+    if (
+      result?.type !== 'result' ||
+      result.exit_code !== 0 ||
+      result.outcome?.stopped ||
+      typeof result.outcome?.text !== 'string' ||
+      !result.outcome.text.trim()
+    ) {
+      throw new SandboxError('Throng did not return a complete plan')
+    }
+    return result.outcome.text
   }
 
   /**
