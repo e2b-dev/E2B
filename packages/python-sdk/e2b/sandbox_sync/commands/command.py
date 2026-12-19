@@ -592,8 +592,10 @@ class Commands:
         :param cwd: Path to a trusted checkout in the sandbox.
         :param install: Download Throng 0.5.20 via mise on first use. Defaults
             to False, which requires an existing executable on PATH.
-        :param timeout: Command timeout in seconds, default 180.
-        :param request_timeout: Request timeout in seconds. None uses the SDK default.
+        :param timeout: Timeout in seconds for opening and running the command
+            stream, default 180. The synchronous transport uses its own connect timeout.
+        :param request_timeout: Timeout in seconds for each stdin request only.
+            It does not bound synchronous command startup. None uses the SDK default.
         :return: The final plan without progress events.
         :raises SandboxException: If command execution, transport or planning fails.
         """
