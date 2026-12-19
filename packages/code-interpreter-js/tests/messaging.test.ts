@@ -83,3 +83,50 @@ test('backend nanosecond timestamps are rounded to the nearest representable num
   const drift = BigInt(timestamps[0]) - 1762095600123456789n
   expect(drift >= -128n && drift <= 128n).toBe(true)
 })
+
+test('result data is preserved in execution JSON', async () => {
+  const data = { columns: ['answer'], rows: [[42]] }
+  const execution = new Execution()
+
+  await parseOutput(
+    execution,
+    JSON.stringify({
+      type: 'result',
+      text: 'table',
+      data,
+      is_main_result: true,
+    })
+  )
+
+  const serialized = JSON.parse(JSON.stringify(execution))
+  expect(serialized.results[0].data).toEqual(data)
+})
+
+test('empty result data is preserved in execution JSON', async () => {
+  const execution = new Execution()
+
+  await parseOutput(
+    execution,
+    JSON.stringify({
+      type: 'result',
+      text: 'table',
+      data: {},
+      is_main_result: true,
+    })
+  )
+
+  const serialized = JSON.parse(JSON.stringify(execution))
+  expect(serialized.results[0].data).toEqual({})
+})
+
+test('absent result data stays absent in execution JSON', async () => {
+  const execution = new Execution()
+
+  await parseOutput(
+    execution,
+    JSON.stringify({ type: 'result', text: 'table', is_main_result: true })
+  )
+
+  const serialized = JSON.parse(JSON.stringify(execution))
+  expect(serialized.results[0]).not.toHaveProperty('data')
+})
