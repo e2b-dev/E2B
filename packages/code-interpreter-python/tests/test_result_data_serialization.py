@@ -1,6 +1,6 @@
 import json
 
-from e2b_code_interpreter.models import Execution, Result
+from e2b_code_interpreter import Execution, Result
 
 
 def test_populated_data_is_preserved_in_execution_json():
