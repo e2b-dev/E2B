@@ -598,9 +598,11 @@ class Commands:
                 check_health=self._check_health,
                 retain_output=retain_output,
             )
-        except Exception as e:
+        except BaseException as e:
             try:
                 await events.aclose()
             except Exception:
                 pass
-            raise await ahandle_rpc_exception_with_health(e, self._check_health)
+            if isinstance(e, Exception):
+                raise await ahandle_rpc_exception_with_health(e, self._check_health)
+            raise

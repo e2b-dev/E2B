@@ -791,9 +791,11 @@ class Filesystem:
                 on_exit=on_exit,
                 check_health=lambda: acheck_sandbox_health(self._envd_health_api),
             )
-        except Exception as e:
+        except BaseException as e:
             try:
                 await events.aclose()
             except Exception:
                 pass
-            raise await _ahandle_filesystem_rpc_exception(e, self._envd_health_api)
+            if isinstance(e, Exception):
+                raise await _ahandle_filesystem_rpc_exception(e, self._envd_health_api)
+            raise
