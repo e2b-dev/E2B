@@ -7,8 +7,8 @@ settings:
 catalogs:
   default:
     '@types/node':
-      specifier: ^22.20.7
-      version: 22.20.7
+      specifier: ^22.20.8
+      version: 22.20.8
     '@typescript/native':
       specifier: npm:typescript@^7.0.2
       version: 7.0.2
@@ -69,13 +69,13 @@ importers:
     devDependencies:
       '@changesets/cli':
         specifier: 2.31.1
-        version: 2.31.1(@types/node@22.20.7)
+        version: 2.31.1(@types/node@22.20.8)
       '@cloudflare/vitest-plugin':
         specifier: ^1.4.11
-        version: 1.4.11(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3)(vitest@4.1.12)
+        version: 1.4.11(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3)(vitest@4.1.12)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.20.7
+        version: 22.20.8
       dotenv:
         specifier: ^16.4.5
         version: 16.6.1
@@ -87,13 +87,13 @@ importers:
         version: 3.9.9
       tsdown:
         specifier: 'catalog:'
-        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.15)
+        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.16)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/acp-js:
     dependencies:
@@ -106,7 +106,7 @@ importers:
         version: 1.8.0(zod@4.6.7)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.20.7
+        version: 22.20.8
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -115,13 +115,13 @@ importers:
         version: 16.6.1
       tsdown:
         specifier: 'catalog:'
-        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.15)
+        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.16)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/acp-python:
     dependencies:
@@ -162,8 +162,8 @@ importers:
         specifier: ^4.7.10
         version: 4.7.10
       jose:
-        specifier: ^6.3.0
-        version: 6.3.0
+        specifier: ^6.3.1
+        version: 6.3.1
       openapi-fetch:
         specifier: ^0.17.0
         version: 0.17.0
@@ -177,8 +177,8 @@ importers:
         specifier: ^1.1.2
         version: 1.1.2
       ws:
-        specifier: ^8.23.1
-        version: 8.23.1(bufferutil@4.0.8)(utf-8-validate@6.0.3)
+        specifier: ^8.23.2
+        version: 8.23.2(bufferutil@4.0.8)(utf-8-validate@6.0.3)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -188,7 +188,7 @@ importers:
         version: 2.87.0
       '@types/node':
         specifier: 'catalog:'
-        version: 22.20.7
+        version: 22.20.8
       '@types/npmcli__package-json':
         specifier: ^4.0.4
         version: 4.0.4
@@ -206,22 +206,22 @@ importers:
         version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
       knip:
         specifier: ^5.88.1
-        version: 5.88.1(@types/node@22.20.7)(@typescript/typescript6@6.0.2)
+        version: 5.88.1(@types/node@22.20.8)(@typescript/typescript6@6.0.2)
       openapi-typescript:
         specifier: ^7.13.0
         version: 7.13.0(@typescript/typescript6@6.0.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.15)
+        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.16)
       tsx:
-        specifier: ^4.23.15
-        version: 4.23.15
+        specifier: ^4.23.16
+        version: 4.23.16
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/code-interpreter-js:
     dependencies:
@@ -231,7 +231,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 22.20.7
+        version: 22.20.8
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -240,13 +240,13 @@ importers:
         version: 16.4.5
       tsdown:
         specifier: 'catalog:'
-        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.15)
+        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.16)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/code-interpreter-python:
     dependencies:
@@ -262,7 +262,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 22.20.7
+        version: 22.20.8
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -271,13 +271,13 @@ importers:
         version: 16.4.5
       tsdown:
         specifier: 'catalog:'
-        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.15)
+        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.16)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/desktop-python: {}
 
@@ -285,19 +285,19 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 22.20.7
+        version: 22.20.8
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
       tsdown:
         specifier: 'catalog:'
-        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.15)
+        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.16)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/dockerfile-utils-python: {}
 
@@ -319,14 +319,14 @@ importers:
         specifier: ^5.6.2
         version: 5.6.2
       glob:
-        specifier: ^14.0.8
-        version: 14.0.8
+        specifier: ^14.0.9
+        version: 14.0.9
       platform:
         specifier: ^1.3.6
         version: 1.3.6
       tar:
-        specifier: ^8.1.4
-        version: 8.1.4
+        specifier: ^8.1.8
+        version: 8.1.8
       undici:
         specifier: ^8.14.1
         version: 8.14.1
@@ -336,7 +336,7 @@ importers:
         version: 2.87.0
       '@types/node':
         specifier: 'catalog:'
-        version: 22.20.7
+        version: 22.20.8
       '@types/platform':
         specifier: ^1.3.6
         version: 1.3.6
@@ -345,7 +345,7 @@ importers:
         version: typescript@7.0.2
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(playwright@1.65.2)(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@4.1.12)
+        version: 4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(playwright@1.65.2)(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@4.1.12)
       dotenv:
         specifier: ^16.6.1
         version: 16.6.1
@@ -357,10 +357,10 @@ importers:
         version: 15.0.4
       knip:
         specifier: ^5.88.1
-        version: 5.88.1(@types/node@22.20.7)(@typescript/typescript6@6.0.2)
+        version: 5.88.1(@types/node@22.20.8)(@typescript/typescript6@6.0.2)
       msw:
         specifier: ^2.15.0
-        version: 2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2)
+        version: 2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2)
       npm-run-all2:
         specifier: ^9.1.0
         version: 9.1.0
@@ -372,16 +372,16 @@ importers:
         version: 1.65.2
       tsdown:
         specifier: 'catalog:'
-        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.15)
+        version: 0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.16)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       wrangler:
         specifier: ^4.171.0
-        version: 4.171.0(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3)(vitest@4.1.12)
+        version: 4.171.0(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3)(vitest@4.1.12)
 
   packages/python-sdk:
     dependencies:
@@ -1764,8 +1764,8 @@ packages:
   '@types/node@18.19.130':
     resolution: {integrity: sha512-GRaXQx6jGfL8sKfaIDD6OupbIHBr9jv7Jnaml9tB7l4v068PAOXqfcujMMo5PhbIs6ggR1XODELqahT2R8v0fg==}
 
-  '@types/node@22.20.7':
-    resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
+  '@types/node@22.20.8':
+    resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
   '@types/npmcli__package-json@4.0.4':
     resolution: {integrity: sha512-6QjlFUSHBmZJWuC08bz1ZCx6tm4t+7+OJXAdvM6tL2pI7n6Bh5SIp/YxQvnOLFf8MzCXs2ijyFgrzaiu1UFBGA==}
@@ -2540,8 +2540,8 @@ packages:
     resolution: {integrity: sha512-A1vjIwC3qpdCso45Iw127gnp7sPhqgY8lUQhDrArIs+GbmfaaVPFuoyy7WyLT9EPZCRZ7j7aLdwUhQmHWesEow==}
     engines: {node: 18 || 20 || >=22}
 
-  glob@14.0.8:
-    resolution: {integrity: sha512-w68coPgTFGTQL94gtdcEn5pStLRCySYfa4ixIAjvGPBt5mAsLGc4idY61sWUiy8SO3EfZ10UPzAgcnSikzYh7g==}
+  glob@14.0.9:
+    resolution: {integrity: sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==}
     engines: {node: 18 || 20 || >=22}
 
   globby@11.1.0:
@@ -2677,8 +2677,8 @@ packages:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
 
-  jose@6.3.0:
-    resolution: {integrity: sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg==}
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
 
   js-levenshtein@1.1.6:
     resolution: {integrity: sha512-X2BB11YZtrRqY4EnQcLX5Rh373zbK4alC1FW7D7MBhL2gtcC17cTnr6DmfHZeS0s2rTHjUTMMHfG7gO8SSdw+g==}
@@ -3254,8 +3254,8 @@ packages:
     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
     engines: {node: '>=20'}
 
-  tar@8.1.4:
-    resolution: {integrity: sha512-ECla8hXoVFtWxeDk4vZe7841EcAwLBP+W6YqKHZ95O+GEiyw5xI94UF6fKe4jTg+fa+njyf2iaBLtpn3zzPx/g==}
+  tar@8.1.8:
+    resolution: {integrity: sha512-VXHSeNtzzt82VTI7WeGKcCtH1KiYYYcGk6aghfJpVlIlqxzM6TV9oI7cgJede3gEOkUMDHXBQZ8vnvr7ztvSLw==}
     engines: {node: '>=22'}
 
   term-size@2.2.1:
@@ -3347,8 +3347,8 @@ packages:
   tslib@2.8.1:
     resolution: {integrity: sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==}
 
-  tsx@4.23.15:
-    resolution: {integrity: sha512-Yiex1Ovn8z2xPpOWckIiysV1SSyRMY9BkLF++q0yKiDxCqRhosKfMg3janKkiLBwZ5c/YryloKwGZcrEmtwxKw==}
+  tsx@4.23.16:
+    resolution: {integrity: sha512-AdAQF29QXfohymtFo7DAJVTfkiWrfPNVxlfs0vrS9Sly/FZfPBJRG308k51LNHY6lxPCdjIlxKwCGVY2kyqmKA==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
@@ -3613,6 +3613,18 @@ packages:
       utf-8-validate:
         optional: true
 
+  ws@8.23.2:
+    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
@@ -3730,7 +3742,7 @@ snapshots:
     dependencies:
       '@changesets/types': 6.1.0
 
-  '@changesets/cli@2.31.1(@types/node@22.20.7)':
+  '@changesets/cli@2.31.1(@types/node@22.20.8)':
     dependencies:
       '@changesets/apply-release-plan': 7.1.1
       '@changesets/assemble-release-plan': 6.0.10
@@ -3746,7 +3758,7 @@ snapshots:
       '@changesets/should-skip-package': 0.1.2
       '@changesets/types': 6.1.0
       '@changesets/write': 0.4.0
-      '@inquirer/external-editor': 1.0.3(@types/node@22.20.7)
+      '@inquirer/external-editor': 1.0.3(@types/node@22.20.8)
       '@manypkg/get-packages': 1.1.3
       ansi-colors: 4.1.3
       enquirer: 2.4.1
@@ -3873,13 +3885,13 @@ snapshots:
     optionalDependencies:
       workerd: 1.20261201.1
 
-  '@cloudflare/vitest-plugin@1.4.11(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3)(vitest@4.1.12)':
+  '@cloudflare/vitest-plugin@1.4.11(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3)(vitest@4.1.12)':
     dependencies:
       cjs-module-lexer: 1.2.3
       esbuild: 0.28.2
-      miniflare: 5.20261023.3-beta(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3)
-      vitest: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      wrangler: 4.156.0(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3)
+      miniflare: 5.20261023.3-beta(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3)
+      vitest: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      wrangler: 4.156.0(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3)
       zod: 4.6.6
     transitivePeerDependencies:
       - '@cloudflare/workers-types'
@@ -3924,7 +3936,7 @@ snapshots:
       dotenv: 16.3.1
       undici: 7.30.2
     optionalDependencies:
-      vitest: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   '@commander-js/extra-typings@15.1.0(commander@15.1.0)':
     dependencies:
@@ -4232,37 +4244,37 @@ snapshots:
 
   '@inquirer/ansi@2.0.8': {}
 
-  '@inquirer/confirm@6.3.2(@types/node@22.20.7)':
+  '@inquirer/confirm@6.3.2(@types/node@22.20.8)':
     dependencies:
-      '@inquirer/core': 12.0.3(@types/node@22.20.7)
-      '@inquirer/type': 4.1.1(@types/node@22.20.7)
+      '@inquirer/core': 12.0.3(@types/node@22.20.8)
+      '@inquirer/type': 4.1.1(@types/node@22.20.8)
     optionalDependencies:
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
 
-  '@inquirer/core@12.0.3(@types/node@22.20.7)':
+  '@inquirer/core@12.0.3(@types/node@22.20.8)':
     dependencies:
       '@inquirer/ansi': 2.0.8
       '@inquirer/figures': 2.0.9
-      '@inquirer/type': 4.1.1(@types/node@22.20.7)
+      '@inquirer/type': 4.1.1(@types/node@22.20.8)
       cli-width: 4.1.0
       fast-wrap-ansi: 0.2.2
       mute-stream: 3.0.0
       signal-exit: 4.1.0
     optionalDependencies:
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
 
-  '@inquirer/external-editor@1.0.3(@types/node@22.20.7)':
+  '@inquirer/external-editor@1.0.3(@types/node@22.20.8)':
     dependencies:
       chardet: 2.2.0
       iconv-lite: 0.7.3
     optionalDependencies:
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
 
   '@inquirer/figures@2.0.9': {}
 
-  '@inquirer/type@4.1.1(@types/node@22.20.7)':
+  '@inquirer/type@4.1.1(@types/node@22.20.8)':
     optionalDependencies:
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
@@ -4681,7 +4693,7 @@ snapshots:
 
   '@types/node-fetch@2.6.13':
     dependencies:
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
       form-data: 4.0.6
 
   '@types/node@12.20.55': {}
@@ -4690,7 +4702,7 @@ snapshots:
     dependencies:
       undici-types: 5.26.5
 
-  '@types/node@22.20.7':
+  '@types/node@22.20.8':
     dependencies:
       undici-types: 6.21.0
 
@@ -4706,13 +4718,13 @@ snapshots:
 
   '@types/set-cookie-parser@2.4.10':
     dependencies:
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
 
   '@types/statuses@2.0.6': {}
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
 
   '@types/yargs-parser@21.0.3': {}
 
@@ -4784,30 +4796,30 @@ snapshots:
     dependencies:
       '@typescript/old': typescript@6.0.3
 
-  '@vitest/browser-playwright@4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(playwright@1.65.2)(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@4.1.12)':
+  '@vitest/browser-playwright@4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(playwright@1.65.2)(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@4.1.12)':
     dependencies:
-      '@vitest/browser': 4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@4.1.12)
-      '@vitest/mocker': 4.1.12(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@vitest/browser': 4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@4.1.12)
+      '@vitest/mocker': 4.1.12(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       playwright: 1.65.2
       tinyrainbow: 3.2.0
-      vitest: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
     transitivePeerDependencies:
       - bufferutil
       - msw
       - utf-8-validate
       - vite
 
-  '@vitest/browser@4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@4.1.12)':
+  '@vitest/browser@4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@4.1.12)':
     dependencies:
       '@blazediff/core': 1.9.1
-      '@vitest/mocker': 4.1.12(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@vitest/mocker': 4.1.12(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       '@vitest/utils': 4.1.12
       magic-string: 0.30.21
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.2.0
-      vitest: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      ws: 8.23.1(bufferutil@4.0.8)(utf-8-validate@6.0.3)
+      vitest: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      ws: 8.23.2(bufferutil@4.0.8)(utf-8-validate@6.0.3)
     transitivePeerDependencies:
       - bufferutil
       - msw
@@ -4826,9 +4838,9 @@ snapshots:
       obug: 2.2.1
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
     optionalDependencies:
-      '@vitest/browser': 4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@4.1.12)
+      '@vitest/browser': 4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@4.1.12)
 
   '@vitest/expect@4.1.12':
     dependencies:
@@ -4839,14 +4851,14 @@ snapshots:
       chai: 6.2.2
       tinyrainbow: 3.2.0
 
-  '@vitest/mocker@4.1.12(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
+  '@vitest/mocker@4.1.12(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      msw: 2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2)
-      vite: 6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+      msw: 2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2)
+      vite: 6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
 
   '@vitest/pretty-format@4.1.12':
     dependencies:
@@ -5374,7 +5386,7 @@ snapshots:
       minipass: 7.1.3
       path-scurry: 3.0.0
 
-  glob@14.0.8:
+  glob@14.0.9:
     dependencies:
       minimatch: 11.0.9
       minipass: 7.1.3
@@ -5493,7 +5505,7 @@ snapshots:
 
   jiti@2.7.0: {}
 
-  jose@6.3.0: {}
+  jose@6.3.1: {}
 
   js-levenshtein@1.1.6: {}
 
@@ -5534,10 +5546,10 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  knip@5.88.1(@types/node@22.20.7)(@typescript/typescript6@6.0.2):
+  knip@5.88.1(@types/node@22.20.8)(@typescript/typescript6@6.0.2):
     dependencies:
       '@nodelib/fs.walk': 1.2.8
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
       fast-glob: 3.3.3
       formatly: 0.3.0
       jiti: 2.7.0
@@ -5591,10 +5603,10 @@ snapshots:
     dependencies:
       mime-db: 1.52.0
 
-  miniflare@5.20261023.3-beta(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3):
+  miniflare@5.20261023.3-beta(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3):
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
-      sharp: 0.35.5(@types/node@22.20.7)
+      sharp: 0.35.5(@types/node@22.20.8)
       undici: 7.30.1
       workerd: 1.20261023.1
       ws: 8.21.0(bufferutil@4.0.8)(utf-8-validate@6.0.3)
@@ -5604,10 +5616,10 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  miniflare@5.20261201.0-beta(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3):
+  miniflare@5.20261201.0-beta(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3):
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
-      sharp: 0.35.5(@types/node@22.20.7)
+      sharp: 0.35.5(@types/node@22.20.8)
       undici: 7.30.2
       workerd: 1.20261201.1
       ws: 8.23.1(bufferutil@4.0.8)(utf-8-validate@6.0.3)
@@ -5636,9 +5648,9 @@ snapshots:
 
   ms@2.1.3: {}
 
-  msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2):
+  msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2):
     dependencies:
-      '@inquirer/confirm': 6.3.2(@types/node@22.20.7)
+      '@inquirer/confirm': 6.3.2(@types/node@22.20.8)
       '@mswjs/interceptors': 0.41.9
       '@open-draft/deferred-promise': 3.0.0
       '@types/statuses': 2.0.6
@@ -5981,7 +5993,7 @@ snapshots:
 
   set-cookie-parser@3.1.2: {}
 
-  sharp@0.35.5(@types/node@22.20.7):
+  sharp@0.35.5(@types/node@22.20.8):
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
@@ -6012,7 +6024,7 @@ snapshots:
       '@img/sharp-win32-arm64': 0.35.5
       '@img/sharp-win32-ia32': 0.35.5
       '@img/sharp-win32-x64': 0.35.5
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
 
   shebang-command@2.0.0:
     dependencies:
@@ -6106,7 +6118,7 @@ snapshots:
 
   tagged-tag@1.0.0: {}
 
-  tar@8.1.4: {}
+  tar@8.1.8: {}
 
   term-size@2.2.1: {}
 
@@ -6149,7 +6161,7 @@ snapshots:
 
   tree-kill@1.2.2: {}
 
-  tsdown@0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.15):
+  tsdown@0.22.14(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(tsx@4.23.16):
     dependencies:
       ansis: 4.3.1
       cac: 7.0.0
@@ -6167,7 +6179,7 @@ snapshots:
       unconfig-core: 7.5.0
       verkit: 0.3.2
     optionalDependencies:
-      tsx: 4.23.15
+      tsx: 4.23.16
       typescript: '@typescript/typescript6@6.0.2'
     transitivePeerDependencies:
       - '@typescript/native-preview'
@@ -6178,7 +6190,7 @@ snapshots:
   tslib@2.8.1:
     optional: true
 
-  tsx@4.23.15:
+  tsx@4.23.16:
     dependencies:
       esbuild: 0.28.2
     optionalDependencies:
@@ -6256,7 +6268,7 @@ snapshots:
 
   verkit@0.3.2: {}
 
-  vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1):
+  vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
@@ -6265,16 +6277,16 @@ snapshots:
       rollup: 4.67.2
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
       fsevents: 2.3.3
       jiti: 2.7.0
-      tsx: 4.23.15
+      tsx: 4.23.16
       yaml: 2.9.1
 
-  vitest@4.1.12(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  vitest@4.1.12(@types/node@22.20.8)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@vitest/mocker': 4.1.12(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -6291,11 +6303,11 @@ snapshots:
       tinyexec: 1.2.4
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.0
-      vite: 6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+      vite: 6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
-      '@types/node': 22.20.7
-      '@vitest/browser-playwright': 4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(playwright@1.65.2)(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@4.1.12)
+      '@types/node': 22.20.8
+      '@vitest/browser-playwright': 4.1.12(bufferutil@4.0.8)(msw@2.15.0(@types/node@22.20.8)(@typescript/typescript6@6.0.2))(playwright@1.65.2)(utf-8-validate@6.0.3)(vite@6.4.5(@types/node@22.20.8)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@4.1.12)
       '@vitest/coverage-v8': 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
     transitivePeerDependencies:
       - msw
@@ -6350,13 +6362,13 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20261201.1
       '@cloudflare/workerd-windows-64': 1.20261201.1
 
-  wrangler@4.156.0(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3):
+  wrangler@4.156.0(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.0
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261023.1)
       blake3-wasm: 2.1.5
       esbuild: 0.28.2
-      miniflare: 5.20261023.3-beta(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3)
+      miniflare: 5.20261023.3-beta(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3)
       path-to-regexp: 6.3.0
       unenv: 2.0.0-rc.24
       workerd: 1.20261023.1
@@ -6367,7 +6379,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  wrangler@4.171.0(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3)(vitest@4.1.12):
+  wrangler@4.171.0(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3)(vitest@4.1.12):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.1
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261201.1)
@@ -6377,7 +6389,7 @@ snapshots:
       cloudflare: 5.2.0
       devtools-protocol: 0.0.1182435
       esbuild: 0.28.2
-      miniflare: 5.20261201.0-beta(@types/node@22.20.7)(bufferutil@4.0.8)(utf-8-validate@6.0.3)
+      miniflare: 5.20261201.0-beta(@types/node@22.20.8)(bufferutil@4.0.8)(utf-8-validate@6.0.3)
       path-to-regexp: 6.3.0
       undici: 7.30.2
       unenv: 2.0.0-rc.24
@@ -6410,6 +6422,11 @@ snapshots:
       utf-8-validate: 6.0.3
 
   ws@8.23.1(bufferutil@4.0.8)(utf-8-validate@6.0.3):
+    optionalDependencies:
+      bufferutil: 4.0.8
+      utf-8-validate: 6.0.3
+
+  ws@8.23.2(bufferutil@4.0.8)(utf-8-validate@6.0.3):
     optionalDependencies:
       bufferutil: 4.0.8
       utf-8-validate: 6.0.3
