@@ -50,7 +50,7 @@
     "check-deps": "knip"
   },
   "devDependencies": {
-    "@redocly/cli": "2.87.0",
+    "@redocly/cli": "2.91.0",
     "@types/node": "catalog:",
     "@types/npmcli__package-json": "^4.0.4",
     "@types/proper-lockfile": "^4.1.4",
@@ -74,7 +74,7 @@
     "e2b": "dist/index.js"
   },
   "dependencies": {
-    "@clack/prompts": "^1.8.1",
+    "@clack/prompts": "^1.9.0",
     "@commander-js/extra-typings": "~15.1.0",
     "@iarna/toml": "^2.2.5",
     "@npmcli/package-json": "^7.0.5",
