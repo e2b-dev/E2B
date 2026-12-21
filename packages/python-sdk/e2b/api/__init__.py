@@ -244,6 +244,8 @@ class ApiClient(AuthenticatedClient):
         *args,
         **kwargs,
     ):
+        self._proxy = config.proxy
+
         # An `Authorization` header (e.g. an OAuth access token passed through
         # `api_headers`) authenticates the request in place of an API key.
         authorization = next(
