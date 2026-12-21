@@ -158,6 +158,16 @@ export interface ConnectionOpts {
   apiHeaders?: Record<string, string>
 
   /**
+   * `<name>/<version>` identifier of the integration making these requests,
+   * appended to the `User-Agent` header. Unlike
+   * `ConnectionConfig.setIntegration`, it applies only to requests made with
+   * these options and to sandboxes created or connected with them.
+   *
+   * For packages that wrap the E2B SDK (framework integrations, plugins).
+   */
+  integration?: string
+
+  /**
    * An optional `AbortSignal` that can be used to cancel the in-flight request.
    * When the signal is aborted, the underlying `fetch` is aborted and the
    * returned promise rejects with an `AbortError`.
@@ -414,11 +424,12 @@ export class ConnectionConfig {
 
   private static readonly sdkUserAgentPrefix = 'e2b-js-sdk/'
 
-  private static buildUserAgent() {
+  private static buildUserAgent(integration?: string) {
     const userAgentParts = [`${ConnectionConfig.sdkUserAgentPrefix}${version}`]
+    const tag = integration ?? ConnectionConfig.integration
 
-    if (ConnectionConfig.integration) {
-      userAgentParts.push(ConnectionConfig.integration)
+    if (tag) {
+      userAgentParts.push(tag)
     }
 
     return userAgentParts.join(' ')
@@ -431,8 +442,12 @@ export class ConnectionConfig {
    * An SDK-built value carried over from an earlier config (configs are
    * rebuilt via `new ConnectionConfig({ ...config })`) is recognized by its
    * prefix and rebuilt, so it stays in sync with the current integration.
+   * A per-config `integration` wins over the process-wide one.
    */
-  private static applyUserAgent(headers: Record<string, string>) {
+  private static applyUserAgent(
+    headers: Record<string, string>,
+    integration?: string
+  ) {
     const userAgent = headers['User-Agent']
 
     if (
@@ -442,7 +457,7 @@ export class ConnectionConfig {
       return
     }
 
-    headers['User-Agent'] = ConnectionConfig.buildUserAgent()
+    headers['User-Agent'] = ConnectionConfig.buildUserAgent(integration)
   }
 
   /**
@@ -486,6 +501,7 @@ export class ConnectionConfig {
 
   readonly proxy?: string
   readonly httpVersion: HttpVersion
+  readonly integration?: string
 
   constructor(opts?: ConnectionOpts) {
     this.apiKey = opts?.apiKey || ConnectionConfig.apiKey
@@ -496,7 +512,8 @@ export class ConnectionConfig {
     this.retries = resolveRetries(opts?.retries ?? DEFAULT_RETRIES)
     this.logger = opts?.logger
     this.headers = { ...(opts?.headers ?? {}), ...(opts?.apiHeaders ?? {}) }
-    ConnectionConfig.applyUserAgent(this.headers)
+    this.integration = opts?.integration
+    ConnectionConfig.applyUserAgent(this.headers, this.integration)
     this.proxy = opts?.proxy
     this.httpVersion = resolveHttpVersion(opts?.httpVersion)
 
