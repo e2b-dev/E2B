@@ -98,6 +98,13 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             self._record_and_respond(404, {"code": 404, "message": "not found"})
 
+    def do_DELETE(self):
+        type(self).requests.append(
+            (self.command, self.path, {k.lower(): v for k, v in self.headers.items()})
+        )
+        self.send_response(204)
+        self.end_headers()
+
 
 @pytest.fixture
 def api_server(monkeypatch):
@@ -342,3 +349,58 @@ def test_client_params_are_copied(api_server):
 
     assert api_keys() == [API_KEY_A]
     assert sandbox.connection_config.api_key == API_KEY_A
+
+
+def integration_tags() -> List[str]:
+    return [
+        " ".join(headers.get("user-agent", "").split(" ")[1:])
+        for _, _, headers in requests()
+    ]
+
+
+def test_integration_param_tags_only_its_own_client(api_server):
+    agents = E2B(api_key=API_KEY_A, api_url=api_server, integration="agents/1.0")
+    crew = E2B(api_key=API_KEY_B, api_url=api_server, integration="crew/2.0")
+
+    a = agents.Sandbox.create()
+    b = crew.Sandbox.create()
+    plain = Sandbox.create(api_url=api_server)
+    a.kill()
+    b.kill()
+    plain.kill()
+
+    assert integration_tags() == [
+        "agents/1.0",
+        "crew/2.0",
+        "",
+        "agents/1.0",
+        "crew/2.0",
+        "",
+    ]
+    assert a.connection_config.sandbox_headers["User-Agent"].endswith(" agents/1.0")
+    assert " " not in plain.connection_config.sandbox_headers["User-Agent"]
+
+
+def test_async_integration_param_tags_only_its_sandbox(api_server):
+    async def run():
+        tagged = await AsyncSandbox.create(api_url=api_server, integration="agents/1.0")
+        plain = await AsyncSandbox.create(api_url=api_server)
+        await tagged.kill()
+        await plain.kill()
+
+    asyncio.run(run())
+
+    assert integration_tags() == ["agents/1.0", "", "agents/1.0", ""]
+
+
+def test_integration_param_wins_over_set_integration(api_server):
+    from e2b import ConnectionConfig
+
+    ConnectionConfig.set_integration("global/1.0")
+    try:
+        Sandbox.create(api_url=api_server, integration="agents/1.0")
+        Sandbox.create(api_url=api_server)
+    finally:
+        ConnectionConfig.set_integration(None)
+
+    assert integration_tags() == ["agents/1.0", "global/1.0"]
