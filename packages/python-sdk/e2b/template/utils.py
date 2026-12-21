@@ -58,8 +58,15 @@ def validate_relative_path(
     """
     # Check for absolute paths using Python's cross-platform implementation.
     # A drive-relative path like `C:foo` isn't absolute but can still leave
-    # the context, so any drive or UNC prefix is rejected too.
-    if os.path.isabs(src) or os.path.splitdrive(src)[0]:
+    # the context, so any drive or UNC prefix is rejected too. Python 3.13
+    # also stopped treating single-separator rooted paths ("/foo", "\foo") as
+    # absolute in ntpath.isabs; they are rooted at the current drive and must
+    # still be rejected on Windows.
+    if (
+        os.path.isabs(src)
+        or os.path.splitdrive(src)[0]
+        or (os.name == "nt" and src.startswith(("/", "\\")))
+    ):
         raise TemplateException(
             f'Invalid source path "{src}": absolute paths are not allowed. '
             "Use a relative path within the context directory."
