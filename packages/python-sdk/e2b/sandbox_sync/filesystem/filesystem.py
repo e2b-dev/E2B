@@ -388,11 +388,17 @@ class Filesystem:
 
         # A buffered upload is bounded by the request timeout as a
         # whole-request deadline, matching the JS SDK. A streamed (file-like)
-        # upload carries no client-side timeout — a deadline would kill any
-        # transfer outlasting it, and a stalled producer is the caller's own
-        # code — so a stuck streamed upload is bounded server-side (envd's
-        # per-read idle timeout, envd >= 0.6.7), also matching the JS SDK.
+        # upload carries no client-side timeout by default — the default
+        # deadline would kill any transfer outlasting it, and a stalled
+        # producer is the caller's own code — so a stuck streamed upload is
+        # bounded server-side (envd's per-read idle timeout, envd >= 0.6.7),
+        # also matching the JS SDK. A `request_timeout` set explicitly for
+        # this call is honored as the whole-request deadline for streamed
+        # uploads too, as with a streamed read; `0` disables it.
         upload_timeout = self._connection_config.get_request_timeout(request_timeout)
+        streamed_upload_timeout = ConnectionConfig._get_request_timeout(
+            None, request_timeout
+        )
 
         # Metadata is sent as request-scoped X-Metadata-* headers, so the same
         # metadata is applied to every file in a multi-file upload.
@@ -419,7 +425,7 @@ class Filesystem:
                         content=to_upload_body(file_data, gzip),
                         headers=headers,
                         params=params,
-                        timeout=None if is_streamed else upload_timeout,
+                        timeout=streamed_upload_timeout if is_streamed else upload_timeout,
                     )
                 except httpx.TransportError as e:
                     raise handle_envd_api_transport_exception_with_health(
@@ -459,12 +465,15 @@ class Filesystem:
                     files=httpx_files,
                     params=params,
                     headers=extra_headers,
-                    # Only a streamed entry drops the deadline: httpx
+                    # Only a streamed entry drops the default deadline: httpx
                     # forwards binary `IOBase` entries in chunks, while text
                     # file-like data was buffered by `_to_httpx_file` (httpx
-                    # rejects text-mode objects in multipart).
+                    # rejects text-mode objects in multipart). An explicit
+                    # `request_timeout` still bounds the whole request.
                     timeout=(
-                        None if multipart_body_is_streamed(files) else upload_timeout
+                        streamed_upload_timeout
+                        if multipart_body_is_streamed(files)
+                        else upload_timeout
                     ),
                 )
             except httpx.TransportError as e:
