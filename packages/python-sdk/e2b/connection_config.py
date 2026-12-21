@@ -101,7 +101,10 @@ class ApiParams(TypedDict, total=False):
     appended to the ``User-Agent`` header. Unlike
     :meth:`ConnectionConfig.set_integration`, it applies only to requests made
     with these params and to sandboxes created or connected with them.
-    For packages that wrap the E2B SDK (framework integrations, plugins)."""
+    An explicit ``User-Agent`` header takes precedence and is sent unchanged;
+    otherwise this value wins over :meth:`ConnectionConfig.set_integration`.
+    For packages that wrap the E2B SDK (framework integrations, plugins), not
+    for application code."""
 
     api_key: Optional[str]
     """E2B API Key to use for authentication, defaults to `E2B_API_KEY` environment variable."""
@@ -224,7 +227,9 @@ class ConnectionConfig:
 
         For packages that wrap the E2B SDK (framework integrations, plugins,
         templates). It is left out of the SDK reference because applications
-        calling the SDK directly don't need it.
+        calling the SDK directly don't need it. It applies to the whole process;
+        a package that shares the process with application code should pass the
+        ``integration`` param instead.
 
         :param integration: ``<name>/<version>`` identifier appended to the ``User-Agent`` header, or ``None`` to clear it.
 
@@ -252,10 +257,10 @@ class ConnectionConfig:
     def _env_sandbox_url():
         return os.getenv("E2B_SANDBOX_URL")
 
-    def _build_user_agent(self) -> str:
+    def _build_user_agent(self, integration: Optional[str] = None) -> str:
         user_agent_parts = [f"e2b-python-sdk/{package_version}"]
-        # A per-config integration wins over the process-wide one.
-        tag = self.integration or ConnectionConfig._integration
+        # A per-call or per-config integration wins over the process-wide one.
+        tag = integration or self.integration or ConnectionConfig._integration
 
         if tag:
             user_agent_parts.append(tag)
@@ -266,6 +271,7 @@ class ConnectionConfig:
         self,
         headers: Dict[str, str],
         user_agent_override: Optional[str],
+        integration: Optional[str] = None,
     ) -> bool:
         """
         Set the ``User-Agent`` on ``headers``: an explicitly provided value
@@ -279,7 +285,7 @@ class ConnectionConfig:
             headers["User-Agent"] = user_agent_override
             return False
 
-        headers["User-Agent"] = self._build_user_agent()
+        headers["User-Agent"] = self._build_user_agent(integration)
         return True
 
     def __init__(
@@ -434,7 +440,7 @@ class ConnectionConfig:
             per_call_user_agent = {**(headers or {}), **(api_headers or {})}.get(
                 "User-Agent"
             )
-            self._apply_user_agent(req_headers, per_call_user_agent)
+            self._apply_user_agent(req_headers, per_call_user_agent, integration)
 
         # `logger` is a construction-time option rather than a per-request
         # ApiParams field, but it must propagate to the throwaway

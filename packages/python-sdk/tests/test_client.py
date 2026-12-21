@@ -404,3 +404,10 @@ def test_integration_param_wins_over_set_integration(api_server):
         ConnectionConfig.set_integration(None)
 
     assert integration_tags() == ["agents/1.0", "global/1.0"]
+
+
+def test_per_call_integration_overrides_on_instance_calls(api_server):
+    sandbox = Sandbox.create(api_url=api_server, integration="agents/1.0")
+    sandbox.kill(integration="other/2.0")
+
+    assert integration_tags() == ["agents/1.0", "other/2.0"]
