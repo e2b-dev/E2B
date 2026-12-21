@@ -161,9 +161,12 @@ export interface ConnectionOpts {
    * `<name>/<version>` identifier of the integration making these requests,
    * appended to the `User-Agent` header. Unlike
    * `ConnectionConfig.setIntegration`, it applies only to requests made with
-   * these options and to sandboxes created or connected with them.
+   * these options and to sandboxes created or connected with them. An
+   * explicit `User-Agent` header takes precedence and is sent unchanged;
+   * otherwise this value wins over `ConnectionConfig.setIntegration`.
    *
-   * For packages that wrap the E2B SDK (framework integrations, plugins).
+   * For packages that wrap the E2B SDK (framework integrations, plugins), not
+   * for application code.
    */
   integration?: string
 
@@ -426,7 +429,7 @@ export class ConnectionConfig {
 
   private static buildUserAgent(integration?: string) {
     const userAgentParts = [`${ConnectionConfig.sdkUserAgentPrefix}${version}`]
-    const tag = integration ?? ConnectionConfig.integration
+    const tag = integration || ConnectionConfig.integration
 
     if (tag) {
       userAgentParts.push(tag)
@@ -470,7 +473,9 @@ export class ConnectionConfig {
    *
    * For packages that wrap the E2B SDK (framework integrations, plugins,
    * templates). It is left out of the SDK reference because applications
-   * calling the SDK directly don't need it.
+   * calling the SDK directly don't need it. It applies to the whole process;
+   * a package that shares the process with application code should pass the
+   * `integration` connection option instead.
    *
    * @param integration `<name>/<version>` identifier appended to the `User-Agent` header, or `undefined` to clear it.
    *

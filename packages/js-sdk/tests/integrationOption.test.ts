@@ -73,6 +73,11 @@ test('integration option wins over setIntegration for its client', async () => {
 
   await Sandbox.create({ apiKey: TEST_API_KEY, integration: 'agents/1.0' })
   await Sandbox.create({ apiKey: TEST_API_KEY })
+  await Sandbox.create({ apiKey: TEST_API_KEY, integration: '' })
 
-  assert.deepEqual(userAgents.map(tag), ['agents/1.0', 'global/1.0'])
+  assert.deepEqual(userAgents.map(tag), [
+    'agents/1.0',
+    'global/1.0',
+    'global/1.0',
+  ])
 })
