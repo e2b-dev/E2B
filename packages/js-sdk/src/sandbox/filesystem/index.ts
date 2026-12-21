@@ -6,6 +6,7 @@ import {
   Transport,
 } from '@connectrpc/connect'
 import {
+  buildRequestSignal,
   ConnectionConfig,
   ConnectionOpts,
   defaultUsername,
@@ -741,13 +742,18 @@ export class Filesystem {
             file.data,
             useGzip
           )
-          // A streamed upload carries no client-side timeout: the socket-write
-          // "wire" isn't observable through fetch, and a stalled producer is
-          // the caller's own code, so a stuck streamed upload is bounded
-          // server-side (or via `writeOpts.signal`). Buffered uploads keep the
-          // normal request timeout.
+          // A streamed upload carries no client-side timeout by default: the
+          // socket-write "wire" isn't observable through fetch, and a stalled
+          // producer is the caller's own code, so a stuck streamed upload is
+          // bounded server-side (or via `writeOpts.signal`). An explicit
+          // `requestTimeoutMs` is honored as the whole-request deadline for
+          // streamed uploads too (`0` disables it); buffered uploads keep the
+          // normal request timeout, including its default.
           const signal = streamed
-            ? writeOpts?.signal
+            ? buildRequestSignal(
+                writeOpts?.requestTimeoutMs,
+                writeOpts?.signal
+              )
             : this.connectionConfig.getSignal(
                 writeOpts?.requestTimeoutMs,
                 writeOpts?.signal
