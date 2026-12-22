@@ -15,11 +15,16 @@ const templateId =
   process.env.E2B_CLI_BACKEND_TEMPLATE_ID ||
   process.env.E2B_TEMPLATE_ID ||
   'base'
+// The shared sandbox must outlive every test in this file, including the
+// list retries in waitForSandboxInList.
 const sandboxTimeoutMs = parseEnvInt(
   'E2B_CLI_BACKEND_SANDBOX_TIMEOUT_MS',
-  20_000
+  60_000
 )
 const perTestTimeoutMs = parseEnvInt('E2B_CLI_BACKEND_TEST_TIMEOUT_MS', 30_000)
+// Retries stop at half the test timeout, so a test that never sees the
+// expected list fails on its own error instead of the test timeout.
+const listWaitMs = Math.min(15_000, perTestTimeoutMs / 2)
 const spawnTimeoutMs = perTestTimeoutMs
 const cliEnv: NodeJS.ProcessEnv = {
   ...process.env,
@@ -61,9 +66,7 @@ describe('sandbox cli backend integration', () => {
     'list shows the sandbox',
     { timeout: perTestTimeoutMs },
     async () => {
-      const listResult = runCliInSandbox(['sandbox', 'list', '--format', 'json'])
-      expect(listResult.status).toBe(0)
-      expect(sandboxExistsInList(listResult.stdout, sandbox.sandboxId)).toBe(true)
+      await waitForSandboxInList(sandbox.sandboxId, true)
     }
   )
 
@@ -130,28 +133,42 @@ describe('sandbox cli backend integration', () => {
       const killResult = runCliInSandbox(['sandbox', 'kill', sandbox.sandboxId])
       expect(killResult.status).toBe(0)
 
-      await assertSandboxNotListed(sandbox.sandboxId)
+      await waitForSandboxInList(sandbox.sandboxId, false)
     }
   )
 })
 
-async function assertSandboxNotListed(sandboxId: string): Promise<void> {
-  const retries = 10
+// The sandbox list is eventually consistent: a sandbox can take a second or
+// two to appear after it is created and to disappear after it is killed.
+async function waitForSandboxInList(
+  sandboxId: string,
+  listed: boolean
+): Promise<void> {
+  const deadline = Date.now() + listWaitMs
   const delayMs = 500
+  let lastStatus: number | null = null
 
-  for (let i = 0; i < retries; i++) {
-    const listResult = runCliInSandbox(['sandbox', 'list', '--format', 'json'])
-    if (listResult.status === 0) {
-      const exists = sandboxExistsInList(listResult.stdout, sandboxId)
-      if (!exists) {
-        return
-      }
+  while (Date.now() < deadline) {
+    // Each call gets only the time left, so a slow call can't overrun the
+    // deadline.
+    const listResult = runCli(['sandbox', 'list', '--format', 'json'], {
+      timeoutMs: deadline - Date.now(),
+      env: cliEnv,
+    })
+    lastStatus = listResult.status
+    if (
+      listResult.status === 0 &&
+      sandboxExistsInList(listResult.stdout, sandboxId) === listed
+    ) {
+      return
     }
 
     await new Promise((resolve) => setTimeout(resolve, delayMs))
   }
 
-  throw new Error(`Sandbox ${sandboxId} still appears in sandbox list`)
+  throw new Error(
+    `Sandbox ${sandboxId} ${listed ? 'does not appear' : 'still appears'} in sandbox list (last exit status: ${lastStatus})`
+  )
 }
 
 function sandboxExistsInList(

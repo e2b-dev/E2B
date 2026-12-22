@@ -1,7 +1,7 @@
-import { assert, expect, test } from 'vitest'
+import { assert, expect, test, vi } from 'vitest'
 
 import { Sandbox } from '../../src'
-import { template, isDebug } from '../setup.js'
+import { template, isDebug, listWaitOptions } from '../setup.js'
 
 test.skipIf(isDebug)('create', async () => {
   const sbx = await Sandbox.create(template, { timeoutMs: 5_000 })
@@ -16,18 +16,23 @@ test.skipIf(isDebug)('create', async () => {
 })
 
 test.skipIf(isDebug)('metadata', async () => {
+  // A unique value, so concurrent runs on the same team don't match. The
+  // lifetime outlasts the list retries.
   const metadata = {
-    'test-key': 'test-value',
+    'test-key': `test-value-${crypto.randomUUID()}`,
   }
 
-  const sbx = await Sandbox.create(template, { timeoutMs: 5_000, metadata })
+  const sbx = await Sandbox.create(template, { timeoutMs: 60_000, metadata })
 
   try {
-    const paginator = Sandbox.list()
-    const sbxs = await paginator.nextItems()
-    const sbxInfo = sbxs.find((s) => s.sandboxId === sbx.sandboxId)
+    // The sandbox list is eventually consistent.
+    await vi.waitFor(async () => {
+      const paginator = Sandbox.list({ query: { metadata } })
+      const sbxs = await paginator.nextItems()
+      const sbxInfo = sbxs.find((s) => s.sandboxId === sbx.sandboxId)
 
-    assert.deepEqual(sbxInfo?.metadata, metadata)
+      assert.deepEqual(sbxInfo?.metadata, metadata)
+    }, listWaitOptions)
   } finally {
     await sbx.kill()
   }
@@ -53,8 +58,12 @@ test.skipIf(isDebug)(
         })
       ).rejects.toThrow('Failed to start MCP gateway')
 
-      remainingSandboxes = await Sandbox.list({ query }).nextItems()
-      expect(remainingSandboxes).toEqual([])
+      // The sandbox list is eventually consistent, so a killed sandbox can
+      // still be listed for a moment.
+      await vi.waitFor(async () => {
+        remainingSandboxes = await Sandbox.list({ query }).nextItems()
+        expect(remainingSandboxes).toEqual([])
+      }, listWaitOptions)
     } finally {
       remainingSandboxes = await Sandbox.list({ query })
         .nextItems()
