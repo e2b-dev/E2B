@@ -25,6 +25,57 @@ function events(items: ReturnType<typeof filesystemEvent>[]) {
   return gen()
 }
 
+// An async iterable whose events are delivered on demand. Lets a test hold the
+// handle's event loop blocked on `next()` and then push a late event after
+// `stop()` — the transport condition where abort has not torn the stream down
+// yet. `return()` (called when the handle's `for await` breaks) unblocks any
+// pending read, mirroring the stream being closed from the client side.
+function createControllableEvents() {
+  const queue: ReturnType<typeof filesystemEvent>[] = []
+  let pending:
+    | ((result: IteratorResult<ReturnType<typeof filesystemEvent>>) => void)
+    | undefined
+  let closed = false
+
+  const iterator: AsyncIterator<ReturnType<typeof filesystemEvent>> = {
+    next() {
+      if (queue.length > 0) {
+        return Promise.resolve({ value: queue.shift()!, done: false })
+      }
+      if (closed) {
+        return Promise.resolve({ value: undefined, done: true })
+      }
+      return new Promise((resolve) => {
+        pending = resolve
+      })
+    },
+    return() {
+      closed = true
+      if (pending) {
+        const resolve = pending
+        pending = undefined
+        resolve({ value: undefined, done: true })
+      }
+      return Promise.resolve({ value: undefined, done: true })
+    },
+  }
+
+  return {
+    events: {
+      [Symbol.asyncIterator]: () => iterator,
+    } as AsyncIterable<ReturnType<typeof filesystemEvent>>,
+    push(event: ReturnType<typeof filesystemEvent>) {
+      if (pending) {
+        const resolve = pending
+        pending = undefined
+        resolve({ value: event, done: false })
+      } else {
+        queue.push(event)
+      }
+    },
+  }
+}
+
 describe('WatchHandle', () => {
   it('awaits an async onEvent before finishing and firing onExit', async () => {
     let callbackStarted = false
@@ -210,5 +261,153 @@ describe('WatchHandle', () => {
       expect(exitArgs).toBeDefined()
     })
     expect(exitArgs).toEqual([failure])
+  })
+
+  it('does not dispatch onEvent for events that remain after stop()', async () => {
+    const controllable = createControllableEvents()
+    const received: string[] = []
+    let callbackStarted = false
+    let releaseCallback: (() => void) | undefined
+    const callbackBlocked = new Promise<void>((resolve) => {
+      releaseCallback = resolve
+    })
+
+    let exitCount = 0
+    let exitArgs: unknown[] | undefined
+
+    const handle = new WatchHandle(
+      () => {},
+      controllable.events,
+      async (event) => {
+        received.push(event.name)
+        if (event.name === 'a.txt') {
+          callbackStarted = true
+          await callbackBlocked
+        }
+      },
+      (...args: unknown[]) => {
+        exitCount++
+        exitArgs = args
+      }
+    )
+
+    controllable.push(filesystemEvent('a.txt'))
+    await vi.waitFor(() => {
+      expect(callbackStarted).toBe(true)
+    })
+
+    // Buffer further events while the first callback is still in flight, then
+    // stop before those events can be dispatched.
+    controllable.push(filesystemEvent('b.txt'))
+    controllable.push(filesystemEvent('c.txt'))
+    await handle.stop()
+    releaseCallback?.()
+
+    await vi.waitFor(() => {
+      expect(exitArgs).toBeDefined()
+    })
+    expect(received).toEqual(['a.txt'])
+    expect(exitArgs).toEqual([])
+    expect(exitCount).toBe(1)
+  })
+
+  it('does not dispatch onEvent for events pushed after stop() while idle', async () => {
+    const controllable = createControllableEvents()
+    const received: string[] = []
+    let exitCount = 0
+    let exitArgs: unknown[] | undefined
+
+    const handle = new WatchHandle(
+      () => {},
+      controllable.events,
+      (event) => {
+        received.push(event.name)
+      },
+      (...args: unknown[]) => {
+        exitCount++
+        exitArgs = args
+      }
+    )
+
+    controllable.push(filesystemEvent('a.txt'))
+    await vi.waitFor(() => {
+      expect(received).toEqual(['a.txt'])
+    })
+
+    // Stop while the loop is blocked on the next read, then deliver a late
+    // event as if it arrived before the abort tore the stream down.
+    await handle.stop()
+    controllable.push(filesystemEvent('b.txt'))
+
+    await vi.waitFor(() => {
+      expect(exitArgs).toBeDefined()
+    })
+    expect(received).toEqual(['a.txt'])
+    expect(exitArgs).toEqual([])
+    expect(exitCount).toBe(1)
+  })
+
+  it('stops dispatching further buffered events when onEvent calls stop()', async () => {
+    const received: string[] = []
+    let handle: WatchHandle | undefined
+    let exitCount = 0
+    let exitArgs: unknown[] | undefined
+
+    handle = new WatchHandle(
+      () => {},
+      events([
+        filesystemEvent('a.txt'),
+        filesystemEvent('b.txt'),
+        filesystemEvent('c.txt'),
+      ]),
+      (event) => {
+        received.push(event.name)
+        void handle?.stop()
+      },
+      (...args: unknown[]) => {
+        exitCount++
+        exitArgs = args
+      }
+    )
+
+    await vi.waitFor(() => {
+      expect(exitArgs).toBeDefined()
+    })
+    expect(received).toEqual(['a.txt'])
+    expect(exitArgs).toEqual([])
+    expect(exitCount).toBe(1)
+  })
+
+  it('exits without waiting for further stream items when async onEvent calls stop()', async () => {
+    const controllable = createControllableEvents()
+    const received: string[] = []
+    let handle: WatchHandle | undefined
+    let exitCount = 0
+    let exitArgs: unknown[] | undefined
+
+    handle = new WatchHandle(
+      // Leave the stream open: stop() must not depend on abort to finish the
+      // loop when onEvent itself requested the stop.
+      () => {},
+      controllable.events,
+      async (event) => {
+        received.push(event.name)
+        await handle?.stop()
+      },
+      (...args: unknown[]) => {
+        exitCount++
+        exitArgs = args
+      }
+    )
+
+    controllable.push(filesystemEvent('a.txt'))
+    controllable.push(filesystemEvent('b.txt'))
+
+    await vi.waitFor(() => {
+      expect(exitArgs).toBeDefined()
+    })
+    expect(received).toEqual(['a.txt'])
+    expect(exitArgs).toEqual([])
+    expect(exitCount).toBe(1)
   })
 })

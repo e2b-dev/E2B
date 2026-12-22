@@ -121,6 +121,17 @@ export class WatchHandle {
     let iterationError: Error | undefined
     try {
       for await (const event of this.iterateEvents()) {
+        // The handle was stopped — stop dispatching to `onEvent`. The flag is
+        // checked before every dispatch, so no callback fires for an event that
+        // arrives (or was buffered) after `stop()` was called, even if the
+        // underlying abort hasn't torn the stream down yet. There is no
+        // suspension point between this check and the dispatch below, so
+        // `stop()` cannot interleave to let a late event slip through. Mirrors
+        // `CommandHandle.handleEvents`.
+        if (this.stopped) {
+          break
+        }
+
         const eventType = mapEventType(event.value.type)
         if (eventType === undefined) {
           continue
@@ -137,6 +148,16 @@ export class WatchHandle {
             ? mapEntryInfo(event.value.entry)
             : undefined,
         })
+
+        // `stop()` may have been called from `onEvent` (or while it was
+        // pending). Break immediately so the loop does not poll
+        // `iterateEvents()` again — which would dispatch further buffered
+        // events or block waiting for the next stream frame if abort has not
+        // torn the stream down yet. Breaking lets `for await` close the
+        // iterator via `return()`.
+        if (this.stopped) {
+          break
+        }
       }
     } catch (err) {
       iterationError = err as Error
