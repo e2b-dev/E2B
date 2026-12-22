@@ -211,7 +211,7 @@ class AsyncSandbox(SandboxApi):
             1–255 lowercase ASCII letters, digits or hyphens (e.g. a lowercase
             UUID), otherwise ``InvalidArgumentException`` is raised.
         :param cpu_count: CPUs to start with, from 1 to the template's ``max_cpu_count``. Defaults to the template's ``cpu_count``. Fixed-size templates accept only their own ``cpu_count``.
-        :param memory_mb: Memory in MiB to start with, from the template's ``memory_mb`` up to its ``max_memory_mb``, in steps of 128 MiB. Defaults to the template's ``memory_mb``. Templates without a ``max_memory_mb`` accept only their own ``memory_mb``.
+        :param memory_mb: Memory in MiB to start with, from the template's ``memory_mb`` up to its ``max_memory_mb``, in steps of 128 MiB. Defaults to the template's ``memory_mb``, or the size a snapshot records. Templates without a ``max_memory_mb`` accept only their own ``memory_mb``. When creating from a snapshot, a size below the one the snapshot records, down to the memory of the template it was taken from, is accepted only where the deployment allows starting with less memory; otherwise the API refuses it. A sandbox created from a full snapshot starts at the recorded size, which must fit your team's limit, then gives memory back best effort: it can keep more memory than asked for, never less. One created from a filesystem-only snapshot starts at the size asked for. ``get_info()`` reports the size the sandbox runs with.
 
         :return: A Sandbox instance for the new sandbox
 

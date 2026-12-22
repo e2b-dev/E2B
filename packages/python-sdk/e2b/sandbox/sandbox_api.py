@@ -858,7 +858,7 @@ class SandboxOnResumeOptions(TypedDict, total=False):
     """``"restore"`` (the default) restores the memory snapshot; ``"reboot"`` cold-boots from disk state, so writes not flushed before the pause may be lost."""
 
     memory_mb: int
-    """Memory in MiB to resume with. At least the size the sandbox was paused with and at most the template's ``max_memory_mb``, in steps of 128 MiB above its ``memory_mb``. Defaults to the size it was paused with."""
+    """Memory in MiB to resume with, from the template's ``memory_mb`` up to its ``max_memory_mb``, in steps of 128 MiB. A size below the one the sandbox was paused with is accepted only where the deployment allows resuming with less memory; otherwise the API refuses it. A restore gives memory back best effort: the sandbox can keep more memory than asked for, never less. A reboot starts at the size asked for. ``get_info()`` reports the size the sandbox runs with. Defaults to the size it was paused with."""
 
     cpu_count: int
     """CPUs to resume with, from 1 to the template's ``max_cpu_count``. Fixed-size templates accept only their own ``cpu_count``. Defaults to the count it was paused with."""
