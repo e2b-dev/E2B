@@ -58,6 +58,13 @@ class TestValidateRelativePathInvalidAbsolute:
             validate_relative_path("C:\\Windows\\System32", None)
         assert "absolute paths are not allowed" in str(excinfo.value)
 
+    @pytest.mark.skipif(not is_windows, reason="Windows path test only runs on Windows")
+    @pytest.mark.parametrize("src", ["C:foo", "C:foo/../../secret", "C:..\\secret"])
+    def test_rejects_windows_drive_relative_path(self, src):
+        with pytest.raises(TemplateException) as excinfo:
+            validate_relative_path(src, None)
+        assert "absolute paths are not allowed" in str(excinfo.value)
+
 
 class TestValidateRelativePathInvalidEscape:
     """Test cases for paths that escape the context directory."""
