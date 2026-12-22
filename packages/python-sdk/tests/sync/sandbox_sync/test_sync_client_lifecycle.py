@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock, sentinel
 
 import httpx
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 from e2b.connection_config import ConnectionConfig
 from e2b.sandbox_sync.filesystem import filesystem as filesystem_sync

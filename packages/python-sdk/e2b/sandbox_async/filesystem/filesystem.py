@@ -5,7 +5,7 @@ from typing import Callable, Dict, List, Literal, Optional, Sequence, Union, ove
 import httpx
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 from e2b.api.client_async import get_envd_api
 from e2b.connection_config import (
@@ -45,6 +45,7 @@ from e2b.exceptions import (
 from e2b.sandbox.filesystem.filesystem import (
     AsyncFileStreamReader,
     EntryInfo,
+    ReadFormat,
     AsyncWriteData,
     AsyncWriteEntry,
     WriteEntry,
@@ -57,6 +58,7 @@ from e2b.sandbox.filesystem.filesystem import (
     metadata_to_headers,
     to_upload_body_async,
     validate_metadata,
+    validate_read_format,
 )
 from e2b.sandbox.filesystem.watch_handle import FilesystemEvent
 from e2b.sandbox_async.filesystem.watch_handle import AsyncWatchHandle
@@ -145,6 +147,8 @@ class Filesystem:
         :param gzip: Use gzip compression for the request
 
         :return: File content as a `str`
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
         ...
 
@@ -167,6 +171,8 @@ class Filesystem:
         :param gzip: Use gzip compression for the request
 
         :return: File content as a `bytearray`
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
         ...
 
@@ -205,18 +211,21 @@ class Filesystem:
             disable.
 
         :return: File content as an `AsyncFileStreamReader`
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
         ...
 
     async def read(
         self,
         path: str,
-        format: Literal["text", "bytes", "stream"] = "text",
+        format: ReadFormat = "text",
         user: Optional[Username] = None,
         request_timeout: Optional[float] = None,
         gzip: bool = False,
         stream_idle_timeout: Optional[float] = None,
     ):
+        validate_read_format(format)
         username = user
         if username is None and self._envd_version < ENVD_DEFAULT_USER:
             username = default_username

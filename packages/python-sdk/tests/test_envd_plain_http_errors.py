@@ -18,7 +18,7 @@ from envd_frame_server import (
     make_sync_client,
     make_config,
 )
-from packaging.version import Version
+from e2b.envd.versions import Version
 from pyqwest import (
     Headers,
     HTTPTransport,
