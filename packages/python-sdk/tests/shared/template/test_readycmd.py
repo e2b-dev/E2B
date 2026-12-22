@@ -33,6 +33,18 @@ def test_wait_for_process_quotes_the_process_name():
     assert cmd == "pgrep 'my daemon' > /dev/null"
 
 
+def test_wait_for_process_matches_a_long_name_by_its_first_15_characters():
+    cmd = wait_for_process("my-background-worker").get_cmd()
+    assert cmd == "pgrep my-background-w > /dev/null"
+    cmd = wait_for_process("my-background-w").get_cmd()
+    assert cmd == "pgrep my-background-w > /dev/null"
+
+
+def test_wait_for_process_passes_a_long_regex_as_is():
+    cmd = wait_for_process("^(nginx|postgres)$").get_cmd()
+    assert cmd == "pgrep '^(nginx|postgres)$' > /dev/null"
+
+
 def test_wait_for_file_quotes_the_filename():
     cmd = wait_for_file("/tmp/ready file").get_cmd()
     assert cmd == "[ -f '/tmp/ready file' ]"

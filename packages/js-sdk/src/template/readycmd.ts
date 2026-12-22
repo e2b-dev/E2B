@@ -65,7 +65,9 @@ export function waitForURL(url: string, statusCode: number = 200): ReadyCmd {
  * Wait for a process with a specific name to be running.
  * Uses `pgrep` to check if a process exists.
  *
- * @param processName Name of the process to wait for
+ * @param processName Name of the process to wait for. A plain name longer than 15 characters
+ * is matched by its first 15, the part of the name Linux keeps. A name with regex characters
+ * is passed to `pgrep` as is.
  * @returns ReadyCmd that checks for the process
  *
  * @example
@@ -78,7 +80,12 @@ export function waitForURL(url: string, statusCode: number = 200): ReadyCmd {
  * ```
  */
 export function waitForProcess(processName: string): ReadyCmd {
-  const cmd = `pgrep ${shellQuote(processName)} > /dev/null`
+  // pgrep matches against the kernel's process name, which Linux cuts to 15
+  // bytes, so a longer plain name never matches. A regex is passed as is.
+  const pattern = /[\\^$*+?()[\]{}|]/.test(processName)
+    ? processName
+    : Array.from(processName).slice(0, 15).join('')
+  const cmd = `pgrep ${shellQuote(pattern)} > /dev/null`
   return new ReadyCmd(cmd)
 }
 
