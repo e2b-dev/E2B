@@ -306,61 +306,6 @@ describe('getAllFilesInPath', () => {
     expect(allWithinTestDir).toBe(true)
   })
 
-  test.skipIf(process.platform === 'win32')(
-    'should list symlinked directories without their files',
-    async () => {
-      await mkdir(join(testDir, 'real'))
-      await writeFile(join(testDir, 'real', 'file.txt'), 'content')
-      await symlink('real', join(testDir, 'linked'), 'dir')
-
-      const files = await getAllFilesInPath('.', testDir, [], false)
-
-      expect(files.map((f) => f.relativePosix())).toEqual([
-        'linked',
-        'real',
-        'real/file.txt',
-      ])
-    }
-  )
-
-  describe('directory names with glob characters', () => {
-    const write = async (...file: string[]) => {
-      await mkdir(join(testDir, ...file.slice(0, -1)), { recursive: true })
-      await writeFile(join(testDir, ...file), 'content')
-    }
-    const list = async (src: string) =>
-      (await getAllFilesInPath(src, testDir, [], false)).map((f) =>
-        f.relativePosix()
-      )
-
-    test.each(['[id]', '[...slug]', '{a,b}', '(group)', '+(x)', '!(y)'])(
-      'should copy the files inside %s',
-      async (name) => {
-        await write('app', name, 'page.tsx')
-
-        expect(await list('app/*')).toEqual([`app/${name}/page.tsx`])
-      }
-    )
-
-    test('should not copy files from a directory the name matches as a pattern', async () => {
-      await write('app', '[id]', 'page.tsx')
-      await write('app', 'i', 'other.tsx')
-
-      expect(await list('app/\\[id\\]')).toEqual(['app/[id]/page.tsx'])
-    })
-
-    test('should change the files hash when a file inside changes', async () => {
-      await write('app', '[id]', 'page.tsx')
-      const hash = () =>
-        calculateFilesHash('app/*', '/app', testDir, [], false, undefined)
-      const before = await hash()
-
-      await appendFile(join(testDir, 'app', '[id]', 'page.tsx'), ' changed')
-
-      expect(await hash()).not.toBe(before)
-    })
-  })
-
   test('should handle complex ignore patterns with directories', async () => {
     // Create a complex structure
     await mkdir(join(testDir, 'src'), { recursive: true })

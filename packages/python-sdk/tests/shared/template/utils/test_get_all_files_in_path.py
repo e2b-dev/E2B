@@ -203,6 +203,21 @@ class TestGetAllFilesInPath:
 
         assert len(files) == 0
 
+    @pytest.mark.parametrize(
+        "name", ["[id]", "[...slug]", "{a,b}", "(group)", "+(x)", "!(y)"]
+    )
+    def test_should_copy_files_inside_a_directory_named_like_a_glob(
+        self, test_dir, name
+    ):
+        """Test that the name of a matched directory is not read as a pattern."""
+        directory = os.path.join(test_dir, "app", name)
+        os.makedirs(directory)
+        file = os.path.join(directory, "page.tsx")
+        with open(file, "w") as f:
+            f.write("content")
+
+        assert get_all_files_in_path("app/*", test_dir, []) == [directory, file]
+
     def test_should_handle_complex_ignore_patterns_with_directories(self, test_dir):
         """Test that function handles complex ignore patterns with directories."""
         # Create a complex structure
