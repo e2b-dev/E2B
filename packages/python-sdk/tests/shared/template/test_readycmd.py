@@ -38,6 +38,8 @@ def test_wait_for_process_matches_a_long_name_by_its_first_15_characters():
     assert cmd == "pgrep my-background-w > /dev/null"
     cmd = wait_for_process("my-background-w").get_cmd()
     assert cmd == "pgrep my-background-w > /dev/null"
+    cmd = wait_for_process("my.background.worker").get_cmd()
+    assert cmd == "pgrep 'my\\.background\\.w' > /dev/null"
 
 
 def test_wait_for_process_passes_a_long_regex_as_is():

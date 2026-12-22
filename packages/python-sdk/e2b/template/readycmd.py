@@ -92,10 +92,11 @@ def wait_for_process(process_name: str):
     ```
     """
     # pgrep matches against the kernel's process name, which Linux cuts to 15
-    # bytes, so a longer plain name never matches. A regex is passed as is.
+    # bytes, so a longer plain name never matches. A regex is passed as is. The
+    # dots of a cut name are escaped, so they do not match any character.
     pattern = process_name
-    if not re.search(r"[\\^$*+?()\[\]{}|]", pattern):
-        pattern = pattern[:15]
+    if len(pattern) > 15 and not re.search(r"[\\^$*+?()\[\]{}|]", pattern):
+        pattern = pattern[:15].replace(".", "\\.")
     cmd = f"pgrep {shlex.quote(pattern)} > /dev/null"
     return ReadyCmd(cmd)
 

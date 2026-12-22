@@ -81,10 +81,13 @@ export function waitForURL(url: string, statusCode: number = 200): ReadyCmd {
  */
 export function waitForProcess(processName: string): ReadyCmd {
   // pgrep matches against the kernel's process name, which Linux cuts to 15
-  // bytes, so a longer plain name never matches. A regex is passed as is.
-  const pattern = /[\\^$*+?()[\]{}|]/.test(processName)
-    ? processName
-    : Array.from(processName).slice(0, 15).join('')
+  // bytes, so a longer plain name never matches. A regex is passed as is. The
+  // dots of a cut name are escaped, so they do not match any character.
+  const chars = Array.from(processName)
+  const pattern =
+    chars.length > 15 && !/[\\^$*+?()[\]{}|]/.test(processName)
+      ? chars.slice(0, 15).join('').replace(/\./g, '\\.')
+      : processName
   const cmd = `pgrep ${shellQuote(pattern)} > /dev/null`
   return new ReadyCmd(cmd)
 }

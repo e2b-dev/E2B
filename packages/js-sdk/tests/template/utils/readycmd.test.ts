@@ -39,6 +39,9 @@ describe('readycmd', () => {
     expect(waitForProcess('my-background-w').getCmd()).toBe(
       'pgrep my-background-w > /dev/null'
     )
+    expect(waitForProcess('my.background.worker').getCmd()).toBe(
+      "pgrep 'my\\.background\\.w' > /dev/null"
+    )
   })
 
   test('waitForProcess passes a long regex as is', () => {
