@@ -33,6 +33,8 @@ def _get_kwargs(
 def _parse_response(
     *, client: Union[AuthenticatedClient, Client], response: httpx.Response
 ) -> Optional[Union[Any, Error]]:
+    if response.status_code in {401, 404, 429, 500} and not response.content:
+        return None
     if response.status_code == 204:
         response_204 = cast(Any, None)
         return response_204
