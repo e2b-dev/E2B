@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://schema.buildwithfern.dev/generators-yml.json
+#
+# Fern-generated control-plane clients for the SDKs' sandbox and snapshot
+# endpoints. Run `make generate-fern` (needs Docker); `make codegen` runs it
+# after the containerised generators. Generator versions are pinned so the
+# output is reproducible — bump them deliberately and regenerate.
+api:
+  specs:
+    - openapi: ../spec/openapi_generated.fern.yml
+      overrides: ./overrides.yml
+      overlays: ./overlay.yml
+      settings:
+        # Only the endpoints the SDKs call; see overrides.yml for their names.
+        filter:
+          endpoints:
+            - GET /v2/sandboxes
+            - POST /v2/sandboxes
+            - GET /sandboxes/{sandboxID}
+            - DELETE /sandboxes/{sandboxID}
+            - GET /sandboxes/{sandboxID}/metrics
+            - POST /sandboxes/{sandboxID}/pause
+            - POST /sandboxes/{sandboxID}/fork
+            - POST /v2/sandboxes/{sandboxID}/connect
+            - POST /sandboxes/{sandboxID}/timeout
+            - PUT /sandboxes/{sandboxID}/paused-retention
+            - PUT /sandboxes/{sandboxID}/network
+            - POST /sandboxes/{sandboxID}/snapshots
+            - GET /snapshots
+# One group per SDK, each writing into that SDK's source tree; the SDKs add
+# their groups as they adopt the generated client.
+groups: {}
