@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw'
 
 import DefaultExport, {
   type ConnectionOpts,
+  ConnectionConfig,
   E2B,
   Sandbox,
   Secret,
@@ -484,4 +485,67 @@ test('the default export is still Sandbox', async () => {
 
   assert.equal(lastRequest().url, `https://api.${DOMAIN_ENV}/v2/sandboxes`)
   assert.equal(lastRequest().apiKey, TEST_API_KEY)
+})
+
+// Records the User-Agent of control-plane and envd requests, in order.
+function recordUserAgents() {
+  const userAgents: string[] = []
+  const push = (request: Request) =>
+    userAgents.push(request.headers.get('User-Agent') ?? '')
+  server.use(
+    http.post(/\/sandboxes$/, ({ request }) => {
+      push(request)
+      return HttpResponse.json(sandboxResponse)
+    }),
+    http.delete(/\/sandboxes\/[^/]+$/, ({ request }) => {
+      push(request)
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.get(/\/health$/, ({ request }) => {
+      push(request)
+      return new HttpResponse(null, { status: 204 })
+    })
+  )
+  // The integration tag: everything after the SDK's own token.
+  return () => userAgents.map((ua) => ua.split(' ').slice(1).join(' '))
+}
+
+test('integration option tags only its own client and sandboxes', async () => {
+  const tags = recordUserAgents()
+  const agents = new E2B({ integration: 'agents/1.0' })
+  const crew = new E2B({ integration: 'crew/2.0' })
+
+  const a = await agents.Sandbox.create()
+  const b = await crew.Sandbox.create()
+  const plain = await Sandbox.create()
+  await a.isRunning()
+  await plain.isRunning()
+  await a.kill()
+  await b.kill()
+  await plain.kill()
+
+  assert.deepEqual(tags(), [
+    'agents/1.0',
+    'crew/2.0',
+    '',
+    'agents/1.0', // envd
+    '', // envd
+    'agents/1.0',
+    'crew/2.0',
+    '',
+  ])
+})
+
+test('integration option wins over setIntegration for its client', async () => {
+  const tags = recordUserAgents()
+  ConnectionConfig.setIntegration('global/1.0')
+  try {
+    await Sandbox.create({ integration: 'agents/1.0' })
+    await Sandbox.create()
+    await Sandbox.create({ integration: '' })
+  } finally {
+    ConnectionConfig.setIntegration(undefined)
+  }
+
+  assert.deepEqual(tags(), ['agents/1.0', 'global/1.0', 'global/1.0'])
 })

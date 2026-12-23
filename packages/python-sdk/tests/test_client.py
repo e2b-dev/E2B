@@ -7,6 +7,7 @@ from typing import Dict, List, Tuple
 import pytest
 
 from e2b.client import E2BClientParams
+from e2b.connection_config import ApiParams
 
 from e2b import (
     E2B,
@@ -80,7 +81,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._record_and_respond(404, {"code": 404, "message": "not found"})
 
     def do_GET(self):
-        if self.path.startswith("/v2/sandboxes"):
+        if self.path.startswith("/health"):
+            self._record_and_respond(200, {})
+        elif self.path.startswith("/v2/sandboxes"):
             self._record_and_respond(200, [])
         elif self.path.startswith("/volumes"):
             self._record_and_respond(200, [])
@@ -97,6 +100,13 @@ class _Handler(BaseHTTPRequestHandler):
             self._record_and_respond(200, SECRET_RESPONSE)
         else:
             self._record_and_respond(404, {"code": 404, "message": "not found"})
+
+    def do_DELETE(self):
+        type(self).requests.append(
+            (self.command, self.path, {k.lower(): v for k, v in self.headers.items()})
+        )
+        self.send_response(204)
+        self.end_headers()
 
 
 @pytest.fixture
@@ -342,3 +352,110 @@ def test_client_params_are_copied(api_server):
 
     assert api_keys() == [API_KEY_A]
     assert sandbox.connection_config.api_key == API_KEY_A
+
+
+def integration_tags() -> List[str]:
+    return [
+        " ".join(headers.get("user-agent", "").split(" ")[1:])
+        for _, _, headers in requests()
+    ]
+
+
+def _client(api_server: str, api_key: str, integration: str) -> E2B:
+    return E2B(
+        api_key=api_key,
+        integration=integration,
+        api_url=api_server,
+        sandbox_url=api_server,
+        http_version="1.1",
+    )
+
+
+def _tagged_params(api_server: str) -> ApiParams:
+    # envd requests go to the same local server, over HTTP/1.1.
+    return ApiParams(api_url=api_server, sandbox_url=api_server, http_version="1.1")
+
+
+EXPECTED_TWO_CLIENTS = [
+    "agents/1.0",
+    "crew/2.0",
+    "",
+    "agents/1.0",  # envd
+    "",  # envd
+    "agents/1.0",
+    "crew/2.0",
+    "",
+]
+
+
+def test_integration_param_tags_only_its_own_client(api_server):
+    params = _tagged_params(api_server)
+    agents = _client(api_server, API_KEY_A, "agents/1.0")
+    crew = _client(api_server, API_KEY_B, "crew/2.0")
+
+    a = agents.Sandbox.create()
+    b = crew.Sandbox.create()
+    plain = Sandbox.create(**params)
+    a.is_running()
+    plain.is_running()
+    a.kill()
+    b.kill()
+    plain.kill()
+
+    assert integration_tags() == EXPECTED_TWO_CLIENTS
+
+
+def test_async_integration_param_tags_only_its_own_client(api_server):
+    params = _tagged_params(api_server)
+    agents = _client(api_server, API_KEY_A, "agents/1.0")
+    crew = _client(api_server, API_KEY_B, "crew/2.0")
+
+    async def run():
+        a = await agents.AsyncSandbox.create()
+        b = await crew.AsyncSandbox.create()
+        plain = await AsyncSandbox.create(**params)
+        await a.is_running()
+        await plain.is_running()
+        await a.kill()
+        await b.kill()
+        await plain.kill()
+
+    asyncio.run(run())
+
+    assert integration_tags() == EXPECTED_TWO_CLIENTS
+
+
+def test_integration_param_wins_over_set_integration(api_server):
+    from e2b import ConnectionConfig
+
+    ConnectionConfig.set_integration("global/1.0")
+    try:
+        Sandbox.create(api_url=api_server, integration="agents/1.0")
+        Sandbox.create(api_url=api_server)
+    finally:
+        ConnectionConfig.set_integration(None)
+
+    assert integration_tags() == ["agents/1.0", "global/1.0"]
+
+
+def test_async_integration_param_wins_over_set_integration(api_server):
+    from e2b import ConnectionConfig
+
+    async def run():
+        await AsyncSandbox.create(api_url=api_server, integration="agents/1.0")
+        await AsyncSandbox.create(api_url=api_server)
+
+    ConnectionConfig.set_integration("global/1.0")
+    try:
+        asyncio.run(run())
+    finally:
+        ConnectionConfig.set_integration(None)
+
+    assert integration_tags() == ["agents/1.0", "global/1.0"]
+
+
+def test_per_call_integration_overrides_on_instance_calls(api_server):
+    sandbox = Sandbox.create(api_url=api_server, integration="agents/1.0")
+    sandbox.kill(integration="other/2.0")
+
+    assert integration_tags() == ["agents/1.0", "other/2.0"]
