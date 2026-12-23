@@ -483,3 +483,51 @@ async def test_from_dockerfile_rejects_invalid_dockerfiles():
     for dockerfile, expected in cases:
         with pytest.raises(DockerfileSyntaxError, match=expected):
             AsyncTemplate().from_dockerfile(dockerfile)
+
+
+@pytest.mark.skip_debug()
+def test_from_dockerfile_expands_args_declared_before_from():
+    cases = [
+        ("ARG VERSION=24\nFROM node:${VERSION}", "node:24"),
+        ("ARG VERSION=24\nFROM node:$VERSION AS base", "node:24"),
+        ("ARG NAME=node TAG\nARG IMAGE=${NAME}:${TAG:-24}\nFROM $IMAGE", "node:24"),
+        ("ARG X=24\nARG X\nFROM node:${X}", "node:24"),
+        ("ARG X\nFROM node:${X-24}${X+word}", "node:24"),
+        ("ARG X=\nFROM node:${X-24}${X+word}", "node:word"),
+        # Only ARGs declared before FROM are in scope
+        ("FROM node:${VERSION:-24}\nARG VERSION=20", "node:24"),
+    ]
+    for dockerfile, expected in cases:
+        template = AsyncTemplate().from_dockerfile(dockerfile)
+        assert template._template._base_image == expected
+
+
+@pytest.mark.skip_debug()
+def test_from_dockerfile_inherits_global_args_on_stage_redeclaration():
+    dockerfile = """ARG VERSION=640
+ARG VERSION
+FROM node:$VERSION
+COPY --chmod=${VERSION:-440} before /before
+ARG VERSION
+COPY --chmod=${VERSION:-440} after /after"""
+    template = AsyncTemplate().from_dockerfile(dockerfile)
+    copies = [i for i in _instructions(template) if i["type"] == InstructionType.COPY]
+    assert [i["args"][3] for i in copies] == ["0440", "0640"]
+
+
+@pytest.mark.skip_debug()
+def test_from_dockerfile_exports_args_declared_before_from():
+    dockerfile = """ARG MODE=640 LABEL="with space" EMPTY
+ARG REF=$LABEL
+FROM node:24
+COPY --chmod=${MODE} source /target"""
+    template = AsyncTemplate().from_dockerfile(dockerfile)
+    instructions = _instructions(template)
+    envs = [i["args"] for i in instructions if i["type"] == InstructionType.ENV]
+
+    assert envs == [
+        ["MODE", "640", "LABEL", "with space", "EMPTY", ""],
+        ["REF", "$LABEL"],
+    ]
+    copy = next(i for i in instructions if i["type"] == InstructionType.COPY)
+    assert copy["args"][3] == "0640"
