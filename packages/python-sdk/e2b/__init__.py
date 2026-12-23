@@ -187,6 +187,15 @@ from .volume.types import (
     VolumeFileType,
 )
 
+from .startup_classification import (
+    DEFAULT_STARTUP_MAX_RETRIES,
+    StartupFailureCategory,
+    StartupFailureResult,
+    async_start_sandbox_with_classification,
+    classify_startup_failure,
+    start_sandbox_with_classification,
+)
+
 __all__ = [
     # Client
     "E2B",
@@ -349,4 +358,11 @@ __all__ = [
     "VolumeAndToken",
     "VolumeEntryStat",
     "VolumeFileType",
+    # Startup failure classification
+    "DEFAULT_STARTUP_MAX_RETRIES",
+    "StartupFailureCategory",
+    "StartupFailureResult",
+    "async_start_sandbox_with_classification",
+    "classify_startup_failure",
+    "start_sandbox_with_classification",
 ]
