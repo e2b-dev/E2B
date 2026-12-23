@@ -6,6 +6,7 @@ import {
   ConnectionOpts,
   KEEPALIVE_PING_HEADER,
   KEEPALIVE_PING_INTERVAL_SEC,
+  REQUEST_ID_HEADER,
   setupRequestController,
   Username,
 } from '../../connectionConfig'
@@ -363,6 +364,8 @@ export class Commands {
       opts?.signal
     )
 
+    const requestId = crypto.randomUUID()
+
     const events = this.rpc.connect(
       {
         process: {
@@ -376,6 +379,7 @@ export class Commands {
         signal: controller.signal,
         headers: {
           [KEEPALIVE_PING_HEADER]: KEEPALIVE_PING_INTERVAL_SEC.toString(),
+          [REQUEST_ID_HEADER]: requestId,
         },
         timeoutMs: opts?.timeoutMs ?? this.defaultProcessConnectionTimeout,
       }
@@ -385,7 +389,9 @@ export class Commands {
       events,
       clearStartTimeout,
       cleanup,
-      opts
+      opts,
+      requestId,
+      controller.signal
     )
   }
 
@@ -481,6 +487,8 @@ export class Commands {
       opts?.signal
     )
 
+    const requestId = crypto.randomUUID()
+
     const events = this.rpc.start(
       {
         process: {
@@ -495,6 +503,7 @@ export class Commands {
         headers: {
           ...authenticationHeader(this.envdVersion, opts?.user),
           [KEEPALIVE_PING_HEADER]: KEEPALIVE_PING_INTERVAL_SEC.toString(),
+          [REQUEST_ID_HEADER]: requestId,
         },
         signal: controller.signal,
         timeoutMs: opts?.timeoutMs ?? this.defaultProcessConnectionTimeout,
@@ -505,7 +514,9 @@ export class Commands {
       events,
       clearStartTimeout,
       cleanup,
-      opts
+      opts,
+      requestId,
+      controller.signal
     )
   }
 
@@ -513,7 +524,9 @@ export class Commands {
     events: AsyncIterable<StartResponse | ConnectResponse>,
     clearStartTimeout: () => void,
     cleanup: () => void,
-    opts?: Pick<CommandStartOpts, 'onStdout' | 'onStderr' | 'retainOutput'>
+    opts?: Pick<CommandStartOpts, 'onStdout' | 'onStderr' | 'retainOutput'>,
+    requestId?: string,
+    signal?: AbortSignal
   ): Promise<CommandHandle<Output>> {
     try {
       const pid = await handleProcessStartEvent(events)
@@ -530,9 +543,15 @@ export class Commands {
         (data, stdinOpts) => this.sendStdin(pid, data, stdinOpts),
         (stdinOpts) => this.closeStdin(pid, stdinOpts),
         this.checkHealth,
-        opts?.retainOutput ?? true
+        opts?.retainOutput ?? true,
+        this.connectionConfig.logger,
+        requestId,
+        signal
       )
     } catch (err) {
+      this.connectionConfig.logger?.error?.(
+        `Command stream failed before start: requestId=${requestId ?? 'unknown'} detail=${err instanceof Error ? err.message : String(err)}`
+      )
       cleanup()
       throw await handleRpcErrorWithHealthCheck(err, this.checkHealth)
     }

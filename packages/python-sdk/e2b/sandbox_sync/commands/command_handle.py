@@ -1,4 +1,5 @@
 import codecs
+import logging
 
 from typing import Optional, Callable, Any, Generator, Generic, List, Union, Tuple, cast
 
@@ -11,7 +12,9 @@ from e2b.sandbox.commands.command_handle import (
     CommandExitException,
     CommandResult,
     OutputT,
+    classify_stream_error,
     join_output,
+    log_stream_cancel,
     Stderr,
     Stdout,
     PtyOutput,
@@ -32,6 +35,13 @@ class CommandHandle(Generic[OutputT]):
         """
         return self._pid
 
+    @property
+    def request_id(self) -> Optional[str]:
+        """
+        Per-call correlation ID sent in the `X-E2B-Request-Id` header.
+        """
+        return self._request_id
+
     def __init__(
         self,
         pid: int,
@@ -45,6 +55,8 @@ class CommandHandle(Generic[OutputT]):
         handle_close_stdin: Optional[Callable[[Optional[float]], None]] = None,
         check_health: Optional[Callable[[], Optional[bool]]] = None,
         retain_output: bool = True,
+        logger: Optional[logging.Logger] = None,
+        request_id: Optional[str] = None,
     ):
         self._pid = pid
         self._handle_kill = handle_kill
@@ -52,6 +64,10 @@ class CommandHandle(Generic[OutputT]):
         self._handle_close_stdin = handle_close_stdin
         self._check_health = check_health
         self._events = events
+        self._logger = logger
+        self._request_id = request_id
+        self._disconnect_requested = False
+        self._cancel_logged = False
 
         self._stdout_chunks: Optional[List[str]] = [] if retain_output else None
         self._stderr_chunks: Optional[List[str]] = [] if retain_output else None
@@ -95,6 +111,24 @@ class CommandHandle(Generic[OutputT]):
                 self._stderr_chunks.append(err)
             events.append((None, err, None))
         return events
+
+    def _log_cancel(
+        self,
+        cause: str,
+        level: int = logging.INFO,
+        detail: Optional[str] = None,
+    ) -> None:
+        if self._cancel_logged:
+            return
+        self._cancel_logged = True
+        log_stream_cancel(
+            self._logger,
+            cause=cause,
+            pid=self._pid,
+            request_id=self._request_id,
+            level=level,
+            detail=detail,
+        )
 
     def _handle_events(
         self,
@@ -150,8 +184,23 @@ class CommandHandle(Generic[OutputT]):
             # decoders so incomplete trailing sequences surface as replacement
             # characters instead of being silently dropped.
             if self._result is None:
+                if not self._disconnect_requested:
+                    self._log_cancel("stream_ended_without_result", logging.WARNING)
                 yield from self._flush_decoders()
+        except GeneratorExit:
+            if not self._disconnect_requested and self._result is None:
+                log_stream_cancel(
+                    self._logger,
+                    cause="caller_exit",
+                    pid=self._pid,
+                    request_id=self._request_id,
+                    level=logging.INFO,
+                )
+            raise
         except Exception as e:
+            if not self._disconnect_requested:
+                cause, level, detail = classify_stream_error(e)
+                self._log_cancel(cause, level, detail)
             # The stream raised before an end event (e.g. disconnect or RPC
             # failure). Flush any bytes still buffered in the decoders so
             # incomplete trailing sequences surface as replacement characters
@@ -166,6 +215,8 @@ class CommandHandle(Generic[OutputT]):
         The command is not killed, but SDK stops receiving events from the command.
         You can reconnect to the command using `sandbox.commands.connect` method.
         """
+        self._disconnect_requested = True
+        self._log_cancel("disconnect", logging.INFO)
         self._events.close()
 
     def wait(

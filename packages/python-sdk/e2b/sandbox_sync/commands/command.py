@@ -1,3 +1,4 @@
+import uuid
 from typing import (
     Any,
     Callable,
@@ -21,6 +22,7 @@ from e2b.connection_config import (
     Username,
     KEEPALIVE_PING_HEADER,
     KEEPALIVE_PING_INTERVAL_SEC,
+    REQUEST_ID_HEADER,
     STREAM_INPUT_TIMEOUT,
 )
 from protobuf import Oneof
@@ -452,6 +454,7 @@ class Commands:
         shell: Optional[Sequence[str]],
     ):
         executable, args = shell_command(shell, cmd)
+        request_id = str(uuid.uuid4())
         events = as_stream(
             self._rpc.start(
                 process_pb.StartRequest(
@@ -466,6 +469,7 @@ class Commands:
                 headers={
                     **authentication_header(self._envd_version, user),
                     KEEPALIVE_PING_HEADER: str(KEEPALIVE_PING_INTERVAL_SEC),
+                    REQUEST_ID_HEADER: request_id,
                 },
                 # The command `timeout` bounds the whole stream; `request_timeout`
                 # has no per-call equivalent here — connection setup is bounded by
@@ -474,7 +478,9 @@ class Commands:
             )
         )
 
-        return self._create_handle(events, "start process", retain_output)
+        return self._create_handle(
+            events, "start process", retain_output, request_id=request_id
+        )
 
     @overload
     def connect(
@@ -525,6 +531,7 @@ class Commands:
 
         :return: `CommandHandle` handle to interact with the running command
         """
+        request_id = str(uuid.uuid4())
         events = as_stream(
             self._rpc.connect(
                 process_pb.ConnectRequest(
@@ -532,12 +539,15 @@ class Commands:
                 ),
                 headers={
                     KEEPALIVE_PING_HEADER: str(KEEPALIVE_PING_INTERVAL_SEC),
+                    REQUEST_ID_HEADER: request_id,
                 },
                 timeout_ms=timeout_to_ms(timeout),
             )
         )
 
-        return self._create_handle(events, "connect to process", retain_output)
+        return self._create_handle(
+            events, "connect to process", retain_output, request_id=request_id
+        )
 
     def _create_handle(
         self,
@@ -546,6 +556,7 @@ class Commands:
         ],
         action: str,
         retain_output: bool,
+        request_id: Optional[str] = None,
     ) -> CommandHandle[Optional[str]]:
         try:
             start_event = events.__next__()
@@ -563,8 +574,14 @@ class Commands:
                 ),
                 check_health=self._check_health,
                 retain_output=retain_output,
+                logger=self._connection_config.logger,
+                request_id=request_id,
             )
         except Exception as e:
+            if self._connection_config.logger is not None:
+                self._connection_config.logger.error(
+                    f"Command stream failed before start: request_id={request_id} detail={e}"
+                )
             try:
                 events.close()
             except Exception:

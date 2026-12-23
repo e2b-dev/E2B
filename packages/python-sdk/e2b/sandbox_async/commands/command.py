@@ -1,3 +1,4 @@
+import uuid
 from typing import (
     Any,
     AsyncGenerator,
@@ -19,6 +20,7 @@ from e2b.connection_config import (
     Username,
     KEEPALIVE_PING_HEADER,
     KEEPALIVE_PING_INTERVAL_SEC,
+    REQUEST_ID_HEADER,
     STREAM_INPUT_TIMEOUT,
 )
 from protobuf import Oneof
@@ -455,6 +457,7 @@ class Commands:
         shell: Optional[Sequence[str]],
     ) -> AsyncCommandHandle[Optional[str]]:
         executable, args = shell_command(shell, cmd)
+        request_id = str(uuid.uuid4())
         events = as_stream(
             self._rpc.start(
                 process_pb.StartRequest(
@@ -469,6 +472,7 @@ class Commands:
                 headers={
                     **authentication_header(self._envd_version, user),
                     KEEPALIVE_PING_HEADER: str(KEEPALIVE_PING_INTERVAL_SEC),
+                    REQUEST_ID_HEADER: request_id,
                 },
                 # The command `timeout` bounds the whole stream;
                 # `request_timeout` bounds opening it (the wait for the
@@ -484,6 +488,7 @@ class Commands:
             on_stdout,
             on_stderr,
             retain_output,
+            request_id=request_id,
         )
 
     @overload
@@ -545,6 +550,7 @@ class Commands:
 
         :return: `AsyncCommandHandle` handle to interact with the running command
         """
+        request_id = str(uuid.uuid4())
         events = as_stream(
             self._rpc.connect(
                 process_pb.ConnectRequest(
@@ -552,6 +558,7 @@ class Commands:
                 ),
                 headers={
                     KEEPALIVE_PING_HEADER: str(KEEPALIVE_PING_INTERVAL_SEC),
+                    REQUEST_ID_HEADER: request_id,
                 },
                 timeout_ms=timeout_to_ms(timeout),
             )
@@ -564,6 +571,7 @@ class Commands:
             on_stdout,
             on_stderr,
             retain_output,
+            request_id=request_id,
         )
 
     async def _create_handle(
@@ -576,6 +584,7 @@ class Commands:
         on_stdout: Optional[OutputHandler[Stdout]],
         on_stderr: Optional[OutputHandler[Stderr]],
         retain_output: bool,
+        request_id: Optional[str] = None,
     ) -> AsyncCommandHandle[Optional[str]]:
         try:
             start_event = await first_event(
@@ -597,8 +606,14 @@ class Commands:
                 ),
                 check_health=self._check_health,
                 retain_output=retain_output,
+                logger=self._connection_config.logger,
+                request_id=request_id,
             )
         except Exception as e:
+            if self._connection_config.logger is not None:
+                self._connection_config.logger.error(
+                    f"Command stream failed before start: request_id={request_id} detail={e}"
+                )
             try:
                 await events.aclose()
             except Exception:

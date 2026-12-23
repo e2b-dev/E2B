@@ -47,6 +47,7 @@ READ_TIMEOUT: float = 60.0  # 60 seconds
 
 KEEPALIVE_PING_INTERVAL_SEC = 50  # 50 seconds
 KEEPALIVE_PING_HEADER = "Keepalive-Ping-Interval"
+REQUEST_ID_HEADER = "X-E2B-Request-Id"
 
 HttpVersion = Literal["1.1", "2"]
 DEFAULT_HTTP_VERSION: HttpVersion = "2"
