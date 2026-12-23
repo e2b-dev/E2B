@@ -13,7 +13,7 @@ export const STDERR_TAIL_CHARS = 4096
 export const READ_QUEUE_MESSAGES = 64
 
 export const METHOD_NOT_FOUND = -32601
-export const PARSE_ERROR = -32700
+const PARSE_ERROR = -32700
 
 export const PARSE_ERROR_RESPONSE = {
   jsonrpc: '2.0',

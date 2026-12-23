@@ -390,7 +390,7 @@ export async function toUploadBody(
   }
 }
 
-export const READ_FORMATS = ['text', 'bytes', 'blob', 'stream'] as const
+const READ_FORMATS = ['text', 'bytes', 'blob', 'stream'] as const
 
 export type ReadFormat = (typeof READ_FORMATS)[number]
 
