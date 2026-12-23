@@ -228,3 +228,9 @@ def test_top_level_classes_keep_using_the_env_config(api_server):
     assert sandbox.connection_config.domain == ENV_DOMAIN
     # Creating clients does not bind anything onto the top-level class.
     assert Sandbox._bound_api_params == {}
+
+
+def test_create_preserves_caller_environment(api_server):
+    envs = {"STATE": "customer"}
+    Sandbox.create(api_url=api_server, envs=envs)
+    assert envs == {"STATE": "customer"}

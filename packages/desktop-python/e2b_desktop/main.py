@@ -289,9 +289,7 @@ class Sandbox(SandboxBase):
 
         # Initialize environment variables with DISPLAY
         display = display or ":0"
-        if envs is None:
-            envs = {}
-        envs["DISPLAY"] = display
+        envs = {**(envs or {}), "DISPLAY": display}
 
         sbx = super().create(
             template=template,
@@ -310,6 +308,19 @@ class Sandbox(SandboxBase):
         try:
             sbx._display = display
             width, height = resolution or (1024, 768)
+            sbx.__vnc_server = _VNCServer(sbx)
+            # Custom templates can reuse a snapshot desktop or stop it before we launch Xvfb.
+            if (template or cls.default_template) != "desktop":
+                helper = "/opt/desktop/prepare.sh"
+                mode = "restart" if envs.keys() - {"DISPLAY"} else "reuse"
+                size = quote_string(f"{width}x{height}")
+                result = sbx.commands.run(
+                    f"if [ -e {helper} ]; then exec {helper} {size} "
+                    f"{quote_string(str(dpi or 96))} {mode}; else echo start; fi"
+                )
+                if result.stdout.rstrip().rpartition("\n")[2] == "ready":
+                    return sbx
+
             xvfb_handle = sbx.commands.run(
                 f"Xvfb {display} -ac -screen 0 {width}x{height}x24"
                 f" -retro -dpi {dpi or 96} -nolisten tcp -nolisten unix",
@@ -323,7 +334,6 @@ class Sandbox(SandboxBase):
             ):
                 raise TimeoutException("Could not start Xvfb")
 
-            sbx.__vnc_server = _VNCServer(sbx)
             sbx._start_xfce4()
         except Exception:
             try:
