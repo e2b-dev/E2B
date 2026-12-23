@@ -264,6 +264,22 @@ def test_request_timeout_zero_means_no_timeout():
     assert config.get_request_timeout(0) is None
 
 
+def test_request_timeout_zero_survives_api_params_round_trip():
+    config = ConnectionConfig(request_timeout=0)
+    params = config.get_api_params()
+    assert params["request_timeout"] == 0
+    rebuilt = ConnectionConfig(**params)
+    assert rebuilt.request_timeout is None
+    assert rebuilt.get_api_params(request_timeout=None)["request_timeout"] == 0
+
+
+def test_per_call_zero_timeout_survives_api_params_round_trip():
+    config = ConnectionConfig(request_timeout=12.5)
+    params = config.get_api_params(request_timeout=0)
+    assert params["request_timeout"] == 0
+    assert ConnectionConfig(**params).request_timeout is None
+
+
 def test_get_api_params_includes_sandbox_url():
     config = ConnectionConfig(sandbox_url="https://sandbox.example.com")
 

@@ -14,7 +14,9 @@ BASE_DEBUG = False
 BASE_HEADERS = {"X-Test": "base"}
 
 
-def create_sandbox(monkeypatch, api_key: str) -> Sandbox:
+def create_sandbox(
+    monkeypatch, api_key: str, request_timeout=BASE_REQUEST_TIMEOUT
+) -> Sandbox:
     monkeypatch.setattr(
         sandbox_sync_main, "Filesystem", lambda *args, **kwargs: object()
     )
@@ -31,7 +33,7 @@ def create_sandbox(monkeypatch, api_key: str) -> Sandbox:
         connection_config=ConnectionConfig(
             api_key=api_key,
             domain=BASE_DOMAIN,
-            request_timeout=BASE_REQUEST_TIMEOUT,
+            request_timeout=request_timeout,
             debug=BASE_DEBUG,
             api_headers=BASE_HEADERS,
         ),
@@ -53,6 +55,19 @@ def test_pause_passes_connection_config_without_overrides(monkeypatch, test_api_
     assert mock_pause.call_args.kwargs["request_timeout"] == BASE_REQUEST_TIMEOUT
     assert mock_pause.call_args.kwargs["debug"] == BASE_DEBUG
     assert mock_pause.call_args.kwargs["headers"]["X-Test"] == BASE_HEADERS["X-Test"]
+
+
+@pytest.mark.skip_debug()
+def test_pause_preserves_disabled_request_timeout(monkeypatch, test_api_key):
+    mock_pause = Mock(return_value="sbx-test")
+    monkeypatch.setattr(sandbox_sync_main.SandboxApi, "_cls_pause", mock_pause)
+
+    sandbox = create_sandbox(monkeypatch, test_api_key, request_timeout=0)
+    assert sandbox.connection_config.request_timeout is None
+    sandbox.pause()
+
+    mock_pause.assert_called_once()
+    assert mock_pause.call_args.kwargs["request_timeout"] == 0
 
 
 @pytest.mark.skip_debug()
