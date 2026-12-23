@@ -95,8 +95,15 @@ export function handleApiError(
  * Client for interacting with the E2B API.
  */
 class ApiClient {
+  /**
+   * Typed HTTP client for the E2B API.
+   */
   readonly api: HttpClient<paths>
 
+  /**
+   * @hidden
+   * @internal
+   */
   constructor(
     config: ConnectionConfig,
     opts: {

@@ -250,6 +250,8 @@ class Template(TemplateBase):
         :param skip_cache: If True, forces a complete rebuild ignoring cache
         :param on_build_logs: Callback function to receive build logs during the build process
 
+        :return: IDs, name and tags of the finished build
+
         Example
         ```python
         from e2b import Template
@@ -361,7 +363,8 @@ class Template(TemplateBase):
         :param max_memory_mb: Memory in MiB a sandbox can grow to. Setting it makes the template's memory resizable: sandboxes boot with ``memory_mb`` and can ask for more on create. Must be at least ``memory_mb``, and the difference a multiple of 128 MiB.
         :param min_free_disk_mb: Requested minimum free space after the build steps, in MiB. Growth is best effort and the filesystem is never shrunk. Omit to use the team default or set to 0 to request no growth.
         :param skip_cache: If True, forces a complete rebuild ignoring cache
-        :return: BuildInfo containing the template ID and build ID
+        :param on_build_logs: Callback function to receive build logs while the files are uploaded and the build is started
+        :return: IDs, name and tags of the started build. Poll it with `get_build_status()`
 
         Example
         ```python

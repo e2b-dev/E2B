@@ -1,17 +1,5 @@
 import { sha256 } from '../utils'
 
-/**
- * Get the URL signature for the specified path, operation and user.
- *
- * @param path Path to the file in the sandbox.
- *
- * @param operation File system operation. Can be either `read` or `write`.
- *
- * @param user Sandbox user.
- *
- * @param expirationInSeconds Optional signature expiration time in seconds.
- */
-
 interface SignatureOpts {
   path: string
   operation: 'read' | 'write'
@@ -20,6 +8,19 @@ interface SignatureOpts {
   envdAccessToken?: string
 }
 
+/**
+ * Get the URL signature for the specified path, operation and user.
+ *
+ * @param opts.path path to the file in the sandbox.
+ * @param opts.operation file system operation, `read` or `write`.
+ * @param opts.user sandbox user.
+ * @param opts.expirationInSeconds signature expiration time in seconds. Defaults to no expiration.
+ * @param opts.envdAccessToken access token of the sandbox's envd.
+ *
+ * @returns signature and its expiration as a Unix timestamp, or `null` when it does not expire.
+ *
+ * @throws Error if `envdAccessToken` is not set.
+ */
 export async function getSignature({
   path,
   operation,

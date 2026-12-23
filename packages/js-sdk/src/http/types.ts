@@ -120,8 +120,22 @@ type RequestOpts<O, As extends ParseAs = ParseAs> = ParamsOption<O> &
  * `response.ok` to tell success from failure.
  */
 export type ApiResponse<T, E> =
-  | { data: T; error?: never; response: Response }
-  | { data?: never; error: E | undefined; response: Response }
+  | {
+      /** Parsed body of the 2xx response. */
+      data: T
+      /** Never set on success. */
+      error?: never
+      /** Raw `fetch` response. */
+      response: Response
+    }
+  | {
+      /** Never set on failure. */
+      data?: never
+      /** Parsed body of the non-2xx response, `undefined` when it is empty. */
+      error: E | undefined
+      /** Raw `fetch` response. */
+      response: Response
+    }
 
 type OptionsArg<O, As extends ParseAs> = [
   RequiredKeys<RequestOpts<O>>,
@@ -142,15 +156,32 @@ type MethodFn<Paths, M extends Method> = <
   >
 >
 
+/**
+ * Typed HTTP client for an OpenAPI schema: one method per HTTP verb, each
+ * taking a path template from `Paths` and returning an {@link ApiResponse}.
+ */
 export interface HttpClient<Paths> {
+  /** Send a `GET` request to a path of the schema. */
   GET: MethodFn<Paths, 'get'>
+  /** Send a `PUT` request to a path of the schema. */
   PUT: MethodFn<Paths, 'put'>
+  /** Send a `POST` request to a path of the schema. */
   POST: MethodFn<Paths, 'post'>
+  /** Send a `DELETE` request to a path of the schema. */
   DELETE: MethodFn<Paths, 'delete'>
+  /** Send a `PATCH` request to a path of the schema. */
   PATCH: MethodFn<Paths, 'patch'>
-  /** Register middleware. */
+  /**
+   * Register middleware.
+   *
+   * @param middleware middleware to run on every request and response, in registration order.
+   */
   use(...middleware: Middleware[]): void
-  /** Unregister middleware. */
+  /**
+   * Unregister middleware.
+   *
+   * @param middleware middleware previously passed to {@link HttpClient.use}.
+   */
   eject(...middleware: Middleware[]): void
 }
 

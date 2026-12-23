@@ -107,7 +107,14 @@ export type BuildInfo = {
 /**
  * Options for getting build status.
  */
-export type GetBuildStatusOptions = ConnectionOpts & { logsOffset?: number }
+export type GetBuildStatusOptions = ConnectionOpts & {
+  /**
+   * Number of build log entries to skip, to fetch only the entries after them.
+   *
+   * @default 0
+   */
+  logsOffset?: number
+}
 
 /**
  * Every status of a template build.
@@ -555,12 +562,19 @@ export type Instruction = {
  * Configuration for a single file/directory copy operation.
  */
 export type CopyItem = {
+  /** Source path or paths, relative to the template's file context. */
   src: PathLike | PathLike[]
+  /** Destination path in the template. */
   dest: PathLike
+  /** Upload the files even if they are cached. */
   forceUpload?: true
+  /** User and optionally group (`user:group`) to own the files. */
   user?: string
+  /** File permissions in octal format (e.g. `0o755`). */
   mode?: number
+  /** Copy the files symlinks point to instead of the symlinks themselves. */
   resolveSymlinks?: boolean
+  /** Compress the files with gzip before upload. */
   gzip?: boolean
 }
 
@@ -578,6 +592,8 @@ export interface TemplateFromImage {
    * Start from a Debian-based Docker image.
    * @param variant Debian variant (default: 'stable')
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * Template().fromDebianImage('bookworm')
@@ -588,6 +604,8 @@ export interface TemplateFromImage {
   /**
    * Start from an Ubuntu-based Docker image.
    * @param variant Ubuntu variant (default: 'latest')
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -600,6 +618,8 @@ export interface TemplateFromImage {
    * Start from a Fedora-based Docker image.
    * @param variant Fedora variant (default: '44')
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * Template().fromFedoraImage('44')
@@ -610,6 +630,8 @@ export interface TemplateFromImage {
   /**
    * Start from an Alpine-based Docker image.
    * @param variant Alpine variant (default: '3.24')
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -625,6 +647,8 @@ export interface TemplateFromImage {
    * runs `pacman -Syu`, so pinning a tag would not change the built result.
    * @param variant Arch Linux variant (default: 'latest')
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * Template().fromArchImage('base-devel')
@@ -635,6 +659,8 @@ export interface TemplateFromImage {
   /**
    * Start from a Python-based Docker image.
    * @param version Python version (default: '3')
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -647,6 +673,8 @@ export interface TemplateFromImage {
    * Start from a Node.js-based Docker image.
    * @param variant Node.js variant (default: 'lts')
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * Template().fromNodeImage('24')
@@ -658,6 +686,8 @@ export interface TemplateFromImage {
    * Start from a Bun-based Docker image.
    * @param variant Bun variant (default: 'latest')
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * Template().fromBunImage('1.3')
@@ -667,6 +697,8 @@ export interface TemplateFromImage {
 
   /**
    * Start from E2B's default base image (e2bdev/base:latest).
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -679,6 +711,8 @@ export interface TemplateFromImage {
    * Start from a custom Docker image.
    * @param baseImage Docker image name
    * @param credentials Optional credentials for private registries
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -700,6 +734,8 @@ export interface TemplateFromImage {
    * Start from an existing E2B template.
    * @param template E2B template ID or alias
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * Template().fromTemplate('my-base-template')
@@ -710,6 +746,8 @@ export interface TemplateFromImage {
   /**
    * Parse a Dockerfile and convert it to Template SDK format.
    * @param dockerfileContentOrPath Dockerfile content or path
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -723,6 +761,8 @@ export interface TemplateFromImage {
    * Start from a Docker image in AWS ECR.
    * @param image Full ECR image path
    * @param credentials AWS credentials
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -750,6 +790,8 @@ export interface TemplateFromImage {
    * @param image Full GCR/GAR image path
    * @param credentials GCP service account credentials
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * Template().fromGCPRegistry(
@@ -767,6 +809,8 @@ export interface TemplateFromImage {
 
   /**
    * Skip cache for all subsequent build instructions from this point.
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -786,6 +830,8 @@ export interface TemplateBuilder {
    * @param src Source path(s)
    * @param dest Destination path
    * @param options Copy options
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -809,6 +855,8 @@ export interface TemplateBuilder {
    * Copy multiple items with individual options.
    * @param items Array of copy items
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * template.copyItems([
@@ -823,6 +871,8 @@ export interface TemplateBuilder {
    * Remove files or directories.
    * @param path Path(s) to remove
    * @param options Remove options
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -841,6 +891,8 @@ export interface TemplateBuilder {
    * @param dest Destination path
    * @param options Rename options
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * template.rename('/tmp/old.txt', '/tmp/new.txt')
@@ -857,6 +909,8 @@ export interface TemplateBuilder {
    * Create directories.
    * @param path Directory path(s)
    * @param options Directory options
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -876,6 +930,8 @@ export interface TemplateBuilder {
    * @param dest Destination path (symlink location)
    * @param options Symlink options
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * template.makeSymlink('/usr/bin/python3', '/usr/bin/python')
@@ -894,6 +950,8 @@ export interface TemplateBuilder {
    * @param command Command string
    * @param options Command options
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * template.runCmd('apt-get update')
@@ -907,6 +965,8 @@ export interface TemplateBuilder {
    * Run multiple shell commands.
    * @param commands Array of command strings
    * @param options Command options
+   *
+   * @returns the template builder, to chain further instructions.
    */
   runCmd(commands: string[], options?: { user?: string }): TemplateBuilder
 
@@ -914,6 +974,8 @@ export interface TemplateBuilder {
    * Run command(s).
    * @param commandOrCommands Command or commands
    * @param options Command options
+   *
+   * @returns the template builder, to chain further instructions.
    */
   runCmd(
     commandOrCommands: string | string[],
@@ -923,6 +985,8 @@ export interface TemplateBuilder {
   /**
    * Set the working directory.
    * @param workdir Working directory path
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -934,6 +998,8 @@ export interface TemplateBuilder {
   /**
    * Set the user for subsequent commands.
    * @param user Username
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -947,6 +1013,8 @@ export interface TemplateBuilder {
    * @param packages Package name(s) or undefined for current directory
    * @param options Install options
    * @param options.g Install globally as root (default: true). Set to false for user-only installation with --user flag
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -966,6 +1034,8 @@ export interface TemplateBuilder {
    * @param packages Package name(s) or undefined for package.json
    * @param options Install options
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * template.npmInstall('express')
@@ -984,6 +1054,8 @@ export interface TemplateBuilder {
    * @param packages Package name(s) or undefined for package.json
    * @param options Install options
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * template.bunInstall('express')
@@ -1001,6 +1073,9 @@ export interface TemplateBuilder {
   /**
    * Install Debian/Ubuntu packages using apt-get.
    * @param packages Package name(s)
+   * @param options Install options: `noInstallRecommends` skips recommended packages, `fixMissing` passes `--fix-missing`
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -1021,6 +1096,8 @@ export interface TemplateBuilder {
    * @param servers MCP server name(s)
    *
    * @throws {Error} If the base template is not mcp-gateway
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * template.addMcpServer('exa')
@@ -1034,6 +1111,8 @@ export interface TemplateBuilder {
    * @param url Repository URL
    * @param path Optional destination path
    * @param options Clone options
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -1058,6 +1137,8 @@ export interface TemplateBuilder {
    * Note: Environment variables defined here are available only during template build.
    * @param envs Environment variables
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * template.setEnvs({ NODE_ENV: 'production', PORT: '8080' })
@@ -1067,6 +1148,8 @@ export interface TemplateBuilder {
 
   /**
    * Skip cache for all subsequent build instructions from this point.
+   *
+   * @returns the template builder, to chain further instructions.
    *
    * @example
    * ```ts
@@ -1079,6 +1162,8 @@ export interface TemplateBuilder {
    * Set the start command and ready check.
    * @param startCommand Command to run on startup
    * @param readyCommand Command to check readiness
+   *
+   * @returns the final template, ready to build.
    *
    * @example
    * ```ts
@@ -1111,6 +1196,8 @@ export interface TemplateBuilder {
    * Set or update the ready check command.
    * @param readyCommand Command to check readiness
    *
+   * @returns the final template, ready to build.
+   *
    * @example
    * ```ts
    * // Using a string command
@@ -1132,6 +1219,8 @@ export interface TemplateBuilder {
    * Prebuild a devcontainer from the specified directory.
    * @param devcontainerDirectory Path to the devcontainer directory
    *
+   * @returns the template builder, to chain further instructions.
+   *
    * @example
    * ```ts
    * template
@@ -1144,6 +1233,8 @@ export interface TemplateBuilder {
   /**
    * Start a devcontainer from the specified directory.
    * @param devcontainerDirectory Path to the devcontainer directory
+   *
+   * @returns the final template, ready to build.
    *
    * @example
    * ```ts

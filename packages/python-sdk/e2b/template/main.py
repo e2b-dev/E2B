@@ -60,7 +60,7 @@ class TemplateBuilder:
         :param resolve_symlinks: Whether to resolve symlinks
         :param gzip: Whether to gzip the files before upload (default: True)
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -111,7 +111,7 @@ class TemplateBuilder:
 
         :param items: List of CopyItem dictionaries with src, dest, and optional parameters
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -161,7 +161,7 @@ class TemplateBuilder:
         :param recursive: Remove directories recursively
         :param user: User to run the command as
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -194,7 +194,7 @@ class TemplateBuilder:
         :param force: Force rename without prompting
         :param user: User to run the command as
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -221,7 +221,7 @@ class TemplateBuilder:
         :param mode: Directory permissions in octal format (e.g., 0o755)
         :param user: User to run the command as
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -253,7 +253,7 @@ class TemplateBuilder:
         :param user: User to run the command as
         :param force: Force symlink without prompting
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -277,7 +277,7 @@ class TemplateBuilder:
         :param command: Command string or list of commands to run (joined with &&)
         :param user: User to run the command as
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -308,7 +308,7 @@ class TemplateBuilder:
 
         :param workdir: Path to set as the working directory
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -331,7 +331,7 @@ class TemplateBuilder:
 
         :param user: Username to set
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -357,7 +357,7 @@ class TemplateBuilder:
         :param packages: Package name(s) to install. If None, runs 'pip install .' in the current directory
         :param g: Install packages globally (default: True). If False, installs for user only
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -393,7 +393,7 @@ class TemplateBuilder:
         :param g: Install packages globally
         :param dev: Install packages as dev dependencies
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -429,7 +429,7 @@ class TemplateBuilder:
         :param g: Install packages globally
         :param dev: Install packages as dev dependencies
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -466,7 +466,7 @@ class TemplateBuilder:
         :param no_install_recommends: Whether to skip installing recommended packages
         :param fix_missing: Whether to fix missing packages
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -494,7 +494,7 @@ class TemplateBuilder:
 
         :param servers: MCP server name(s)
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -531,7 +531,7 @@ class TemplateBuilder:
         :param depth: Clone depth for shallow clones
         :param user: User to run the command as
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -559,7 +559,7 @@ class TemplateBuilder:
 
         :param devcontainer_directory: Path to the devcontainer directory
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -590,7 +590,7 @@ class TemplateBuilder:
 
         :param devcontainer_directory: Path to the devcontainer directory
 
-        :return: `TemplateFinal` class
+        :return: The final template, ready to build
 
         Example
         ```python
@@ -631,7 +631,7 @@ class TemplateBuilder:
 
         :param envs: Dictionary of environment variable names and values
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -658,7 +658,7 @@ class TemplateBuilder:
         Call this before any instruction to force it and all following layers
         to be rebuilt, ignoring any cached layers.
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -677,7 +677,7 @@ class TemplateBuilder:
         :param start_cmd: Command to run when the sandbox starts
         :param ready_cmd: Command or ReadyCmd to check if the sandbox is ready
 
-        :return: `TemplateFinal` class
+        :return: The final template, ready to build
 
         Example
         ```python
@@ -716,7 +716,7 @@ class TemplateBuilder:
 
         :param ready_cmd: Command or ReadyCmd to check if the sandbox is ready
 
-        :return: `TemplateFinal` class
+        :return: The final template, ready to build
 
         Example
         ```python
@@ -823,7 +823,7 @@ class TemplateBase(ClientFactory):
 
         :param variant: Debian image variant
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -838,7 +838,7 @@ class TemplateBase(ClientFactory):
 
         :param variant: Ubuntu image variant (default: 'latest')
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -853,7 +853,7 @@ class TemplateBase(ClientFactory):
 
         :param variant: Fedora image variant (default: '44')
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -868,7 +868,7 @@ class TemplateBase(ClientFactory):
 
         :param variant: Alpine image variant (default: '3.24')
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -887,7 +887,7 @@ class TemplateBase(ClientFactory):
 
         :param variant: Arch Linux image variant (default: 'latest')
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -902,7 +902,7 @@ class TemplateBase(ClientFactory):
 
         :param version: Python version (default: '3')
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -917,7 +917,7 @@ class TemplateBase(ClientFactory):
 
         :param variant: Node.js image variant (default: 'lts')
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -932,7 +932,7 @@ class TemplateBase(ClientFactory):
 
         :param variant: Bun image variant (default: 'latest')
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
         """
         return self.from_image(f"oven/bun:{variant}")
 
@@ -940,7 +940,7 @@ class TemplateBase(ClientFactory):
         """
         Start template from the E2B base image (e2bdev/base:latest).
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -962,7 +962,7 @@ class TemplateBase(ClientFactory):
         :param username: Username for private registry authentication
         :param password: Password for private registry authentication
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -1003,7 +1003,7 @@ class TemplateBase(ClientFactory):
 
         :param template: E2B template ID or alias
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -1026,7 +1026,7 @@ class TemplateBase(ClientFactory):
 
         :param dockerfile_content_or_path: Either the Dockerfile content as a string, or a path to a Dockerfile file
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -1065,7 +1065,7 @@ class TemplateBase(ClientFactory):
         :param secret_access_key: AWS secret access key
         :param region: AWS region
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
@@ -1104,7 +1104,7 @@ class TemplateBase(ClientFactory):
         :param image: Docker image name from GCP registry
         :param service_account_json: Service account JSON string, dict, or path to JSON file
 
-        :return: `TemplateBuilder` class
+        :return: The template builder, to chain further instructions
 
         Example
         ```python
