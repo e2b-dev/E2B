@@ -152,10 +152,10 @@ class Volume(ClientFactory):
             raise handle_api_exception(res, VolumeException)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise VolumeException("Body of the request is None")
 
         if isinstance(res.parsed, Error):
-            raise Exception(f"{res.parsed.message}: Request failed")
+            raise VolumeException(f"{res.parsed.message}: Request failed")
 
         domain = (
             res.parsed.domain
@@ -220,10 +220,10 @@ class Volume(ClientFactory):
             raise handle_api_exception(res, VolumeException)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise VolumeException("Body of the request is None")
 
         if isinstance(res.parsed, Error):
-            raise Exception(f"{res.parsed.message}: Request failed")
+            raise VolumeException(f"{res.parsed.message}: Request failed")
 
         domain = (
             res.parsed.domain
@@ -258,7 +258,7 @@ class Volume(ClientFactory):
             return []
 
         if isinstance(res.parsed, Error):
-            raise Exception(f"{res.parsed.message}: Request failed")
+            raise VolumeException(f"{res.parsed.message}: Request failed")
 
         return [VolumeInfo(volume_id=v.volume_id, name=v.name) for v in res.parsed]
 
@@ -317,7 +317,7 @@ class Volume(ClientFactory):
             return []
 
         if isinstance(res.parsed, VolumeError):
-            raise Exception(f"{res.parsed.message}: Request failed")
+            raise VolumeException(f"{res.parsed.message}: Request failed")
 
         # VolumeDirectoryListing is a list according to the spec
         if isinstance(res.parsed, list):
@@ -366,10 +366,10 @@ class Volume(ClientFactory):
             raise handle_api_exception(res, VolumeException)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise VolumeException("Body of the request is None")
 
         if isinstance(res.parsed, VolumeError):
-            raise Exception(f"{res.parsed.message}: Request failed")
+            raise VolumeException(f"{res.parsed.message}: Request failed")
 
         return convert_volume_entry_stat(res.parsed)
 
@@ -418,10 +418,10 @@ class Volume(ClientFactory):
             raise handle_api_exception(res, VolumeException)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise VolumeException("Body of the request is None")
 
         if isinstance(res.parsed, VolumeError):
-            raise Exception(f"{res.parsed.message}: Request failed")
+            raise VolumeException(f"{res.parsed.message}: Request failed")
 
         return convert_volume_entry_stat(cast(VolumeEntryStatApi, res.parsed))
 
@@ -470,7 +470,7 @@ class Volume(ClientFactory):
             raise handle_api_exception(res, VolumeException)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise VolumeException("Body of the request is None")
 
         return convert_volume_entry_stat(cast(VolumeEntryStatApi, res.parsed))
 
@@ -663,10 +663,10 @@ class Volume(ClientFactory):
             raise handle_api_exception(res, VolumeException)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise VolumeException("Body of the request is None")
 
         if isinstance(res.parsed, VolumeError):
-            raise Exception(f"{res.parsed.message}: Request failed")
+            raise VolumeException(f"{res.parsed.message}: Request failed")
 
         return convert_volume_entry_stat(cast(VolumeEntryStatApi, res.parsed))
 

@@ -128,7 +128,7 @@ class AsyncSecret(SecretBase):
             raise handle_api_exception(res, SecretException)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise SecretException("Body of the request is None")
 
         if isinstance(res.parsed, Error):
             raise SecretException(f"{res.parsed.message}: Request failed")
@@ -172,7 +172,7 @@ class AsyncSecret(SecretBase):
             raise handle_api_exception(res, SecretException)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise SecretException("Body of the request is None")
 
         if isinstance(res.parsed, Error):
             raise SecretException(f"{res.parsed.message}: Request failed")
@@ -217,7 +217,7 @@ class AsyncSecret(SecretBase):
             raise handle_api_exception(res, SecretException)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise SecretException("Body of the request is None")
 
         if isinstance(res.parsed, Error):
             raise SecretException(f"{res.parsed.message}: Request failed")

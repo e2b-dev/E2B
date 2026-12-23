@@ -129,7 +129,7 @@ class SandboxApi(SandboxBase):
             raise handle_api_exception(res)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise SandboxException("Body of the request is None")
 
         if isinstance(res.parsed, Error):
             raise SandboxException(f"{res.parsed.message}: Request failed")
@@ -302,7 +302,7 @@ class SandboxApi(SandboxBase):
             raise handle_api_exception(res)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise SandboxException("Body of the request is None")
 
         if isinstance(res.parsed, Error):
             raise SandboxException(f"{res.parsed.message}: Request failed")
@@ -399,7 +399,7 @@ class SandboxApi(SandboxBase):
             raise SandboxException(f"{res.parsed.message}: Request failed")
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise SandboxException("Body of the request is None")
 
         return to_sandbox_create_response(res.parsed)
 
@@ -440,7 +440,7 @@ class SandboxApi(SandboxBase):
             raise SandboxException(f"{res.parsed.message}: Request failed")
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise SandboxException("Body of the request is None")
 
         results: List[Union[SandboxCreateResponse, Exception]] = []
         for result in res.parsed:
@@ -494,7 +494,7 @@ class SandboxApi(SandboxBase):
             raise handle_api_exception(res)
 
         if res.parsed is None:
-            raise Exception("Body of the request is None")
+            raise SandboxException("Body of the request is None")
 
         if isinstance(res.parsed, Error):
             raise SandboxException(f"{res.parsed.message}: Request failed")
