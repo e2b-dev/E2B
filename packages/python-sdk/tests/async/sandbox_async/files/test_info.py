@@ -73,7 +73,8 @@ async def test_file_symlink(async_sandbox: AsyncSandbox):
     file = await async_sandbox.files.get_info(f"{test_dir}/{symlink_name}")
 
     pwd = await async_sandbox.commands.run("pwd")
-    assert file.type == FileType.FILE
+    assert file.type == FileType.SYMLINK
+    assert file.symlink_target_type == FileType.FILE
     assert file.symlink_target == f"{pwd.stdout.strip()}/{test_dir}/{file_name}"
 
     await async_sandbox.files.remove(test_dir)
