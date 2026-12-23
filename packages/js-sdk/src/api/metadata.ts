@@ -1,18 +1,27 @@
-import platform from 'platform'
-
 import { version } from '../../package.json'
+import { nodeOsFamily, parseUserAgent, userAgent } from '../platform'
 import { runtime, runtimeVersion } from '../utils'
 
 export { version }
 
+const parsedUserAgent = parseUserAgent(userAgent())
+
+function systemFamily(): string | undefined {
+  const nodePlatform = (globalThis as any).process?.platform
+  if (runtime !== 'browser' && typeof nodePlatform === 'string') {
+    return nodeOsFamily(nodePlatform)
+  }
+  return parsedUserAgent.os
+}
+
 export const defaultHeaders = {
-  browser: (typeof window !== 'undefined' && platform.name) || 'unknown',
+  browser: (typeof window !== 'undefined' && parsedUserAgent.name) || 'unknown',
   lang: 'js',
   lang_version: runtimeVersion,
   package_version: version,
   publisher: 'e2b',
   sdk_runtime: runtime,
-  system: platform.os?.family || 'unknown',
+  system: systemFamily() || 'unknown',
 }
 
 export function getEnvVar(name: string) {
