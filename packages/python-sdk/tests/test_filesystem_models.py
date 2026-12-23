@@ -226,6 +226,64 @@ def test_symlink_target_type_is_none_for_unspecified_target_type():
     assert map_entry_info(entry).symlink_target_type is None
 
 
+def test_sync_filesystem_list_keeps_dangling_symlinks():
+    from unittest.mock import MagicMock
+
+    from e2b.envd.versions import ENVD_DEFAULT_USER
+    from e2b.sandbox_sync.filesystem.filesystem import Filesystem
+
+    dangling = filesystem_pb.EntryInfo(
+        name="dangling-link",
+        type=filesystem_pb.FileType.UNSPECIFIED,
+        path="/home/user/dir/dangling-link",
+        symlink_target="/home/user/dir/missing",
+        is_symlink=True,
+    )
+    fs = object.__new__(Filesystem)
+    fs._rpc = MagicMock()
+    fs._rpc.list_dir.return_value = filesystem_pb.ListDirResponse(entries=[dangling])
+    fs._connection_config = MagicMock()
+    fs._connection_config.get_request_timeout.return_value = 60.0
+    fs._envd_version = ENVD_DEFAULT_USER
+    fs._envd_health_api = MagicMock()
+
+    entries = fs.list("/home/user/dir")
+    assert len(entries) == 1
+    assert entries[0].name == "dangling-link"
+    assert entries[0].type is FileType.SYMLINK
+    assert entries[0].symlink_target_type is None
+
+
+async def test_async_filesystem_list_keeps_dangling_symlinks():
+    from unittest.mock import AsyncMock, MagicMock
+
+    from e2b.envd.versions import ENVD_DEFAULT_USER
+    from e2b.sandbox_async.filesystem.filesystem import Filesystem
+
+    dangling = filesystem_pb.EntryInfo(
+        name="dangling-link",
+        type=filesystem_pb.FileType.UNSPECIFIED,
+        path="/home/user/dir/dangling-link",
+        symlink_target="/home/user/dir/missing",
+        is_symlink=True,
+    )
+    fs = object.__new__(Filesystem)
+    fs._rpc = MagicMock()
+    fs._rpc.list_dir = AsyncMock(
+        return_value=filesystem_pb.ListDirResponse(entries=[dangling])
+    )
+    fs._connection_config = MagicMock()
+    fs._connection_config.get_request_timeout.return_value = 60.0
+    fs._envd_version = ENVD_DEFAULT_USER
+    fs._envd_health_api = MagicMock()
+
+    entries = await fs.list("/home/user/dir")
+    assert len(entries) == 1
+    assert entries[0].name == "dangling-link"
+    assert entries[0].type is FileType.SYMLINK
+    assert entries[0].symlink_target_type is None
+
+
 def test_to_upload_body_streams_an_iterable_of_bytes():
     chunks = iter([b"hel", bytearray(b"lo")])
     body = to_upload_body(chunks)  # ty: ignore[invalid-argument-type]
