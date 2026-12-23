@@ -86,6 +86,18 @@ class AsyncSandbox(BaseAsyncSandbox):
             transport=get_transport(self.connection_config, http_version="1.1"),
         )
 
+    def _request_headers(self) -> Dict[str, str]:
+        headers: Dict[str, str] = {
+            "Content-Type": "application/json",
+            "E2b-Sandbox-Id": self.sandbox_id,
+            "E2b-Sandbox-Port": str(JUPYTER_PORT),
+        }
+        if self._envd_access_token:
+            headers["X-Access-Token"] = self._envd_access_token
+        if self.traffic_access_token:
+            headers["E2B-Traffic-Access-Token"] = self.traffic_access_token
+        return headers
+
     async def _handle_connection_error(self, err: Exception) -> None:
         """
         Raises a descriptive exception if the connection error was caused by
@@ -198,15 +210,7 @@ class AsyncSandbox(BaseAsyncSandbox):
         request_timeout = request_timeout or self.connection_config.request_timeout
         context_id = context.id if context else None
         try:
-            headers = {
-                "Content-Type": "application/json",
-                "E2b-Sandbox-Id": self.sandbox_id,
-                "E2b-Sandbox-Port": str(JUPYTER_PORT),
-            }
-            if self._envd_access_token:
-                headers["X-Access-Token"] = self._envd_access_token
-            if self.traffic_access_token:
-                headers["E2B-Traffic-Access-Token"] = self.traffic_access_token
+            headers = self._request_headers()
 
             async with self._client.stream(
                 "POST",
@@ -284,13 +288,7 @@ class AsyncSandbox(BaseAsyncSandbox):
             data["cwd"] = cwd
 
         try:
-            headers = {
-                "Content-Type": "application/json",
-                "E2b-Sandbox-Id": self.sandbox_id,
-                "E2b-Sandbox-Port": str(JUPYTER_PORT),
-            }
-            if self.traffic_access_token:
-                headers["E2B-Traffic-Access-Token"] = self.traffic_access_token
+            headers = self._request_headers()
 
             response = await self._client.post(
                 f"{self._jupyter_url}/contexts",
@@ -325,13 +323,7 @@ class AsyncSandbox(BaseAsyncSandbox):
         context_id = context.id if isinstance(context, Context) else context
 
         try:
-            headers = {
-                "Content-Type": "application/json",
-                "E2b-Sandbox-Id": self.sandbox_id,
-                "E2b-Sandbox-Port": str(JUPYTER_PORT),
-            }
-            if self.traffic_access_token:
-                headers["E2B-Traffic-Access-Token"] = self.traffic_access_token
+            headers = self._request_headers()
 
             response = await self._client.delete(
                 f"{self._jupyter_url}/contexts/{context_id}",
@@ -355,13 +347,7 @@ class AsyncSandbox(BaseAsyncSandbox):
         :return: List of contexts.
         """
         try:
-            headers = {
-                "Content-Type": "application/json",
-                "E2b-Sandbox-Id": self.sandbox_id,
-                "E2b-Sandbox-Port": str(JUPYTER_PORT),
-            }
-            if self.traffic_access_token:
-                headers["E2B-Traffic-Access-Token"] = self.traffic_access_token
+            headers = self._request_headers()
 
             response = await self._client.get(
                 f"{self._jupyter_url}/contexts",
@@ -394,13 +380,7 @@ class AsyncSandbox(BaseAsyncSandbox):
         """
         context_id = context.id if isinstance(context, Context) else context
         try:
-            headers = {
-                "Content-Type": "application/json",
-                "E2b-Sandbox-Id": self.sandbox_id,
-                "E2b-Sandbox-Port": str(JUPYTER_PORT),
-            }
-            if self.traffic_access_token:
-                headers["E2B-Traffic-Access-Token"] = self.traffic_access_token
+            headers = self._request_headers()
 
             response = await self._client.post(
                 f"{self._jupyter_url}/contexts/{context_id}/restart",
