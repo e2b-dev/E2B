@@ -875,7 +875,16 @@ export interface SandboxOpts extends ConnectionOpts {
    * `maxMemoryMB`, in steps of 128 MiB. Templates without a `maxMemoryMB`
    * accept only their own `memoryMB`.
    *
-   * @default the template's `memoryMB`
+   * When creating from a snapshot, a size below the one the snapshot records,
+   * down to the memory of the template it was taken from, is accepted only
+   * where the deployment allows starting with less memory; otherwise the API
+   * refuses it. A sandbox created from a full snapshot starts at the recorded
+   * size, which must fit your team's limit, then gives memory back best
+   * effort: it can keep more memory than asked for, never less. One created
+   * from a filesystem-only snapshot starts at the size asked for. `getInfo()`
+   * reports the size the sandbox runs with.
+   *
+   * @default the template's `memoryMB`, or the size a snapshot records
    */
   memoryMB?: number
 
@@ -982,9 +991,13 @@ export type SandboxOnResumeOptions = {
    */
   action?: SandboxOnResume
   /**
-   * Memory in MiB to resume with. At least the size the sandbox was paused
-   * with and at most the template's `maxMemoryMB`, in steps of 128 MiB above
-   * its `memoryMB`.
+   * Memory in MiB to resume with, from the template's `memoryMB` up to its
+   * `maxMemoryMB`, in steps of 128 MiB. A size below the one the sandbox was
+   * paused with is accepted only where the deployment allows resuming with
+   * less memory; otherwise the API refuses it. A restore gives memory back
+   * best effort: the sandbox can keep more memory than asked for, never
+   * less. A reboot starts at the size asked for. `getInfo()` reports the
+   * size the sandbox runs with.
    *
    * @default the size the sandbox was paused with
    */
