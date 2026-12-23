@@ -156,15 +156,6 @@ export function readDockerignore(contextPath: string): string[] {
     .filter((line) => line)
 }
 
-/**
- * Normalize path separators to forward slashes for glob patterns (glob expects / even on Windows)
- * @param path - The path to normalize
- * @returns The normalized path
- */
-function normalizePath(path: string): string {
-  return path.replace(/\\/g, '/')
-}
-
 function normalizeIgnorePattern(pattern: string, contextPath: string): string {
   let trimmed = pattern.trim()
   const negated = trimmed.startsWith('!')
@@ -240,7 +231,7 @@ export async function getAllFilesInPath(
   ignorePatterns: string[],
   includeDirectories: boolean = true
 ) {
-  const { glob } = await dynamicImport<typeof import('glob')>('glob')
+  const { glob, escape } = await dynamicImport<typeof import('glob')>('glob')
   const files = new Map<string, Path>()
   const ignore = createIgnoreMatcher(ignorePatterns, contextPath)
 
@@ -285,11 +276,12 @@ export async function getAllFilesInPath(
       if (includeDirectories) {
         files.set(file.fullpath(), file)
       }
-      const dirPattern = normalizePath(
-        // When the matched directory is '.', `file.relative()` can be an empty string.
-        // In that case, we want to match all files under the current directory instead of
-        // creating an absolute glob like '/**/*' which would traverse the entire filesystem.
-        path.join(file.relative() || '.', '**/*')
+      // The matched directory is a literal path, so escape glob characters in
+      // its name (e.g. `[id]`). For the context root the relative path is empty
+      // and the pattern is '**/*'.
+      const dirPattern = path.posix.join(
+        escape(file.relativePosix(), { magicalBraces: true }),
+        '**/*'
       )
       const dirFiles = await glob(dirPattern, {
         ignore,
