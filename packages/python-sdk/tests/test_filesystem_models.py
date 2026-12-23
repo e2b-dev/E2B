@@ -335,3 +335,101 @@ async def test_async_readers_are_not_file_like():
 
     with pytest.raises(InvalidArgumentException, match="AsyncSandbox"):
         to_upload_body(AsyncReader())  # ty: ignore[invalid-argument-type]
+
+
+class _FakeUploadResponse:
+    status_code = 200
+    is_success = True
+    headers = {}
+
+    def json(self):
+        return [{"name": "note.txt", "type": "file", "path": "/note.txt"}]
+
+
+class _FakeConnectionConfig:
+    # Mirrors ConnectionConfig.get_request_timeout with a 60s default.
+    def get_request_timeout(self, request_timeout=None):
+        if request_timeout == 0:
+            return None
+        return 60 if request_timeout is None else request_timeout
+
+
+def _fake_filesystem(cls, captured):
+    from e2b.envd.versions import Version
+
+    fs = object.__new__(cls)
+    fs._envd_version = Version("0.6.7")
+    fs._connection_config = _FakeConnectionConfig()
+
+    class _Api:
+        def post(self, route, **kwargs):
+            captured.append(kwargs["timeout"])
+            return _FakeUploadResponse()
+
+
+    fs._envd_api = _Api()
+    return fs
+
+
+@pytest.mark.parametrize(
+    "data,request_timeout,expected",
+    [
+        # An explicit timeout bounds a streamed upload, like a buffered one.
+        (io.BytesIO(b"data"), 0.1, 0.1),
+        (b"data", 0.1, 0.1),
+        # Without an explicit timeout a streamed upload has no deadline,
+        # while a buffered upload keeps the default.
+        (io.BytesIO(b"data"), None, None),
+        (b"data", None, 60),
+        # 0 disables the timeout for both.
+        (io.BytesIO(b"data"), 0, None),
+        (b"data", 0, None),
+    ],
+)
+def test_sync_write_timeout_for_streamed_and_buffered_uploads(
+    data, request_timeout, expected
+):
+    from e2b.sandbox_sync.filesystem.filesystem import Filesystem
+
+    captured = []
+    fs = _fake_filesystem(Filesystem, captured)
+    fs.write(
+        "/note.txt",
+        data,
+        request_timeout=request_timeout,
+        use_octet_stream=True,
+    )
+    assert captured == [expected]
+
+
+@pytest.mark.parametrize(
+    "data,request_timeout,expected",
+    [
+        (io.BytesIO(b"data"), 0.1, 0.1),
+        (b"data", 0.1, 0.1),
+        (io.BytesIO(b"data"), None, None),
+        (b"data", None, 60),
+        (io.BytesIO(b"data"), 0, None),
+        (b"data", 0, None),
+    ],
+)
+async def test_async_write_timeout_for_streamed_and_buffered_uploads(
+    data, request_timeout, expected
+):
+    from e2b.sandbox_async.filesystem.filesystem import Filesystem
+
+    captured = []
+    fs = _fake_filesystem(Filesystem, captured)
+
+    async def post(route, **kwargs):
+        captured.append(kwargs["timeout"])
+        return _FakeUploadResponse()
+
+    fs._envd_api.post = post
+    await fs.write(
+        "/note.txt",
+        data,
+        request_timeout=request_timeout,
+        use_octet_stream=True,
+    )
+    assert captured == [expected]
