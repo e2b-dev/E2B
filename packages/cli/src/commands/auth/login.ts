@@ -1,4 +1,5 @@
 import * as commander from '@commander-js/extra-typings'
+import * as crypto from 'crypto'
 import * as http from 'http'
 import type { AddressInfo } from 'net'
 import { once } from 'events'
@@ -112,33 +113,56 @@ interface SignInWithBrowserResponse {
   clientId: string
 }
 
-async function signInWithBrowser(): Promise<SignInWithBrowserResponse> {
+export async function signInWithBrowser(): Promise<SignInWithBrowserResponse> {
   const server = http.createServer()
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const { port } = server.address() as AddressInfo
+  const state = crypto.randomBytes(32).toString('base64url')
+  const callbackPath = `/callback/${state}`
   const loginUrl = new URL(CLI_AUTH_URL)
-  loginUrl.searchParams.set('next', `http://localhost:${port}`)
+  loginUrl.searchParams.set('next', `http://127.0.0.1:${port}${callbackPath}`)
   loginUrl.searchParams.set('cliVersion', pkg.version)
 
   return new Promise((resolve, reject) => {
-    server.once('request', (req, res) => {
+    let settled = false
+    const finish = (complete: () => void) => {
+      if (settled) return
+      settled = true
+      server.off('request', handleRequest)
+      server.close()
+      complete()
+    }
+
+    const handleRequest: http.RequestListener = (req, res) => {
+      const requestUrl = new URL(req.url || '/', `http://127.0.0.1:${port}`)
+      if (req.method !== 'GET' || requestUrl.pathname !== callbackPath) {
+        res.statusCode = 404
+        res.setHeader('connection', 'close')
+        res.end('Not found')
+        return
+      }
+
       // Close the HTTP connection to prevent `server.close()` from hanging
       res.setHeader('connection', 'close')
       const followUpUrl = new URL(CLI_AUTH_URL)
-      const searchParams = new URL(req.url || '/', 'http://localhost')
-        .searchParams
       const searchParamsObj = Object.fromEntries(
-        searchParams.entries()
+        requestUrl.searchParams.entries()
       ) as unknown as SignInWithBrowserResponse & {
         error?: string
       }
       const { error } = searchParamsObj
       if (error) {
-        reject(new Error(error))
         followUpUrl.searchParams.set('state', 'error')
         followUpUrl.searchParams.set('error', error)
-      } else if (
+        res.statusCode = 302
+        res.setHeader('location', followUpUrl.href)
+        res.end()
+        finish(() => reject(new Error(error)))
+        return
+      }
+
+      if (
         !searchParamsObj.email ||
         !searchParamsObj.accessToken ||
         !searchParamsObj.refreshToken ||
@@ -146,22 +170,25 @@ async function signInWithBrowser(): Promise<SignInWithBrowserResponse> {
         !searchParamsObj.revokeEndpoint ||
         !searchParamsObj.clientId
       ) {
-        reject(new Error('Incomplete login response from server'))
+        const message = 'Incomplete login response from server'
         followUpUrl.searchParams.set('state', 'error')
-        followUpUrl.searchParams.set(
-          'error',
-          'Incomplete login response from server'
-        )
-      } else {
-        resolve(searchParamsObj)
-        followUpUrl.searchParams.set('state', 'success')
-        followUpUrl.searchParams.set('email', searchParamsObj.email!)
+        followUpUrl.searchParams.set('error', message)
+        res.statusCode = 302
+        res.setHeader('location', followUpUrl.href)
+        res.end()
+        finish(() => reject(new Error(message)))
+        return
       }
 
+      followUpUrl.searchParams.set('state', 'success')
+      followUpUrl.searchParams.set('email', searchParamsObj.email)
       res.statusCode = 302
       res.setHeader('location', followUpUrl.href)
       res.end()
-    })
+      finish(() => resolve(searchParamsObj))
+    }
+
+    server.on('request', handleRequest)
 
     let manualUrlPrinted = false
     const printManualUrl = () => {
