@@ -94,9 +94,8 @@ export const execCommand = new commander.Command('exec')
         process.exit(0)
       }
 
-      const exitCode = await runCommand(sandbox, command, opts, canPipeStdin)
-
-      process.exit(exitCode)
+      // A forced exit can discard stdout and stderr still queued for a pipe.
+      process.exitCode = await runCommand(sandbox, command, opts, canPipeStdin)
     } catch (err: any) {
       console.error(err)
       process.exit(1)
