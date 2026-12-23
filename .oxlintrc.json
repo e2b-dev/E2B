@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/*.gen.ts"],
+  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/*.gen.ts", "**/src/api/fern/**"],
   "rules": {
     "no-unused-vars": ["error", { "caughtErrors": "none" }],
     "typescript/no-explicit-any": "off",
