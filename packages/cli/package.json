@@ -50,7 +50,7 @@
     "check-deps": "knip"
   },
   "devDependencies": {
-    "@redocly/cli": "2.87.0",
+    "@redocly/cli": "2.91.0",
     "@types/node": "catalog:",
     "@types/npmcli__package-json": "^4.0.4",
     "@types/proper-lockfile": "^4.1.4",
@@ -60,7 +60,7 @@
     "knip": "^5.88.1",
     "openapi-typescript": "^7.13.0",
     "tsdown": "catalog:",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
@@ -74,7 +74,7 @@
     "e2b": "dist/index.js"
   },
   "dependencies": {
-    "@clack/prompts": "^1.8.1",
+    "@clack/prompts": "^1.9.0",
     "@commander-js/extra-typings": "~15.1.0",
     "@iarna/toml": "^2.2.5",
     "@npmcli/package-json": "^7.0.5",
@@ -84,12 +84,12 @@
     "commander": "~15.1.0",
     "e2b": "workspace:^",
     "handlebars": "^4.7.10",
-    "jose": "^6.3.0",
+    "jose": "^6.3.1",
     "openapi-fetch": "^0.17.0",
     "proper-lockfile": "^4.1.2",
     "simple-update-notifier": "^2.0.0",
     "simple-wcswidth": "^1.1.2",
-    "ws": "^8.23.1",
+    "ws": "^8.23.2",
     "zod": "^4.6.7"
   },
   "engines": {
