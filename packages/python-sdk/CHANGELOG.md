@@ -1,5 +1,13 @@
 # @e2b/python-sdk
 
+## 2.68.1
+
+### Patch Changes
+
+- 9012acf: Drop the `packaging` dependency: envd version checks use a small built-in `Version`.
+- 3740c66: Drop the `wcmatch` dependency: template file globbing uses the `.dockerignore` pattern matcher. A `copy` source matching an ignored directory now still picks up paths a `!` pattern re-includes under it.
+- 75a7d66: Upgrade `connectrpc` to v0.14.0 and `protobuf-py` to v0.7.0, and regenerate envd Connect stubs.
+
 ## 2.68.0
 
 ### Minor Changes
