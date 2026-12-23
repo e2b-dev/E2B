@@ -294,6 +294,43 @@ test('custom user agent is preserved without integration', () => {
   assert.equal(config.headers?.['User-Agent'], 'my-app/1.0')
 })
 
+test('custom user agent is case-insensitive and normalized', () => {
+  const config = new ConnectionConfig({
+    apiHeaders: { 'user-agent': 'my-app/1.0' },
+  })
+
+  assert.equal(config.headers?.['User-Agent'], 'my-app/1.0')
+  assert.deepEqual(
+    Object.keys(config.headers ?? {}).filter(
+      (name) => name.toLowerCase() === 'user-agent'
+    ),
+    ['User-Agent']
+  )
+})
+
+test('apiHeaders user agent wins over headers regardless of casing', () => {
+  for (const options of [
+    {
+      headers: { 'User-Agent': 'from-headers/1.0' },
+      apiHeaders: { 'user-agent': 'from-api-headers/1.0' },
+    },
+    {
+      headers: { 'user-agent': 'from-headers/1.0' },
+      apiHeaders: { 'User-Agent': 'from-api-headers/1.0' },
+    },
+  ]) {
+    const config = new ConnectionConfig(options)
+
+    assert.equal(config.headers?.['User-Agent'], 'from-api-headers/1.0')
+    assert.equal(
+      Object.keys(config.headers ?? {}).filter(
+        (name) => name.toLowerCase() === 'user-agent'
+      ).length,
+      1
+    )
+  }
+})
+
 test('custom user agent wins over integration', () => {
   ConnectionConfig.setIntegration('testing/version')
 
