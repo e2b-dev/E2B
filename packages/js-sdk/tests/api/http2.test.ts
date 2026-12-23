@@ -192,6 +192,46 @@ test('caches API fetchers per proxy and HTTP version', async () => {
   }
 })
 
+test.skipIf(runtime !== 'node')(
+  'caches API fetchers per environment proxy setting when no explicit proxy is given',
+  async () => {
+    const prevHttps = process.env.HTTPS_PROXY
+    const prevLowerHttps = process.env.https_proxy
+    const prevHttp = process.env.HTTP_PROXY
+    const prevLowerHttp = process.env.http_proxy
+    delete process.env.HTTPS_PROXY
+    delete process.env.https_proxy
+    delete process.env.HTTP_PROXY
+    delete process.env.http_proxy
+
+    try {
+      const { createApiFetch } = await import('../../src/api/http2')
+
+      const direct = createApiFetch()
+      expect(createApiFetch()).toBe(direct)
+
+      process.env.HTTPS_PROXY = 'http://127.0.0.1:8080'
+      const envProxyA = createApiFetch()
+      expect(envProxyA).not.toBe(direct)
+      expect(createApiFetch()).toBe(envProxyA)
+
+      process.env.HTTPS_PROXY = 'http://127.0.0.1:9090'
+      const envProxyB = createApiFetch()
+      expect(envProxyB).not.toBe(envProxyA)
+      expect(envProxyB).not.toBe(direct)
+    } finally {
+      if (prevHttps === undefined) delete process.env.HTTPS_PROXY
+      else process.env.HTTPS_PROXY = prevHttps
+      if (prevLowerHttps === undefined) delete process.env.https_proxy
+      else process.env.https_proxy = prevLowerHttps
+      if (prevHttp === undefined) delete process.env.HTTP_PROXY
+      else process.env.HTTP_PROXY = prevHttp
+      if (prevLowerHttp === undefined) delete process.env.http_proxy
+      else process.env.http_proxy = prevLowerHttp
+    }
+  }
+)
+
 test('getApiConnectionLimit throws on a malformed env value', async () => {
   process.env.E2B_API_CONNECTIONS = 'not-a-number'
 
