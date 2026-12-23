@@ -52,7 +52,27 @@ const originalRawModeDescriptor = Object.getOwnPropertyDescriptor(
   process.stdin,
   'setRawMode'
 )
+const originalStdinIsTTYDescriptor = Object.getOwnPropertyDescriptor(
+  process.stdin,
+  'isTTY'
+)
+const originalStdoutIsTTYDescriptor = Object.getOwnPropertyDescriptor(
+  process.stdout,
+  'isTTY'
+)
 let setRawModeMock = vi.fn()
+
+function restoreDescriptor(
+  target: object,
+  property: string,
+  descriptor: PropertyDescriptor | undefined
+) {
+  if (descriptor) {
+    Object.defineProperty(target, property, descriptor)
+  } else {
+    Reflect.deleteProperty(target, property)
+  }
+}
 
 beforeEach(() => {
   setRawModeMock = vi.fn()
@@ -61,20 +81,24 @@ beforeEach(() => {
     writable: true,
     value: setRawModeMock,
   })
+  Object.defineProperty(process.stdin, 'isTTY', {
+    configurable: true,
+    writable: true,
+    value: true,
+  })
+  Object.defineProperty(process.stdout, 'isTTY', {
+    configurable: true,
+    writable: true,
+    value: true,
+  })
   vi.spyOn(process.stdout, 'write').mockImplementation((() => true) as never)
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
-  if (originalRawModeDescriptor) {
-    Object.defineProperty(
-      process.stdin,
-      'setRawMode',
-      originalRawModeDescriptor
-    )
-  } else {
-    Reflect.deleteProperty(process.stdin, 'setRawMode')
-  }
+  restoreDescriptor(process.stdin, 'setRawMode', originalRawModeDescriptor)
+  restoreDescriptor(process.stdin, 'isTTY', originalStdinIsTTYDescriptor)
+  restoreDescriptor(process.stdout, 'isTTY', originalStdoutIsTTYDescriptor)
 })
 
 describe('spawnConnectedTerminal input stream', () => {
@@ -182,5 +206,60 @@ describe('spawnConnectedTerminal input stream', () => {
     expect(process.stdout.listenerCount('resize')).toBe(resizeListeners)
     expect(handle.close).toHaveBeenCalledOnce()
     expect(setRawModeMock).toHaveBeenCalledWith(false)
+  })
+
+  test('rejects non-interactive terminals before changing raw mode', async () => {
+    Object.defineProperty(process.stdin, 'isTTY', {
+      configurable: true,
+      writable: true,
+      value: false,
+    })
+    const { sandbox } = createSandbox([createInputHandle()])
+
+    await expect(spawnConnectedTerminal(sandbox)).rejects.toThrow(
+      'interactive terminal'
+    )
+    expect(setRawModeMock).not.toHaveBeenCalled()
+    expect(sandbox.pty.create).not.toHaveBeenCalled()
+  })
+
+  test('restores raw mode when creating the terminal session fails', async () => {
+    const { sandbox } = createSandbox([createInputHandle()])
+    vi.mocked(sandbox.pty.create).mockRejectedValueOnce(
+      new Error('sandbox is paused')
+    )
+
+    await expect(spawnConnectedTerminal(sandbox)).rejects.toThrow(
+      'sandbox is paused'
+    )
+    expect(setRawModeMock).toHaveBeenNthCalledWith(1, true)
+    expect(setRawModeMock).toHaveBeenLastCalledWith(false)
+  })
+
+  test('reports resize failures and still cleans up when the session ends', async () => {
+    const handle = createInputHandle()
+    const { sandbox, wait } = createSandbox([handle])
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(sandbox.pty.resize).mockRejectedValueOnce(
+      new Error('resize failed')
+    )
+    const terminal = spawnConnectedTerminal(sandbox)
+
+    try {
+      await flush()
+      process.stdout.emit('resize')
+      await flush()
+
+      expect(consoleError).toHaveBeenCalledWith(
+        'Error resizing terminal:',
+        expect.any(Error)
+      )
+    } finally {
+      wait.resolve()
+      await terminal
+    }
+
+    expect(handle.close).toHaveBeenCalledOnce()
+    expect(setRawModeMock).toHaveBeenLastCalledWith(false)
   })
 })
