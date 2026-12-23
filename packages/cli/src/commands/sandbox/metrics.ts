@@ -115,7 +115,7 @@ function printMetric(timestamp: Date, line: string, format: Format) {
         asBold('CPU') +
         `: ${metric.cpuUsedPct.toString().padStart(5)}% / ${metric.cpuCount
           .toString()
-          .padStart(2)} Core${multipleCores && 's'} | ` +
+          .padStart(2)} Core${multipleCores ? 's' : ''} | ` +
         asBold('Memory') +
         `: ${toMB(metric.memUsed).toFixed(0).padStart(5)} / ${toMB(
           metric.memTotal
