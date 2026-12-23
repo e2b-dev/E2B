@@ -139,6 +139,8 @@ def wait_for_timeout(timeout: int):
     ```
     """
     # convert to seconds, but ensure minimum of 1 second
-    seconds = max(1, timeout // 1000)
+    seconds = max(1, timeout / 1000)
+    if isinstance(seconds, float) and seconds.is_integer():
+        seconds = int(seconds)
     cmd = f"sleep {seconds}"
     return ReadyCmd(cmd)
