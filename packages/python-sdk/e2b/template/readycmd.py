@@ -1,3 +1,4 @@
+import re
 import shlex
 
 
@@ -73,7 +74,9 @@ def wait_for_process(process_name: str):
 
     Uses `pgrep` to check if a process exists.
 
-    :param process_name: Name of the process to wait for
+    :param process_name: Name of the process to wait for. A plain name longer than 15 characters
+        is matched by its first 15, the part of the name Linux keeps. A name with regex characters
+        is passed to `pgrep` as is.
 
     :return: ReadyCmd that checks for the process
 
@@ -88,7 +91,13 @@ def wait_for_process(process_name: str):
     )
     ```
     """
-    cmd = f"pgrep {shlex.quote(process_name)} > /dev/null"
+    # pgrep matches against the kernel's process name, which Linux cuts to 15
+    # bytes, so a longer plain name never matches. A regex is passed as is. The
+    # dots of a cut name are escaped, so they do not match any character.
+    pattern = process_name
+    if len(pattern) > 15 and not re.search(r"[\\^$*+?()\[\]{}|]", pattern):
+        pattern = pattern[:15].replace(".", "\\.")
+    cmd = f"pgrep {shlex.quote(pattern)} > /dev/null"
     return ReadyCmd(cmd)
 
 

@@ -32,6 +32,23 @@ describe('readycmd', () => {
     expect(cmd).toBe("pgrep 'my daemon' > /dev/null")
   })
 
+  test('waitForProcess matches a long name by its first 15 characters', () => {
+    expect(waitForProcess('my-background-worker').getCmd()).toBe(
+      'pgrep my-background-w > /dev/null'
+    )
+    expect(waitForProcess('my-background-w').getCmd()).toBe(
+      'pgrep my-background-w > /dev/null'
+    )
+    expect(waitForProcess('my.background.worker').getCmd()).toBe(
+      "pgrep 'my\\.background\\.w' > /dev/null"
+    )
+  })
+
+  test('waitForProcess passes a long regex as is', () => {
+    const cmd = waitForProcess('^(nginx|postgres)$').getCmd()
+    expect(cmd).toBe("pgrep '^(nginx|postgres)$' > /dev/null")
+  })
+
   test('waitForFile quotes the filename', () => {
     const cmd = waitForFile('/tmp/ready file').getCmd()
     expect(cmd).toBe("[ -f '/tmp/ready file' ]")
