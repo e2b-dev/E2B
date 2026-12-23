@@ -1,4 +1,4 @@
-import fs from 'node:fs'
+import type fsType from 'node:fs'
 import { shellQuote } from '../utils'
 import { CopyItem } from './types'
 import { ReadyCmd, waitForTimeout } from './readycmd'
@@ -693,17 +693,46 @@ class DockerfileConverter {
   }
 }
 
+function getNodeFsSync(): typeof fsType | undefined {
+  const proc = globalThis.process as
+    { getBuiltinModule?: (id: string) => unknown } | undefined
+  return proc?.getBuiltinModule?.('node:fs') as typeof fsType | undefined
+}
+
 function readDockerfile(dockerfileContentOrPath: string): string {
-  try {
-    if (
-      fs.existsSync(dockerfileContentOrPath) &&
-      fs.statSync(dockerfileContentOrPath).isFile()
-    ) {
-      return fs.readFileSync(dockerfileContentOrPath, 'utf-8')
+  const fs = getNodeFsSync()
+  if (fs) {
+    try {
+      if (
+        fs.existsSync(dockerfileContentOrPath) &&
+        fs.statSync(dockerfileContentOrPath).isFile()
+      ) {
+        return fs.readFileSync(dockerfileContentOrPath, 'utf-8')
+      }
+    } catch {
+      // If there's any error checking the file, treat as content
     }
-  } catch {
-    // If there's any error checking the file, treat as content
+    return dockerfileContentOrPath
   }
+
+  const deno = (
+    globalThis as {
+      Deno?: {
+        statSync?: (path: string) => { isFile?: boolean }
+        readTextFileSync?: (path: string) => string
+      }
+    }
+  ).Deno
+  if (deno?.statSync && deno?.readTextFileSync) {
+    try {
+      if (deno.statSync(dockerfileContentOrPath).isFile) {
+        return deno.readTextFileSync(dockerfileContentOrPath)
+      }
+    } catch {
+      // If there's any error checking the file, treat as content
+    }
+  }
+
   return dockerfileContentOrPath
 }
 

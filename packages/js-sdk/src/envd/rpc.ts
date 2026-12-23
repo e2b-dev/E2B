@@ -1,6 +1,5 @@
 import { Client, Code, ConnectError } from '@connectrpc/connect'
 import { codeFromString } from '@connectrpc/connect/protocol-connect'
-import { runtime } from '../utils'
 
 import { compareVersions } from '../version'
 import { defaultUsername } from '../connectionConfig'
@@ -279,16 +278,12 @@ export async function killProcess(
 }
 
 function encode64(value: string): string {
-  switch (runtime) {
-    case 'deno':
-      return btoa(value)
-    case 'node':
-      return Buffer.from(value).toString('base64')
-    case 'bun':
-      return Buffer.from(value).toString('base64')
-    default:
-      return btoa(value)
+  const bytes = new TextEncoder().encode(value)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i])
   }
+  return btoa(binary)
 }
 
 export function authenticationHeader(

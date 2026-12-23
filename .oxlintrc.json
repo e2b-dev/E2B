@@ -6,5 +6,24 @@
     "typescript/no-explicit-any": "off",
     "typescript/ban-ts-comment": "off",
     "unicorn/no-useless-fallback-in-spread": "off"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["packages/js-sdk/src/**/*.ts"],
+      "rules": {
+        "typescript/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["node:*"],
+                "allowTypeImports": true,
+                "message": "Static node:* imports break non-Node runtimes (Cloudflare Workers without nodejs_compat, browsers, WASM). Load Node builtins lazily via src/template/localFiles.ts or use pure-JS helpers."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }
