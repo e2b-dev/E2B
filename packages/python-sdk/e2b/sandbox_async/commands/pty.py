@@ -197,12 +197,14 @@ class Pty:
                 on_pty=on_data,
                 check_health=self._check_health,
             )
-        except Exception as e:
+        except BaseException as e:
             try:
                 await events.aclose()
             except Exception:
                 pass
-            raise await ahandle_rpc_exception_with_health(e, self._check_health)
+            if isinstance(e, Exception):
+                raise await ahandle_rpc_exception_with_health(e, self._check_health)
+            raise
 
     async def connect(
         self,
@@ -246,12 +248,14 @@ class Pty:
                 on_pty=on_data,
                 check_health=self._check_health,
             )
-        except Exception as e:
+        except BaseException as e:
             try:
                 await events.aclose()
             except Exception:
                 pass
-            raise await ahandle_rpc_exception_with_health(e, self._check_health)
+            if isinstance(e, Exception):
+                raise await ahandle_rpc_exception_with_health(e, self._check_health)
+            raise
 
     async def resize(
         self,
