@@ -325,3 +325,27 @@ def test_the_error_names_the_field_the_caller_wrote(
         )
 
     assert str(excinfo.value).startswith(f"{expected_field} must be one of")
+
+
+def test_create_rejects_unknown_lifecycle_keys(monkeypatch, test_api_key):
+    request = Mock(return_value=_created_sandbox())
+    monkeypatch.setattr(post_v2_sandboxes, "sync_detailed", request)
+
+    with pytest.raises(InvalidArgumentException, match="onTimeout"):
+        Sandbox.create(
+            api_key=test_api_key, lifecycle=cast(Any, {"onTimeout": "pause"})
+        )
+
+    request.assert_not_called()
+
+
+async def test_async_create_rejects_unknown_lifecycle_keys(monkeypatch, test_api_key):
+    request = AsyncMock(return_value=_created_sandbox())
+    monkeypatch.setattr(post_v2_sandboxes, "asyncio_detailed", request)
+
+    with pytest.raises(InvalidArgumentException, match="onTimeout"):
+        await AsyncSandbox.create(
+            api_key=test_api_key, lifecycle=cast(Any, {"onTimeout": "pause"})
+        )
+
+    request.assert_not_called()
