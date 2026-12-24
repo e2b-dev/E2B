@@ -374,7 +374,7 @@ class TemplateBuilder:
         if not g:
             args.append("--user")
         if packages:
-            args.extend(packages)
+            args.extend([shlex.quote(p) for p in packages])
         else:
             args.append(".")
 
@@ -412,7 +412,7 @@ class TemplateBuilder:
         if dev:
             args.append("--save-dev")
         if packages:
-            args.extend(packages)
+            args.extend([shlex.quote(p) for p in packages])
 
         return self.run_cmd(" ".join(args), user="root" if g else None)
 
@@ -449,7 +449,7 @@ class TemplateBuilder:
         if dev:
             args.append("--dev")
         if packages:
-            args.extend(packages)
+            args.extend([shlex.quote(p) for p in packages])
 
         return self.run_cmd(" ".join(args), user="root" if g else None)
 
@@ -481,7 +481,7 @@ class TemplateBuilder:
         return self.run_cmd(
             [
                 "apt-get update",
-                f"DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes apt-get install -y {'--no-install-recommends ' if no_install_recommends else ''}{'--fix-missing ' if fix_missing else ''}{' '.join(packages)}",
+                f"DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes apt-get install -y {'--no-install-recommends ' if no_install_recommends else ''}{'--fix-missing ' if fix_missing else ''}{' '.join(shlex.quote(p) for p in packages)}",
             ],
             user="root",
         )
@@ -509,10 +509,9 @@ class TemplateBuilder:
                 "MCP servers can only be added to mcp-gateway template"
             ).with_traceback(stack_trace)
 
-        if isinstance(servers, str):
-            servers = [servers]
-
-        return self.run_cmd(f"mcp-gateway pull {' '.join(servers)}", user="root")
+        servers = [servers] if isinstance(servers, str) else servers
+        quoted_servers = " ".join(shlex.quote(s) for s in servers)
+        return self.run_cmd(f"mcp-gateway pull {quoted_servers}", user="root")
 
     def git_clone(
         self,
