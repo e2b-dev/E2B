@@ -900,7 +900,7 @@ export class TemplateBase
       args.push('--user')
     }
     if (packageList) {
-      args.push(...packageList)
+      args.push(...packageList.map(shellQuote))
     } else {
       args.push('.')
     }
@@ -927,7 +927,7 @@ export class TemplateBase
       args.push('--save-dev')
     }
     if (packageList) {
-      args.push(...packageList)
+      args.push(...packageList.map(shellQuote))
     }
 
     return this.runCmd(args.join(' '), {
@@ -952,7 +952,7 @@ export class TemplateBase
       args.push('--dev')
     }
     if (packageList) {
-      args.push(...packageList)
+      args.push(...packageList.map(shellQuote))
     }
 
     return this.runCmd(args.join(' '), {
@@ -964,13 +964,13 @@ export class TemplateBase
     packages: string | string[],
     options?: { noInstallRecommends?: boolean; fixMissing?: boolean }
   ): TemplateBuilder {
-    const packageList = Array.isArray(packages) ? packages : [packages]
+    const quotedPackages = (Array.isArray(packages) ? packages : [packages])
+      .map(shellQuote)
+      .join(' ')
     return this.runCmd(
       [
         'apt-get update',
-        `DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes apt-get install -y ${options?.noInstallRecommends ? '--no-install-recommends ' : ''}${options?.fixMissing ? '--fix-missing ' : ''}${packageList.join(
-          ' '
-        )}`,
+        `DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes apt-get install -y ${options?.noInstallRecommends ? '--no-install-recommends ' : ''}${options?.fixMissing ? '--fix-missing ' : ''}${quotedPackages}`,
       ],
       { user: 'root' }
     )
@@ -984,10 +984,10 @@ export class TemplateBase
       )
     }
 
-    const serverList = Array.isArray(servers) ? servers : [servers]
-    return this.runCmd(`mcp-gateway pull ${serverList.join(' ')}`, {
-      user: 'root',
-    })
+    const quotedServers = (Array.isArray(servers) ? servers : [servers])
+      .map(shellQuote)
+      .join(' ')
+    return this.runCmd(`mcp-gateway pull ${quotedServers}`, { user: 'root' })
   }
 
   gitClone(
