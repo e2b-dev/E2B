@@ -1,6 +1,15 @@
-import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest'
-import { writeFile, mkdtemp, rm } from 'fs/promises'
-import { join } from 'path'
+import {
+  describe,
+  test,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from 'vitest'
+import { writeFile, mkdir, mkdtemp, rm } from 'fs/promises'
+import { join, posix } from 'path'
 import { tmpdir } from 'os'
 import {
   createServer,
@@ -9,6 +18,7 @@ import {
   type Server,
 } from 'http'
 import { AddressInfo, connect } from 'net'
+import * as tar from 'tar'
 import { InvalidArgumentError, Template } from '../../src'
 import { uploadFile } from '../../src/template/buildApi'
 import { runtime } from '../../src/utils'
@@ -123,6 +133,121 @@ describe('uploadFile transfer encoding', () => {
     )
 
     expect(Number(capturedHeaders['content-length'])).toBe(capturedBodyLength)
+  })
+})
+
+// tar reads an argument that starts with `@` as an archive to take entries from,
+// so copy() used to fail for such paths or pack another archive's contents.
+describe('Template.build uploads top-level paths that start with @', () => {
+  let testDir: string
+  let server: Server
+  let baseUrl: string
+  let uploads: Buffer[] = []
+
+  beforeEach(async () => {
+    testDir = await mkdtemp(join(tmpdir(), 'template-at-paths-test-'))
+    uploads = []
+
+    // Serves both the control-plane API and the presigned upload URL.
+    server = createServer((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', (chunk: Buffer) => chunks.push(chunk))
+      req.on('end', () => {
+        const json = (body: object) => {
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(JSON.stringify(body))
+        }
+        const { pathname } = new URL(req.url ?? '/', baseUrl)
+        const route = `${req.method} ${pathname}`
+
+        if (route === 'POST /v3/templates') {
+          json({
+            templateID: 'tpl-1',
+            buildID: 'bld-1',
+            aliases: ['at-paths-test'],
+            names: ['at-paths-test'],
+            tags: ['default'],
+          })
+        } else if (route.startsWith('GET /templates/tpl-1/files/')) {
+          json({ present: false, url: `${baseUrl}/upload` })
+        } else if (route === 'PUT /upload') {
+          uploads.push(Buffer.concat(chunks))
+          res.writeHead(200)
+          res.end()
+        } else if (route === 'POST /v2/templates/tpl-1/builds/bld-1') {
+          res.writeHead(202)
+          res.end()
+        } else if (route === 'GET /templates/tpl-1/builds/bld-1/status') {
+          json({
+            templateID: 'tpl-1',
+            buildID: 'bld-1',
+            status: 'ready',
+            logs: [],
+            logEntries: [],
+          })
+        } else {
+          res.writeHead(404)
+          res.end()
+        }
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as AddressInfo
+    baseUrl = `http://127.0.0.1:${port}`
+  })
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    await rm(testDir, { recursive: true, force: true })
+  })
+
+  // Builds a template that copies `src` and returns the files in the uploaded archive.
+  async function buildAndReadUpload(src: string) {
+    const template = Template({ fileContextPath: testDir })
+      .fromBaseImage()
+      .copy(src, '/app/')
+
+    await Template.build(template, 'at-paths-test', {
+      apiKey: 'test-key',
+      apiUrl: baseUrl,
+    })
+    expect(uploads).toHaveLength(1)
+
+    const files: Record<string, string> = {}
+    await tar.list({
+      input: uploads[0],
+      onEntry: async (entry) => {
+        if (entry.type === 'File') {
+          files[posix.normalize(entry.path)] = await entry.text()
+        }
+      },
+    })
+    return files
+  }
+
+  test('copies them as files and directories', async () => {
+    await mkdir(join(testDir, '@types'))
+    await writeFile(join(testDir, '@types', 'index.d.ts'), 'types content')
+    await writeFile(join(testDir, '@notes.txt'), 'notes content')
+    await writeFile(join(testDir, 'index.ts'), 'index content')
+
+    expect(await buildAndReadUpload('.')).toEqual({
+      '@types/index.d.ts': 'types content',
+      '@notes.txt': 'notes content',
+      'index.ts': 'index content',
+    })
+  })
+
+  test('does not read them as tar archives', async () => {
+    await writeFile(join(testDir, 'inner.txt'), 'inner content')
+    await tar.create({ file: join(testDir, 'data.tar'), cwd: testDir }, [
+      'inner.txt',
+    ])
+    await writeFile(join(testDir, '@data.tar'), 'requested content')
+
+    expect(await buildAndReadUpload('@data.tar')).toEqual({
+      '@data.tar': 'requested content',
+    })
   })
 })
 

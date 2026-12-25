@@ -170,3 +170,20 @@ class TestTarFileStream:
             # Link should be a symlink
             assert members["link.txt"].issym()
             assert members["link.txt"].linkname == "original.txt"
+
+    def test_should_copy_top_level_paths_that_start_with_at(self, test_dir):
+        """Test that names starting with @ are added as files, not read as archives."""
+        os.makedirs(os.path.join(test_dir, "@types"))
+        with open(os.path.join(test_dir, "@types", "index.d.ts"), "w") as f:
+            f.write("types content")
+        with open(os.path.join(test_dir, "@notes.txt"), "w") as f:
+            f.write("notes content")
+
+        tar_buffer = tar_file_stream(".", test_dir, [], False, True)
+        contents = {
+            os.path.normpath(path).replace(os.sep, "/"): content
+            for path, content in self._extract_tar_contents(tar_buffer).items()
+        }
+
+        assert contents["@types/index.d.ts"] == b"types content"
+        assert contents["@notes.txt"] == b"notes content"

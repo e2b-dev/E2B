@@ -569,7 +569,12 @@ export async function spoolTarArchive(
     true
   )
 
-  const filePaths = allFiles.map((file) => file.relativePosix())
+  // tar reads a path that starts with `@` as an archive to import entries from,
+  // so such paths are prefixed with `./` to be added as files
+  const filePaths = allFiles.map((file) => {
+    const relativePath = file.relativePosix()
+    return relativePath.startsWith('@') ? `./${relativePath}` : relativePath
+  })
 
   const tmpDir = await fs.promises.mkdtemp(
     path.join(os.tmpdir(), 'e2b-template-')
