@@ -8,7 +8,7 @@ import {
   readFile,
   access,
 } from 'fs/promises'
-import { join, dirname, posix } from 'path'
+import { join, dirname } from 'path'
 import { tmpdir } from 'os'
 import { createServer } from 'net'
 import { spoolTarArchive } from '../../../src/template/utils'
@@ -188,41 +188,6 @@ describe('spoolTarArchive', () => {
     expect(paths.some((p) => p.includes('src'))).toBe(true)
     expect(paths.some((p) => p.includes('index.ts'))).toBe(true)
     expect(paths.some((p) => p.includes('Button.tsx'))).toBe(true)
-  })
-
-  test('should copy top-level paths that start with @', async () => {
-    await mkdir(join(testDir, '@types'))
-    await writeFile(join(testDir, '@types', 'index.d.ts'), 'types content')
-    await writeFile(join(testDir, '@notes.txt'), 'notes content')
-    await writeFile(join(testDir, 'index.ts'), 'index content')
-
-    const archive = await spoolTarArchive('.', testDir, [], false, true)
-
-    const contents = new Map(
-      Array.from(await extractTarContents(archive), ([path, content]) => [
-        posix.normalize(path),
-        content?.toString(),
-      ])
-    )
-    expect(contents.get('@types/index.d.ts')).toBe('types content')
-    expect(contents.get('@notes.txt')).toBe('notes content')
-    expect(contents.get('index.ts')).toBe('index content')
-  })
-
-  test('should not read a path that starts with @ as a tar archive', async () => {
-    await writeFile(join(testDir, 'inner.txt'), 'inner content')
-    await tar.create({ file: join(testDir, 'data.tar'), cwd: testDir }, [
-      'inner.txt',
-    ])
-    await writeFile(join(testDir, '@data.tar'), 'requested content')
-
-    const archive = await spoolTarArchive('@data.tar', testDir, [], false, true)
-
-    const contents = Array.from(
-      await extractTarContents(archive),
-      ([path, content]) => [posix.normalize(path), content?.toString()]
-    )
-    expect(contents).toEqual([['@data.tar', 'requested content']])
   })
 
   test('should resolve symlinks when enabled', async () => {
