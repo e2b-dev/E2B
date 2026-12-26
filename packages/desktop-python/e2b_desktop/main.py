@@ -580,8 +580,10 @@ class Sandbox(SandboxBase):
         """
         self.move_mouse(fr[0], fr[1])
         self.mouse_press()
-        self.move_mouse(to[0], to[1])
-        self.mouse_release()
+        try:
+            self.move_mouse(to[0], to[1])
+        finally:
+            self.mouse_release()
 
     def wait(self, ms: int):
         """

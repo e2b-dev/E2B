@@ -110,6 +110,37 @@ def api_server(monkeypatch):
         thread.join()
 
 
+def test_failed_drag_releases_the_mouse(api_server, monkeypatch):
+    from unittest.mock import Mock
+
+    sandbox = E2B(
+        api_key=API_KEY_A, domain=DOMAIN_A, api_url=api_server
+    ).Sandbox.create()
+    failure = RuntimeError("Could not move mouse")
+    run = Mock(side_effect=[None, None, failure, None])
+    monkeypatch.setattr(sandbox.commands, "run", run)
+    with pytest.raises(RuntimeError, match="Could not move mouse"):
+        sandbox.drag((10, 20), (30, 40))
+    assert run.call_args.args[0] == "xdotool mouseup 1"
+
+
+def test_successful_drag_releases_the_mouse(api_server, monkeypatch):
+    from unittest.mock import Mock, call
+
+    sandbox = E2B(
+        api_key=API_KEY_A, domain=DOMAIN_A, api_url=api_server
+    ).Sandbox.create()
+    run = Mock()
+    monkeypatch.setattr(sandbox.commands, "run", run)
+    sandbox.drag((10, 20), (30, 40))
+    assert run.call_args_list == [
+        call("xdotool mousemove 10 20"),
+        call("xdotool mousedown 1"),
+        call("xdotool mousemove 30 40"),
+        call("xdotool mouseup 1"),
+    ]
+
+
 def api_keys() -> List[str]:
     return [headers.get("x-api-key", "") for _, _, headers in _Handler.requests]
 
