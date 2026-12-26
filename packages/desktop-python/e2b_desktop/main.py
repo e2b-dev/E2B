@@ -15,6 +15,7 @@ from typing import (
     Union,
 )
 from uuid import uuid4
+from urllib.parse import urlencode
 
 from e2b import (
     Sandbox as SandboxBase,
@@ -161,17 +162,17 @@ class _VNCServer:
         resize: str = "scale",
         auth_key: Optional[str] = None,
     ) -> str:
-        params = []
+        params = {}
         if auto_connect:
-            params.append("autoconnect=true")
+            params["autoconnect"] = "true"
         if view_only:
-            params.append("view_only=true")
+            params["view_only"] = "true"
         if resize:
-            params.append(f"resize={resize}")
+            params["resize"] = resize
         if auth_key:
-            params.append(f"password={auth_key}")
+            params["password"] = auth_key
         if params:
-            return f"{self._url}?{'&'.join(params)}"
+            return f"{self._url}?{urlencode(params)}"
         return self._url
 
     def get_auth_key(self) -> str:
