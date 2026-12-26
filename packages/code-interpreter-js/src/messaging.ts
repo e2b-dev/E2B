@@ -324,6 +324,7 @@ export class Execution {
       results: this.results,
       logs: this.logs,
       error: this.error,
+      executionCount: this.executionCount,
     }
   }
 }
