@@ -204,7 +204,7 @@ class Result:
             formats.append("pdf")
         if self.latex:
             formats.append("latex")
-        if self.json:
+        if self.json is not None:
             formats.append("json")
         if self.javascript:
             formats.append("javascript")

@@ -3,10 +3,17 @@ import { expect, test } from 'vitest'
 import { SandboxError } from '../src'
 import {
   Execution,
+  Result,
   OutputMessage,
   extractError,
   parseOutput,
 } from '../src/messaging'
+
+test('preserves empty JSON result objects', () => {
+  const result = new Result({ json: {} } as any, false)
+  expect(result.formats()).toContain('json')
+  expect(JSON.parse(JSON.stringify(result)).json).toEqual({})
+})
 
 test('includes the response body in server errors', async () => {
   const error = await extractError(
