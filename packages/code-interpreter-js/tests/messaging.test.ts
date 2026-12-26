@@ -3,10 +3,21 @@ import { expect, test } from 'vitest'
 import { SandboxError } from '../src'
 import {
   Execution,
+  Result,
   OutputMessage,
   extractError,
   parseOutput,
 } from '../src/messaging'
+
+test('saved results identify the main result', () => {
+  const display = new Result({ text: 'display' } as any, false)
+  const main = new Result({ text: '42' } as any, true)
+  const payload = JSON.parse(JSON.stringify(new Execution([display, main])))
+  expect(payload.results.map((result: any) => result.isMainResult)).toEqual([
+    false,
+    true,
+  ])
+})
 
 test('includes the response body in server errors', async () => {
   const error = await extractError(
