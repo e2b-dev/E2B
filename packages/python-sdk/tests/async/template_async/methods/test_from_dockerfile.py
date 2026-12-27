@@ -336,6 +336,34 @@ EOF"""
 
 
 @pytest.mark.skip_debug()
+@pytest.mark.parametrize(
+    "instruction, expected",
+    [
+        ("COPY /package.json /app/", "package.json"),
+        ("ADD /src/ /app/src/", "src/"),
+        ("COPY / /app", "."),
+        ("COPY ../shared /app/shared", "shared"),
+        ("COPY src/../../shared/*.py /app/", "shared/*.py"),
+        ("COPY .. /app", "."),
+        # Sources that stay in the context are passed through as written
+        ("COPY ./src/../lib /app/lib", "./src/../lib"),
+        ("COPY ..config /app/", "..config"),
+    ],
+)
+async def test_from_dockerfile_resolves_copy_sources_from_the_context_root(
+    instruction, expected
+):
+    template = AsyncTemplate().from_dockerfile(f"FROM node:24\n{instruction}")
+
+    copies = [
+        i["args"][0]
+        for i in template._template._instructions
+        if i["type"] == InstructionType.COPY
+    ]
+    assert copies == [expected]
+
+
+@pytest.mark.skip_debug()
 async def test_from_dockerfile_copy_chmod_resolves_arg_and_env_values():
     dockerfile = """FROM node:24
 ARG MODE=440
