@@ -19,6 +19,11 @@ def images_are_equal(img1, img2):
     )  # Returns True if images are equal, False if different
 
 
+def test_drag_moves_cursor_to_destination(sandbox: Sandbox):
+    sandbox.drag((10, 20), (30, 40))
+    assert sandbox.get_cursor_position() == (30, 40)
+
+
 def test_right_click(sandbox: Sandbox):
     # Capture the initial screenshot
     time.sleep(5)  # Wait for UI to load
