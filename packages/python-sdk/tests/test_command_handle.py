@@ -15,6 +15,13 @@ EMOJI = "😀"
 EMOJI_BYTES = EMOJI.encode("utf-8")  # 4 bytes
 
 
+def _start_event() -> process_pb.StartResponse:
+    started = process_pb.ProcessEvent.StartEvent(pid=1)
+    return process_pb.StartResponse(
+        event=process_pb.ProcessEvent(event=Oneof("start", started))
+    )
+
+
 def _stdout_event(data: bytes) -> process_pb.StartResponse:
     return process_pb.StartResponse(
         event=process_pb.ProcessEvent(
@@ -87,18 +94,21 @@ class _AsyncControllableEvents:
         self._closed = True
 
 
-async def test_async_wait_timeout_does_not_cancel_other_waiters():
+async def test_async_wait_timeout_does_not_cancel_other_waiters(monkeypatch):
     started = asyncio.Event()
     finish = asyncio.Event()
 
-    async def events():
+    async def start(self, request, **kwargs):
+        yield _start_event()
         yield _stdout_event(b"before ")
         started.set()
         await finish.wait()
         yield _stdout_event(b"after")
         yield _end_event()
 
-    handle = AsyncCommandHandle(pid=1, handle_kill=_kill, events=events())
+    monkeypatch.setattr(process_connect.ProcessClient, "start", start)
+    sandbox = await AsyncSandbox.create(debug=True)
+    handle = await sandbox.commands.run("echo test", background=True)
     other_waiter = asyncio.create_task(handle.wait())
     await started.wait()
 
@@ -119,10 +129,7 @@ async def test_cancelling_foreground_run_closes_output_stream(monkeypatch):
     finish = asyncio.Event()
 
     async def start(self, request, **kwargs):
-        started = process_pb.ProcessEvent.StartEvent(pid=1)
-        yield process_pb.StartResponse(
-            event=process_pb.ProcessEvent(event=Oneof("start", started))
-        )
+        yield _start_event()
         try:
             reading.set()
             await finish.wait()
