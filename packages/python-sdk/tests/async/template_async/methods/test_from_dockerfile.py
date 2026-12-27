@@ -357,6 +357,32 @@ COPY --chmod=${UNSET:-755} c /c"""
 
 
 @pytest.mark.skip_debug()
+async def test_from_dockerfile_resolves_arg_and_env_values_in_copy_sources():
+    dockerfile = """FROM node:24
+ARG JAR=target/*.jar
+ENV DIR=src
+COPY ${JAR} /app.jar
+COPY $DIR/a "${DIR}/b c" $DIR/
+ADD ${UNSET:-lib}/ /lib/
+COPY \\$DIR /literal"""
+
+    template = AsyncTemplate().from_dockerfile(dockerfile)
+    copies = [
+        i["args"][:2]
+        for i in _instructions(template)
+        if i["type"] == InstructionType.COPY
+    ]
+
+    assert copies == [
+        ["target/*.jar", "/app.jar"],
+        ["src/a", "$DIR/"],
+        ["src/b c", "$DIR/"],
+        ["lib/", "/lib/"],
+        ["$DIR", "/literal"],
+    ]
+
+
+@pytest.mark.skip_debug()
 async def test_from_dockerfile_copy_heredoc_with_shell_unsafe_name():
     dockerfile = """FROM node:24
 COPY <<FOO;BAR /etc/
