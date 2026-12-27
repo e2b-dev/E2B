@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { shellQuote } from '../utils'
 import { CopyItem } from './types'
 import { ReadyCmd, waitForTimeout } from './readycmd'
@@ -209,6 +210,19 @@ function expandableHeredocBody(content: string, line: number): string {
   }
 
   return scan()
+}
+
+/**
+ * Resolve a `COPY` / `ADD` source from the root of the build context, like
+ * Docker: a leading slash means the context root, and `..` can't leave it.
+ */
+function contextRelativePath(src: string): string {
+  const normalized = path.posix.normalize(src)
+  const leavesContext = normalized === '..' || normalized.startsWith('../')
+  if (!src.startsWith('/') && !leavesContext) {
+    return src
+  }
+  return path.posix.normalize(`/${src}`).slice(1) || '.'
 }
 
 function shellJoin(words: string[]): string {
@@ -560,7 +574,7 @@ class DockerfileConverter {
           instruction.startLine
         )
       }
-      this.templateBuilder.copy(src, dest, { user, mode })
+      this.templateBuilder.copy(contextRelativePath(src), dest, { user, mode })
     }
   }
 
