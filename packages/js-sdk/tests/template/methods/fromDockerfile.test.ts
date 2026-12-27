@@ -466,16 +466,16 @@ ADD \${UNSET:-lib}/ /lib/
 COPY \\$DIR /literal`
 
     const template = Template().fromDockerfile(dockerfile)
-    const copies = instructionsOf(template)
-      .filter((i) => i.type === InstructionType.COPY)
-      .map((i) => i.args.slice(0, 2))
+    const copies = Template.toDockerfile(template)
+      .split('\n')
+      .filter((line) => line.startsWith('COPY '))
 
     assert.deepEqual(copies, [
-      ['target/*.jar', '/app.jar'],
-      ['src/a', '$DIR/'],
-      ['src/b c', '$DIR/'],
-      ['lib/', '/lib/'],
-      ['$DIR', '/literal'],
+      'COPY target/*.jar /app.jar',
+      'COPY src/a $DIR/',
+      'COPY src/b c $DIR/',
+      'COPY lib/ /lib/',
+      'COPY $DIR /literal',
     ])
   }
 )
