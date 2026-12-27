@@ -9,10 +9,16 @@ import {
   parseOutput,
 } from '../src/messaging'
 
-test('preserves empty JSON result objects', () => {
+test('empty JSON result object is available and serializable', () => {
   const result = new Result({ json: {} } as any, false)
   expect(result.formats()).toContain('json')
   expect(JSON.parse(JSON.stringify(result)).json).toEqual({})
+})
+
+test('absent JSON result object is omitted', () => {
+  const result = new Result({} as any, false)
+  expect(result.formats()).not.toContain('json')
+  expect(JSON.parse(JSON.stringify(result))).not.toHaveProperty('json')
 })
 
 test('includes the response body in server errors', async () => {
