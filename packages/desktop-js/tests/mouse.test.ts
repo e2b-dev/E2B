@@ -12,6 +12,11 @@ sandboxTest('cursor position', async ({ sandbox }) => {
   }
 })
 
+sandboxTest('drag moves cursor to destination', async ({ sandbox }) => {
+  await sandbox.drag([10, 20], [30, 40])
+  expect(await sandbox.getCursorPosition()).toEqual({ x: 30, y: 40 })
+})
+
 sandboxTest('mouse move', async ({ sandbox }) => {
   await sandbox.moveMouse(100, 200)
   const pos2 = await sandbox.getCursorPosition()

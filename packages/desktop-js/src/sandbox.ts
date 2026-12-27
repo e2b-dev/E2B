@@ -502,8 +502,11 @@ export class Sandbox extends SandboxBase {
   async drag(from: [number, number], to: [number, number]): Promise<void> {
     await this.moveMouse(...from)
     await this.mousePress()
-    await this.moveMouse(...to)
-    await this.mouseRelease()
+    try {
+      await this.moveMouse(...to)
+    } finally {
+      await this.mouseRelease()
+    }
   }
 
   /**
