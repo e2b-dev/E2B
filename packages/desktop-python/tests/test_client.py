@@ -111,14 +111,15 @@ def api_server(monkeypatch):
 
 
 def test_stream_url_preserves_query_values(api_server):
-    from urllib.parse import parse_qs, urlsplit
+    from urllib.parse import unquote, urlsplit
 
     sandbox = E2B(
         api_key=API_KEY_A, domain=DOMAIN_A, api_url=api_server
     ).Sandbox.create()
     key = "a+b&c=# space"
     url = sandbox.stream.get_url(auth_key=key, resize="scale")
-    assert parse_qs(urlsplit(url).query)["password"] == [key]
+    password = urlsplit(url).query.partition("password=")[2].split("&")[0]
+    assert unquote(password) == key
 
 
 def api_keys() -> List[str]:

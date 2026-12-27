@@ -724,6 +724,8 @@ class VNCServer {
     if (authKey) {
       url.searchParams.set('password', authKey)
     }
+    // noVNC decodes the raw query with decodeURIComponent.
+    url.search = url.search.replace(/\+/g, '%20')
     return url.toString()
   }
 

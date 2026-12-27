@@ -15,7 +15,7 @@ from typing import (
     Union,
 )
 from uuid import uuid4
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from e2b import (
     Sandbox as SandboxBase,
@@ -172,7 +172,7 @@ class _VNCServer:
         if auth_key:
             params["password"] = auth_key
         if params:
-            return f"{self._url}?{urlencode(params)}"
+            return f"{self._url}?{urlencode(params, quote_via=quote)}"
         return self._url
 
     def get_auth_key(self) -> str:
