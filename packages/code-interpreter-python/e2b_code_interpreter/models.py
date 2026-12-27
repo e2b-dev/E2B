@@ -409,6 +409,8 @@ class Execution:
             "logs": self.logs.to_json(),
             "error": self.error.to_json() if self.error else None,
         }
+        if self.execution_count is not None:
+            data["execution_count"] = self.execution_count
         return json.dumps(data)
 
 

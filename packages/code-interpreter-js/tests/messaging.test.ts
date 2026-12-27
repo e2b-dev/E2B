@@ -8,6 +8,18 @@ import {
   parseOutput,
 } from '../src/messaging'
 
+test.each([7, 0])('preserves execution count %i in JSON', (count) => {
+  const execution = new Execution()
+  execution.executionCount = count
+  expect(JSON.parse(JSON.stringify(execution)).executionCount).toBe(count)
+})
+
+test('omits an absent execution count from JSON', () => {
+  expect(JSON.parse(JSON.stringify(new Execution()))).not.toHaveProperty(
+    'executionCount'
+  )
+})
+
 test('includes the response body in server errors', async () => {
   const error = await extractError(
     new Response('  R context failed to initialize  ', {
