@@ -353,6 +353,7 @@ def serialize_results(results: List[Result]) -> List[Dict[str, Any]]:
                 serialized_dict[key] = result[key]
 
         serialized_dict["text"] = result.text
+        serialized_dict["is_main_result"] = result.is_main_result
         serialized.append(serialized_dict)
 
     return serialized

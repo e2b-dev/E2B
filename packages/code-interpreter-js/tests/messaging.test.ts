@@ -1,12 +1,59 @@
-import { expect, test } from 'vitest'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { expect, test, vi } from 'vitest'
 
-import { SandboxError } from '../src'
+import { Sandbox, SandboxError } from '../src'
 import {
   Execution,
   OutputMessage,
   extractError,
   parseOutput,
 } from '../src/messaging'
+
+async function createSandbox() {
+  const server = createServer((_request, response) => {
+    response.writeHead(201, { 'Content-Type': 'application/json' })
+    response.end(
+      JSON.stringify({
+        sandboxID: 'test-sandbox',
+        templateID: 'code-interpreter-v1',
+        envdVersion: '0.2.4',
+      })
+    )
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const port = (server.address() as AddressInfo).port
+    return await Sandbox.create({
+      apiKey: 'e2b_' + 'a'.repeat(40),
+      apiUrl: `http://127.0.0.1:${port}`,
+    })
+  } finally {
+    server.close()
+  }
+}
+
+test('saved results identify the main result', async () => {
+  const sandbox = await createSandbox()
+  const fetch = vi.spyOn(globalThis, 'fetch')
+  try {
+    fetch.mockResolvedValueOnce(
+      new Response(
+        '{"type":"result","text":"display","is_main_result":false}\n' +
+          '{"type":"result","text":"42","is_main_result":true}\n'
+      )
+    )
+    const execution = await sandbox.runCode('display("display"); 42')
+    const payload = JSON.parse(JSON.stringify(execution))
+    expect(
+      payload.results.map(
+        (result: { isMainResult: boolean }) => result.isMainResult
+      )
+    ).toEqual([false, true])
+  } finally {
+    fetch.mockRestore()
+  }
+})
 
 test('includes the response body in server errors', async () => {
   const error = await extractError(
