@@ -553,7 +553,9 @@ class DockerfileConverter {
         this.copyHeredoc(content, dest, user, mode, instruction.startLine)
         continue
       }
-      const src = this.expand(instruction, rawSrc)
+      // Sources are read from the local context, before the build can resolve
+      // variables.
+      const src = this.expand(instruction, rawSrc, this.envLex)
       if (instruction.name === 'ADD' && /^[a-z][a-z0-9+.-]*:\/\//i.test(src)) {
         throw new DockerfileSyntaxError(
           `ADD from a remote URL is not supported: ${src}`,
