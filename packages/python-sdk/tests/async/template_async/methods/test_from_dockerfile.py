@@ -356,9 +356,9 @@ async def test_from_dockerfile_resolves_copy_sources_from_the_context_root(
     template = AsyncTemplate().from_dockerfile(f"FROM node:24\n{instruction}")
 
     copies = [
-        i["args"][0]
-        for i in template._template._instructions
-        if i["type"] == InstructionType.COPY
+        line.split(" ")[1]
+        for line in AsyncTemplate.to_dockerfile(template).splitlines()
+        if line.startswith("COPY ")
     ]
     assert copies == [expected]
 
