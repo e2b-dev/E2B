@@ -6,9 +6,30 @@ from e2b.connection_config import ConnectionConfig
 from e2b_code_interpreter import AsyncSandbox, Sandbox
 
 
-@pytest.mark.parametrize("timeout,expected", [(0, None), (2.5, 2.5), (None, 60)])
 @pytest.mark.parametrize("async_client", [False, True])
-async def test_context_request_timeout(monkeypatch, timeout, expected, async_client):
+async def test_create_code_context_zero_request_timeout_disables_timeout(
+    monkeypatch, async_client
+):
+    await check_create_code_context_timeout(monkeypatch, async_client, 0, None)
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+async def test_create_code_context_request_timeout_overrides_config_default(
+    monkeypatch, async_client
+):
+    await check_create_code_context_timeout(monkeypatch, async_client, 2.5, 2.5)
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+async def test_create_code_context_uses_config_request_timeout_by_default(
+    monkeypatch, async_client
+):
+    await check_create_code_context_timeout(monkeypatch, async_client, None, 60)
+
+
+async def check_create_code_context_timeout(
+    monkeypatch, async_client, timeout, expected
+):
     observed = []
 
     def respond(_client, *args, **kwargs):
@@ -38,9 +59,28 @@ async def test_context_request_timeout(monkeypatch, timeout, expected, async_cli
     assert observed == [expected]
 
 
-@pytest.mark.parametrize("timeout,expected", [(0, None), (2.5, 2.5), (None, 60)])
 @pytest.mark.parametrize("async_client", [False, True])
-async def test_run_code_request_timeout(monkeypatch, timeout, expected, async_client):
+async def test_run_code_zero_request_timeout_disables_connect_timeout(
+    monkeypatch, async_client
+):
+    await check_run_code_timeout(monkeypatch, async_client, 0, None)
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+async def test_run_code_request_timeout_overrides_config_default(
+    monkeypatch, async_client
+):
+    await check_run_code_timeout(monkeypatch, async_client, 2.5, 2.5)
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+async def test_run_code_uses_config_request_timeout_by_default(
+    monkeypatch, async_client
+):
+    await check_run_code_timeout(monkeypatch, async_client, None, 60)
+
+
+async def check_run_code_timeout(monkeypatch, async_client, timeout, expected):
     observed = []
 
     @contextmanager
