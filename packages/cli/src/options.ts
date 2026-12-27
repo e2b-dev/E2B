@@ -24,8 +24,10 @@ export const parseFormat = zodParser(
 
 export const parseCpuCount = zodParser(integer('CPU count', { min: 1 }))
 
+// The API's MemoryMB schema (spec/openapi.yml) rejects memoryMB below 128,
+// so the CLI must not accept it either.
 export const parseMemoryMb = zodParser(
-  integer('Memory in megabytes', { min: 1 }).refine(
+  integer('Memory in megabytes', { min: 128 }).refine(
     (memoryMb) => memoryMb % 2 === 0,
     'Memory in megabytes must be an even number.'
   )

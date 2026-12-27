@@ -1,7 +1,7 @@
 import { Command } from '@commander-js/extra-typings'
 import { describe, expect, test } from 'vitest'
 
-import { minFreeDiskMbOption } from '../src/options'
+import { minFreeDiskMbOption, parseMemoryMb } from '../src/options'
 import { integer, zodParser } from '../src/validation'
 
 describe('minimum free disk options', () => {
@@ -28,4 +28,27 @@ describe('minimum free disk options', () => {
       expect(command.helpInformation()).not.toContain('--free-disk-space-mb')
     }
   )
+})
+
+describe('memory option', () => {
+  // The API's MemoryMB schema (spec/openapi.yml) rejects memoryMB below
+  // 128, so the CLI must not accept it either.
+  test.each(['', '0', '1', '2', '64', '126', '127', '-1', '1.5', 'abc', '1e3'])(
+    'rejects value below the API minimum: %j',
+    (value: string) => {
+      expect(() => parseMemoryMb(value)).toThrow(
+        'Memory in megabytes must be an integer of at least 128.'
+      )
+    }
+  )
+
+  test.each(['129', '131', '1023'])('rejects odd value %j', (value: string) => {
+    expect(() => parseMemoryMb(value)).toThrow(
+      'Memory in megabytes must be an even number.'
+    )
+  })
+
+  test.each(['128', '130', '1024', ' 2048 '])('accepts %j', (value: string) => {
+    expect(parseMemoryMb(value)).toBe(Number(value.trim()))
+  })
 })
