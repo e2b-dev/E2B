@@ -1,4 +1,5 @@
 import os
+import posixpath
 import re
 import shlex
 from typing import Dict, List, Literal, Mapping, Optional, Protocol, Union
@@ -102,6 +103,21 @@ _IGNORED_INSTRUCTIONS = {"EXPOSE", "VOLUME", "LABEL", "MAINTAINER"}
 
 _CHMOD = re.compile(r"^[0-7]{3,4}$")
 _REMOTE_URL = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
+
+
+def _context_relative_path(src: str) -> str:
+    """
+    Resolve a ``COPY`` / ``ADD`` source from the root of the build context, like
+    Docker: a leading slash means the context root, and ``..`` can't leave it.
+    """
+    normalized = posixpath.normpath(src)
+    leaves_context = normalized == ".." or normalized.startswith("../")
+    if not src.startswith("/") and not leaves_context:
+        return src
+    resolved = posixpath.normpath("/" + src.lstrip("/"))[1:]
+    if resolved and src.endswith("/"):
+        resolved += "/"
+    return resolved or "."
 
 
 def _shell_join(words: List[str]) -> str:
@@ -487,7 +503,9 @@ class _DockerfileConverter:
                     f"ADD from a remote URL is not supported: {src}",
                     instruction.start_line,
                 )
-            self._template_builder.copy(src, dest, user=user, mode=mode)
+            self._template_builder.copy(
+                _context_relative_path(src), dest, user=user, mode=mode
+            )
 
     def _copy_heredoc(
         self,
