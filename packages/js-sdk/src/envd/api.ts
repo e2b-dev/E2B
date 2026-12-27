@@ -151,10 +151,10 @@ export async function handleEnvdApiError(
 export async function handleProcessStartEvent(
   events: AsyncIterable<StartResponse | ConnectResponse>
 ) {
-  const startEvent: StartResponse | ConnectResponse = (
+  const startEvent: StartResponse | ConnectResponse | undefined = (
     await events[Symbol.asyncIterator]().next()
   ).value
-  if (startEvent.event?.event.case !== 'start') {
+  if (startEvent?.event?.event.case !== 'start') {
     throw new Error('Expected start event')
   }
 
@@ -164,10 +164,10 @@ export async function handleProcessStartEvent(
 export async function handleWatchDirStartEvent(
   events: AsyncIterable<WatchDirResponse>
 ) {
-  const startEvent: WatchDirResponse = (
+  const startEvent: WatchDirResponse | undefined = (
     await events[Symbol.asyncIterator]().next()
   ).value
-  if (startEvent.event?.case !== 'start') {
+  if (startEvent?.event?.case !== 'start') {
     throw new Error('Expected start event')
   }
 
