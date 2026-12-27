@@ -481,7 +481,9 @@ class _DockerfileConverter:
                     )
                 self._copy_heredoc(content, dest, user, mode, instruction.start_line)
                 continue
-            src = self._expand(instruction, raw_src)
+            # Sources are read from the local context, before the build can
+            # resolve variables.
+            src = self._expand(instruction, raw_src, self._env_lex)
             if instruction.name == "ADD" and _REMOTE_URL.match(src):
                 raise DockerfileSyntaxError(
                     f"ADD from a remote URL is not supported: {src}",
