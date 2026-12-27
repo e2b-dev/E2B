@@ -195,7 +195,7 @@ class AsyncSandbox(BaseAsyncSandbox):
             )
 
         timeout = None if timeout == 0 else (timeout or DEFAULT_TIMEOUT)
-        request_timeout = request_timeout or self.connection_config.request_timeout
+        request_timeout = self.connection_config.get_request_timeout(request_timeout)
         context_id = context.id if context else None
         try:
             headers = {
@@ -296,7 +296,7 @@ class AsyncSandbox(BaseAsyncSandbox):
                 f"{self._jupyter_url}/contexts",
                 headers=headers,
                 json=data,
-                timeout=request_timeout or self.connection_config.request_timeout,
+                timeout=self.connection_config.get_request_timeout(request_timeout),
             )
 
             err = await aextract_exception(response)
