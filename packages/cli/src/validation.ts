@@ -24,12 +24,14 @@ export function zodParser<T>(schema: z.ZodType<T>): (value: string) => T {
  */
 export function integer(
   label: string,
-  { min, max }: { min: 0 | 1; max?: number }
+  { min, max }: { min: number; max?: number }
 ) {
   const message =
     max !== undefined
       ? `${label} must be an integer between ${min} and ${max}.`
-      : `${label} must be a ${min === 0 ? 'non-negative' : 'positive'} integer.`
+      : min > 1
+        ? `${label} must be an integer of at least ${min}.`
+        : `${label} must be a ${min === 0 ? 'non-negative' : 'positive'} integer.`
 
   const number = z.number().min(min, message)
   return z
