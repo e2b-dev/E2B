@@ -455,6 +455,32 @@ COPY --chmod=\${UNSET:-755} c /c`
 )
 
 buildTemplateTest(
+  'fromDockerfile resolves ARG and ENV values in COPY and ADD sources',
+  () => {
+    const dockerfile = `FROM node:24
+ARG JAR=target/*.jar
+ENV DIR=src
+COPY \${JAR} /app.jar
+COPY $DIR/a "\${DIR}/b c" $DIR/
+ADD \${UNSET:-lib}/ /lib/
+COPY \\$DIR /literal`
+
+    const template = Template().fromDockerfile(dockerfile)
+    const copies = instructionsOf(template)
+      .filter((i) => i.type === InstructionType.COPY)
+      .map((i) => i.args.slice(0, 2))
+
+    assert.deepEqual(copies, [
+      ['target/*.jar', '/app.jar'],
+      ['src/a', '$DIR/'],
+      ['src/b c', '$DIR/'],
+      ['lib/', '/lib/'],
+      ['$DIR', '/literal'],
+    ])
+  }
+)
+
+buildTemplateTest(
   'fromDockerfile COPY heredoc with a shell-unsafe name',
   () => {
     const dockerfile = `FROM node:24
