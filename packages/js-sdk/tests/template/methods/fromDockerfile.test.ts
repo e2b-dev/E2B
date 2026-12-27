@@ -447,9 +447,10 @@ buildTemplateTest(
     ]
     for (const [instruction, expected] of cases) {
       const template = Template().fromDockerfile(`FROM node:24\n${instruction}`)
-      const copies = instructionsOf(template)
-        .filter((i) => i.type === InstructionType.COPY)
-        .map((i) => i.args[0])
+      const copies = Template.toDockerfile(template)
+        .split('\n')
+        .filter((line) => line.startsWith('COPY '))
+        .map((line) => line.split(' ')[1])
       assert.deepEqual(copies, [expected], instruction)
     }
   }
