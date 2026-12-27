@@ -368,17 +368,17 @@ COPY \\$DIR /literal"""
 
     template = Template().from_dockerfile(dockerfile)
     copies = [
-        i["args"][:2]
-        for i in _instructions(template)
-        if i["type"] == InstructionType.COPY
+        line
+        for line in Template.to_dockerfile(template).splitlines()
+        if line.startswith("COPY ")
     ]
 
     assert copies == [
-        ["target/*.jar", "/app.jar"],
-        ["src/a", "$DIR/"],
-        ["src/b c", "$DIR/"],
-        ["lib/", "/lib/"],
-        ["$DIR", "/literal"],
+        "COPY target/*.jar /app.jar",
+        "COPY src/a $DIR/",
+        "COPY src/b c $DIR/",
+        "COPY lib/ /lib/",
+        "COPY $DIR /literal",
     ]
 
 
