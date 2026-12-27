@@ -432,6 +432,30 @@ EOF`
 )
 
 buildTemplateTest(
+  'fromDockerfile resolves COPY and ADD sources from the context root',
+  () => {
+    const cases = [
+      ['COPY /package.json /app/', 'package.json'],
+      ['ADD /src/ /app/src/', 'src/'],
+      ['COPY / /app', '.'],
+      ['COPY ../shared /app/shared', 'shared'],
+      ['COPY src/../../shared/*.ts /app/', 'shared/*.ts'],
+      ['COPY .. /app', '.'],
+      // Sources that stay in the context are passed through as written
+      ['COPY ./src/../lib /app/lib', './src/../lib'],
+      ['COPY ..config /app/', '..config'],
+    ]
+    for (const [instruction, expected] of cases) {
+      const template = Template().fromDockerfile(`FROM node:24\n${instruction}`)
+      const copies = instructionsOf(template)
+        .filter((i) => i.type === InstructionType.COPY)
+        .map((i) => i.args[0])
+      assert.deepEqual(copies, [expected], instruction)
+    }
+  }
+)
+
+buildTemplateTest(
   'fromDockerfile COPY --chmod resolves ARG and ENV values',
   () => {
     const dockerfile = `FROM node:24
