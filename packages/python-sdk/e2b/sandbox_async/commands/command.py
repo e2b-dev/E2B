@@ -1,3 +1,4 @@
+import asyncio
 from typing import (
     Any,
     AsyncGenerator,
@@ -438,7 +439,15 @@ class Commands:
             shell=shell,
         )
 
-        return proc if background else await proc.wait()
+        if background:
+            return proc
+
+        try:
+            return await proc.wait()
+        except asyncio.CancelledError:
+            # A foreground caller has no handle to disconnect after cancellation.
+            await proc.disconnect()
+            raise
 
     async def _start(
         self,

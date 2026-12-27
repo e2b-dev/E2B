@@ -5,7 +5,8 @@ import pytest
 
 from protobuf import Oneof
 
-from e2b.envd.process import process_pb
+from e2b import AsyncSandbox
+from e2b.envd.process import process_connect, process_pb
 from e2b.sandbox.commands.command_handle import CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 from e2b.sandbox_sync.commands.command_handle import CommandHandle
@@ -84,6 +85,62 @@ class _AsyncControllableEvents:
         # stream stays open past the close request. The only thing that stops
         # the handle's event loop here is task cancellation in disconnect().
         self._closed = True
+
+
+async def test_async_wait_timeout_does_not_cancel_other_waiters():
+    started = asyncio.Event()
+    finish = asyncio.Event()
+
+    async def events():
+        yield _stdout_event(b"before ")
+        started.set()
+        await finish.wait()
+        yield _stdout_event(b"after")
+        yield _end_event()
+
+    handle = AsyncCommandHandle(pid=1, handle_kill=_kill, events=events())
+    other_waiter = asyncio.create_task(handle.wait())
+    await started.wait()
+
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0):
+            await handle.wait()
+
+    finish.set()
+    result = await other_waiter
+    assert result.stdout == "before after"
+    assert result.exit_code == 0
+    assert await handle.wait() == result
+
+
+async def test_cancelling_foreground_run_closes_output_stream(monkeypatch):
+    reading = asyncio.Event()
+    closed = asyncio.Event()
+    finish = asyncio.Event()
+
+    async def start(self, request, **kwargs):
+        started = process_pb.ProcessEvent.StartEvent(pid=1)
+        yield process_pb.StartResponse(
+            event=process_pb.ProcessEvent(event=Oneof("start", started))
+        )
+        try:
+            reading.set()
+            await finish.wait()
+            yield _end_event()
+        finally:
+            closed.set()
+
+    monkeypatch.setattr(process_connect.ProcessClient, "start", start)
+    sandbox = await AsyncSandbox.create(debug=True)
+    run = asyncio.create_task(sandbox.commands.run("echo test"))
+    try:
+        await reading.wait()
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+        assert closed.is_set()
+    finally:
+        finish.set()
 
 
 async def test_async_disconnect_stops_callbacks():

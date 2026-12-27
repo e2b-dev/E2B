@@ -259,10 +259,12 @@ class AsyncCommandHandle(Generic[OutputT]):
         """
         Wait for the command to finish and return the result.
         If the command exits with a non-zero exit code, it throws a `CommandExitException`.
+        Cancelling a wait leaves the command's output stream available to other
+        waiters. Use `disconnect()` to stop receiving output.
 
         :return: `CommandResult` result of command execution
         """
-        await self._wait
+        await asyncio.shield(self._wait)
         if self._iteration_exception:
             raise self._iteration_exception
 
