@@ -36,7 +36,7 @@
     "@agentclientprotocol/sdk": "1.8.0",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
-    "dotenv": "^16.4.5",
+    "dotenv": "^16.6.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -60,7 +60,7 @@
   "devDependencies": {
     "@typescript/native": "catalog:",
     "@types/node": "catalog:",
-    "dotenv": "^16.4.5",
+    "dotenv": "^16.6.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
