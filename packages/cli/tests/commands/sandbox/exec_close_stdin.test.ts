@@ -70,6 +70,8 @@ vi.mock(
 )
 
 describe('sandbox exec closeStdin handling', () => {
+  const originalExitCode = process.exitCode
+
   beforeEach(() => {
     vi.resetModules()
     vi.clearAllMocks()
@@ -109,6 +111,7 @@ describe('sandbox exec closeStdin handling', () => {
   })
 
   afterEach(() => {
+    process.exitCode = originalExitCode
     vi.restoreAllMocks()
   })
 
@@ -135,9 +138,6 @@ describe('sandbox exec closeStdin handling', () => {
     const { NotFoundError } = await import('e2b')
     mocks.closeStdin.mockRejectedValue(new NotFoundError('already exited'))
 
-    const exitSpy = vi
-      .spyOn(process, 'exit')
-      .mockImplementation((() => undefined) as never)
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const { execCommand } = await import('../../../src/commands/sandbox/exec')
@@ -148,7 +148,7 @@ describe('sandbox exec closeStdin handling', () => {
     expect(mocks.closeStdin).toHaveBeenCalledTimes(1)
     expect(mocks.kill).not.toHaveBeenCalled()
     expect(mocks.wait).toHaveBeenCalledTimes(1)
-    expect(exitSpy).toHaveBeenCalledWith(0)
+    expect(process.exitCode).toBe(0)
   })
 
   test('stops stdin streaming after NotFoundError from sendStdin', async () => {
@@ -168,9 +168,6 @@ describe('sandbox exec closeStdin handling', () => {
       }
     )
 
-    const exitSpy = vi
-      .spyOn(process, 'exit')
-      .mockImplementation((() => undefined) as never)
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const { execCommand } = await import('../../../src/commands/sandbox/exec')
@@ -184,6 +181,6 @@ describe('sandbox exec closeStdin handling', () => {
     expect(errorSpy).toHaveBeenCalledWith(
       'e2b: Remote command exited before stdin could be delivered.'
     )
-    expect(exitSpy).toHaveBeenCalledWith(0)
+    expect(process.exitCode).toBe(0)
   })
 })
