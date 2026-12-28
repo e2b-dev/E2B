@@ -72,7 +72,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Methods that would make the agent read files or run commands on the
  * client's machine instead of inside the sandbox.
  */
-export function isClientExecutionMethod(method: unknown): boolean {
+function isClientExecutionMethod(method: unknown): boolean {
   return (
     typeof method === 'string' &&
     (method.startsWith('fs/') || method.startsWith('terminal/'))

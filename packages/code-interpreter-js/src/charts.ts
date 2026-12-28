@@ -114,27 +114,3 @@ export type ChartTypes =
   | PieChart
   | BoxAndWhiskerChart
   | SuperChart
-export function deserializeChart(data: any): Chart {
-  switch (data.type) {
-    case ChartType.LINE:
-      return { ...data } as LineChart
-    case ChartType.SCATTER:
-      return { ...data } as ScatterChart
-    case ChartType.BAR:
-      return { ...data } as BarChart
-    case ChartType.PIE:
-      return { ...data } as PieChart
-    case ChartType.BOX_AND_WHISKER:
-      return { ...data } as BoxAndWhiskerChart
-    case ChartType.SUPERCHART: {
-      const charts: Chart[] = data.data.map((g: any) => deserializeChart(g))
-      delete data.data
-      return {
-        ...data,
-        data: charts,
-      } as SuperChart
-    }
-    default:
-      return { ...data, type: ChartType.UNKNOWN } as Chart
-  }
-}

@@ -131,11 +131,7 @@ export async function generateTypeScriptCode(
   const generateBuildSource = hb.compile(buildSource)
 
   // Generate content
-  const templateData = {
-    ...transformedData,
-  }
-
-  const templateContent = generateTemplateSource(templateData)
+  const templateContent = generateTemplateSource(transformedData)
 
   const buildContent = generateBuildSource({
     name,

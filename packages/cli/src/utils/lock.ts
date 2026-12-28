@@ -2,7 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { lock } from 'proper-lockfile'
 
-export type FileLockOptions = {
+type FileLockOptions = {
   /**
    * A lock whose holder hasn't touched it for this long is taken to be left
    * behind by a process that crashed, and is removed. The holder refreshes
