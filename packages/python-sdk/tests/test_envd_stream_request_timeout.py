@@ -21,7 +21,7 @@ import pytest
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from envd_frame_server import make_config
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 import e2b.sandbox_async.commands.command as command_async
 from e2b.envd.client_async import first_event

@@ -6,7 +6,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 from e2b import CommandExitException
 from e2b_acp import ACPException, AsyncACPAgent

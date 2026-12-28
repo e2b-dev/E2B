@@ -2,7 +2,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 from e2b import AsyncVolume, InvalidArgumentException, Volume
 from e2b.connection_config import ConnectionConfig

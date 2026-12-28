@@ -21,7 +21,7 @@ import h2.config
 import h2.connection
 import h2.events
 import pytest
-from packaging.version import Version
+from e2b.envd.versions import Version
 from pyqwest import HTTPVersion
 
 import e2b.api.client_async as api_client_async

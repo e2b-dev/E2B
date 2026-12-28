@@ -3,7 +3,7 @@ from typing import Callable, Dict, List, Literal, Optional, Sequence, Union, ove
 import httpx
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 from e2b.api.client_sync import get_envd_api
 from e2b.connection_config import (

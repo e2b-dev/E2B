@@ -4,7 +4,7 @@ import httpx
 
 from e2b.api.client_async import get_envd_api
 
-from packaging.version import Version
+from e2b.envd.versions import Version
 from protobuf import Oneof
 
 from e2b.envd.process import process_connect, process_pb
