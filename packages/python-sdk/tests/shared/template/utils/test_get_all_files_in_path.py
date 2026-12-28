@@ -546,6 +546,44 @@ class TestDockerignoreSemantics:
         os.symlink("real", os.path.join(test_dir, "linked"))
         assert self.relative_paths("linked", test_dir, []) == ["linked"]
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="Symlinks need privileges")
+    def test_should_not_follow_a_symlink_to_a_directory_with_globstar(self, test_dir):
+        os.makedirs(os.path.join(test_dir, "real"))
+        with open(os.path.join(test_dir, "real", "secret.txt"), "w") as f:
+            f.write("x")
+        os.symlink("real", os.path.join(test_dir, "linked"))
+        assert self.relative_paths("**/secret.txt", test_dir, []) == ["real/secret.txt"]
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="Symlinks need privileges")
+    def test_should_follow_a_symlink_to_a_directory_named_in_the_pattern(
+        self, test_dir
+    ):
+        os.makedirs(os.path.join(test_dir, "real"))
+        with open(os.path.join(test_dir, "real", "file.txt"), "w") as f:
+            f.write("x")
+        os.symlink("real", os.path.join(test_dir, "linked"))
+        assert self.relative_paths("linked/*", test_dir, []) == ["linked/file.txt"]
+
+    def test_should_negate_a_character_class_with_a_caret(self, test_dir):
+        os.makedirs(os.path.join(test_dir, "x"))
+        for name in ["a.txt", "b.txt", "x/c.txt"]:
+            with open(os.path.join(test_dir, name), "w") as f:
+                f.write("x")
+        assert self.relative_paths("[^a]*.txt", test_dir, []) == ["b.txt"]
+        assert self.relative_paths("**/[^c]*.txt", test_dir, []) == ["a.txt", "b.txt"]
+        assert self.relative_paths("[!a]*.txt", test_dir, []) == ["b.txt"]
+
+    def test_should_match_the_directory_itself_with_a_trailing_globstar(self, test_dir):
+        os.makedirs(os.path.join(test_dir, "pkg", "deep"))
+        with open(os.path.join(test_dir, "pkg", "deep", "keep.py"), "w") as f:
+            f.write("x")
+        assert self.relative_paths(
+            "pkg/**", test_dir, ["pkg/deep", "!pkg/deep/keep.py"]
+        ) == [
+            "pkg",
+            "pkg/deep/keep.py",
+        ]
+
     def test_should_keep_the_files_hash_stable_when_ignored_files_grow_a_directory(
         self, test_dir
     ):
@@ -561,6 +599,33 @@ class TestDockerignoreSemantics:
                 f.write("x")
         assert files_hash() == before
 
+    @pytest.mark.parametrize("src", ["", "missing/..", "missing/../*.txt"])
+    def test_should_not_match_the_context_through_a_missing_path(self, test_dir, src):
+        with open(os.path.join(test_dir, "a.txt"), "w") as f:
+            f.write("x")
+        assert self.relative_paths(src, test_dir, []) == []
+
+    def test_should_match_only_directories_for_a_trailing_globstar(self, test_dir):
+        os.makedirs(os.path.join(test_dir, "assets-new"))
+        for name in ["assets-new/a.txt", "assets-old.zip"]:
+            with open(os.path.join(test_dir, name), "w") as f:
+                f.write("x")
+        assert self.relative_paths("assets-*/**", test_dir, []) == [
+            "assets-new",
+            "assets-new/a.txt",
+        ]
+
+    def test_should_match_case_insensitively_on_case_insensitive_platforms(
+        self, test_dir, monkeypatch
+    ):
+        monkeypatch.setattr(template_utils, "_CASE_SENSITIVE", False)
+        os.makedirs(os.path.join(test_dir, "Photos"))
+        with open(os.path.join(test_dir, "Photos", "PHOTO.JPG"), "w") as f:
+            f.write("x")
+        assert self.relative_paths("photo[s]/*.jpg", test_dir, []) == [
+            "Photos/PHOTO.JPG"
+        ]
+
     def test_should_not_expand_braces(self, test_dir):
         for name in ["a.txt", "b.{txt,md}"]:
             with open(os.path.join(test_dir, name), "w") as f:
@@ -568,6 +633,57 @@ class TestDockerignoreSemantics:
         files = self.relative_paths("*", test_dir, ["*.{txt,md}"])
         assert "a.txt" in files
         assert "b.{txt,md}" not in files
+
+    @pytest.mark.parametrize(
+        "src,expected",
+        [
+            ("report**.txt", ["report-final.txt", "reportfinal.txt"]),
+            ("**.txt", ["report-final.txt", "reportfinal.txt"]),
+            ("sub/**.txt", ["sub/a.txt"]),
+        ],
+    )
+    def test_should_treat_adjacent_stars_as_one_star(self, test_dir, src, expected):
+        for name in [
+            "report-final.txt",
+            "reportfinal.txt",
+            "sub/a.txt",
+            "sub/deep/b.txt",
+        ]:
+            os.makedirs(os.path.dirname(os.path.join(test_dir, name)), exist_ok=True)
+            with open(os.path.join(test_dir, name), "w") as f:
+                f.write("x")
+        assert self.relative_paths(src, test_dir, []) == expected
+
+    @pytest.mark.parametrize(
+        "src,expected",
+        [
+            ("#config", ["#config"]),
+            ("!important.txt", ["!important.txt"]),
+            ("#*", ["#config"]),
+            (" space.txt", [" space.txt"]),
+            ("trailing.txt ", ["trailing.txt "]),
+            ("data[1.txt", ["data[1.txt"]),
+            ("data[1*", ["data[1.txt"]),
+            ("x[]]", ["x]"]),
+            ("x[\\]]", ["x]"]),
+            ("dat[\\-a][1.txt", ["data[1.txt"]),
+            ("data[1\\", []),
+        ],
+    )
+    def test_should_match_glob_special_characters_literally(
+        self, test_dir, src, expected
+    ):
+        names = ["#config", "!important.txt", "data[1.txt", "x]", "plain.txt"]
+        if sys.platform != "win32":
+            names += [" space.txt", "trailing.txt "]
+        elif src.strip() != src:
+            pytest.skip("Windows doesn't allow leading or trailing spaces in names")
+        elif "\\" in src:
+            pytest.skip("Backslash is a path separator on Windows")
+        for name in names:
+            with open(os.path.join(test_dir, name), "w") as f:
+                f.write("x")
+        assert self.relative_paths(src, test_dir, []) == expected
 
 
 class TestCalculateFilesHash:
