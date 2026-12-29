@@ -227,6 +227,8 @@ class _DockerfileConverter:
         self._template_builder = template_builder
         self._lex = ShellLex(escape_token)
         self._vars: Dict[str, str] = {}
+        # ARG values declared before FROM; a stage has to redeclare them.
+        self._global_args: Dict[str, str] = {}
         # Expands the ARG / ENV values declared earlier in the Dockerfile.
         self._env_lex = ShellLex(escape_token, env=self._vars, skip_unset_env=False)
         self._user_changed = False
@@ -250,6 +252,8 @@ class _DockerfileConverter:
 
         for instruction in instructions:
             if instruction.name == "FROM":
+                self._global_args.update(self._vars)
+                self._vars.clear()
                 continue
             if (
                 instruction.start_line < from_instruction.start_line
@@ -537,6 +541,8 @@ class _DockerfileConverter:
                 "ENV requires at least one argument", instruction.start_line
             )
         envs: Dict[str, str] = {}
+        # Values can't see the other assignments of the same instruction.
+        new_vars: Dict[str, str] = {}
         for i in range(0, len(args) - 2, 3):
             key = self._expand(instruction, args[i])
             if key == "":
@@ -544,7 +550,8 @@ class _DockerfileConverter:
                     "ENV names can not be blank", instruction.start_line
                 )
             envs[key] = self._expand(instruction, args[i + 1])
-            self._vars[key] = self._expand(instruction, args[i + 1], self._env_lex)
+            new_vars[key] = self._expand(instruction, args[i + 1], self._env_lex)
+        self._vars.update(new_vars)
         self._template_builder.set_envs(envs)
 
     def _handle_arg(self, instruction: DockerfileInstruction) -> None:
@@ -563,9 +570,10 @@ class _DockerfileConverter:
                     "ARG names can not be blank", instruction.start_line
                 )
             envs[key] = self._expand(instruction, value) if sep else ""
-            self._vars[key] = (
-                self._expand(instruction, value, self._env_lex) if sep else ""
-            )
+            if sep:
+                self._vars[key] = self._expand(instruction, value, self._env_lex)
+            elif key in self._global_args:
+                self._vars[key] = self._global_args[key]
         self._template_builder.set_envs(envs)
 
     def _apply_start_cmd(self) -> None:
