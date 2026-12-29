@@ -345,11 +345,13 @@ async def test_output_over_the_limit_before_failed_start_does_not_close_or_warn(
         raise RuntimeError("start failed")
 
     agent.sandbox.commands.run = failing_run
-    transport = ACPTransport(agent.sandbox, 1024, None)
+    acp_agent = AsyncACPAgent(
+        agent.sandbox, "agent", SimpleNamespace(), max_message_bytes=1024
+    )
 
     try:
         with pytest.raises(RuntimeError, match="start failed"):
-            await transport.start("agent", None, None, None, None)
+            await acp_agent.start()
 
         # Let any scheduled background close task settle cleanly.
         await asyncio.sleep(0)
