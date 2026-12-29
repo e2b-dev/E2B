@@ -44,6 +44,9 @@ export const USER_CONFIG_PATH = path.join(os.homedir(), '.e2b', 'config.json') /
 export const DEPRECATED_USER_CONFIG_MESSAGE =
   'Your CLI authentication config is deprecated. You have been signed out. Please run `e2b auth login` again.'
 
+export const UNREADABLE_USER_CONFIG_MESSAGE =
+  'Your CLI authentication config could not be read. You have been signed out. Please run `e2b auth login` again.'
+
 // getUserConfig can be called several times per command; warn only once.
 let deprecationWarned = false
 
@@ -59,7 +62,20 @@ export const SANDBOX_INSPECT_URL = (sandboxId: string) =>
 
 export function getUserConfig(): UserConfig | null {
   if (!fs.existsSync(USER_CONFIG_PATH)) return null
-  const config = JSON.parse(fs.readFileSync(USER_CONFIG_PATH, 'utf8'))
+  let config: unknown
+  try {
+    config = JSON.parse(fs.readFileSync(USER_CONFIG_PATH, 'utf8'))
+  } catch (err) {
+    // A config that is not valid JSON (truncated, empty) is treated like an
+    // unrecognized one below: signed out, file kept for login to overwrite.
+    // Other read errors still throw.
+    if (!(err instanceof SyntaxError)) throw err
+    if (!deprecationWarned) {
+      deprecationWarned = true
+      console.error(UNREADABLE_USER_CONFIG_MESSAGE)
+    }
+    return null
+  }
 
   // v1 configs are migrated in memory only — the file on disk is left
   // untouched so older CLI versions keep working; the v2 format is only
