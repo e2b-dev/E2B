@@ -301,6 +301,85 @@ async def test_wait_raises_after_a_message_over_the_limit():
         await asyncio.wait_for(transport.wait(), 1)
 
 
+async def test_output_over_the_limit_before_start_returns_still_closes_the_agent():
+    eof_sent = asyncio.Event()
+
+    async def exit_on_eof():
+        eof_sent.set()
+        agent.exit_with(0)
+
+    agent = FakeAgent(close_stdin=exit_on_eof)
+    run = agent.sandbox.commands.run
+
+    async def run_with_early_oversized_output(*args, **kwargs):
+        handle = await run(*args, **kwargs)
+        await kwargs["on_stdout"]("x" * 2000)
+        # Let the event loop run scheduled tasks before commands.run() returns,
+        # as happens when stdout arrives while commands.run() is still awaiting.
+        await asyncio.sleep(0)
+        return handle
+
+    agent.sandbox.commands.run = run_with_early_oversized_output
+    transport = ACPTransport(agent.sandbox, 1024, None)
+    await transport.start("agent", None, None, None, None)
+
+    await asyncio.wait_for(eof_sent.wait(), 1)
+    with pytest.raises(ACPException, match="exceeds the limit"):
+        await asyncio.wait_for(transport.receive(), 1)
+    with pytest.raises(ACPException, match="exceeds the limit"):
+        await asyncio.wait_for(transport.wait(), 1)
+    assert len(agent.close_stdin_request_timeouts) == 1
+    assert agent.writes == []
+
+
+async def test_output_over_the_limit_before_failed_start_does_not_close_or_warn():
+    agent = FakeAgent()
+    loop = asyncio.get_running_loop()
+    loop_errors = []
+    previous_handler = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
+
+    async def failing_run(*args, **kwargs):
+        await kwargs["on_stdout"]("x" * 2000)
+        await asyncio.sleep(0)
+        raise RuntimeError("start failed")
+
+    agent.sandbox.commands.run = failing_run
+    acp_agent = AsyncACPAgent(
+        agent.sandbox, "agent", SimpleNamespace(), max_message_bytes=1024
+    )
+
+    try:
+        with pytest.raises(RuntimeError, match="start failed"):
+            await acp_agent.start()
+
+        # Let any scheduled background close task settle cleanly.
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+    finally:
+        loop.set_exception_handler(previous_handler)
+
+    assert loop_errors == []
+    assert agent.close_stdin_request_timeouts == []
+    assert agent.killed == 0
+
+
+async def test_exit_after_oversized_partial_line_does_not_send_parse_error_reply():
+    agent = FakeAgent()
+    transport = await start(agent)
+
+    # Emit an oversized partial line (no trailing newline) and exit immediately
+    # before the background close task runs.
+    await agent.on_stdout("x" * 2000)
+    agent.exit_with(0)
+
+    with pytest.raises(ACPException, match="exceeds the limit"):
+        await asyncio.wait_for(transport.wait(), 1)
+    with pytest.raises(ACPException, match="exceeds the limit"):
+        await asyncio.wait_for(transport.receive(), 1)
+    assert agent.writes == []
+
+
 async def test_an_agent_that_is_not_started_has_nothing_to_stop():
     agent = FakeAgent()
     acp_agent = AsyncACPAgent(agent.sandbox, "agent", SimpleNamespace())

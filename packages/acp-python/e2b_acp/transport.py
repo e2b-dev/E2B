@@ -50,6 +50,7 @@ class ACPTransport:
         )
         self._handle: Optional[AsyncCommandHandle[None]] = None
         self._exit_task: Optional[asyncio.Task[Optional[ACPAgentResult]]] = None
+        self._close_task: Optional[asyncio.Task[None]] = None
 
         self._ended = False
         self._error: Optional[BaseException] = None
@@ -144,11 +145,18 @@ class ACPTransport:
             self._handle_ready.cancel()
             raise
         self._handle = handle
-        self._handle_ready.set_result(handle)
         self._exit_task = asyncio.create_task(self._watch_exit(handle))
+        self._handle_ready.set_result(handle)
 
     async def _close_quietly(self) -> None:
+        # Output can arrive before start() returns, so wait for the handle.
         # The stream already failed with the real error.
+        try:
+            await asyncio.shield(self._handle_ready)
+        except asyncio.CancelledError:
+            if self._handle_ready.cancelled():
+                return
+            raise
         try:
             await self.close()
         except Exception:
@@ -185,7 +193,7 @@ class ACPTransport:
         self._space.set()
 
     async def _deliver(self, line: str) -> None:
-        if self._closing:
+        if self._closing or self._ended:
             return
         message, replies = parse_agent_line(line)
         for reply in replies:
@@ -213,7 +221,8 @@ class ACPTransport:
             lines = self._lines.push(data)
         except ACPException as e:
             self._end(e)
-            asyncio.ensure_future(self._close_quietly())
+            if self._close_task is None:
+                self._close_task = asyncio.create_task(self._close_quietly())
             return
         for line in lines:
             await self._deliver(line)
