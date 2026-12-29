@@ -1,10 +1,20 @@
 import io
-from typing import IO, Iterator, List, Literal, Optional, Union, cast, overload
+from typing import (
+    BinaryIO,
+    IO,
+    Iterator,
+    List,
+    Literal,
+    Optional,
+    Self,
+    Union,
+    Unpack,
+    cast,
+    overload,
+)
 from http import HTTPStatus
 
 import httpx
-
-from typing_extensions import Self, Unpack
 
 from e2b.api import handle_api_exception
 from e2b.api.client.api.volumes import (
@@ -23,6 +33,7 @@ from e2b.connection_config import (
     ApiParams,
     ClientFactory,
     ConnectionConfig,
+    HttpVersion,
     ProxyTypes,
 )
 from e2b.exceptions import (
@@ -31,6 +42,7 @@ from e2b.exceptions import (
     VolumeNotFoundException,
     VolumePathNotFoundException,
 )
+from e2b.sandbox.filesystem.filesystem import ReadFormat, validate_read_format
 from e2b.volume.client.api.volumes import (
     get_volumecontent_volume_id_path as get_path,
     get_volumecontent_volume_id_dir as get_dir,
@@ -77,6 +89,8 @@ class Volume(ClientFactory):
         domain: Optional[str] = None,
         debug: Optional[bool] = None,
         proxy: Optional[ProxyTypes] = None,
+        *,
+        http_version: Optional[HttpVersion] = None,
     ):
         self._volume_id = volume_id
         self._name = name
@@ -84,6 +98,7 @@ class Volume(ClientFactory):
         self._domain = domain
         self._debug = debug
         self._proxy = proxy
+        self._http_version = http_version
 
     @property
     def volume_id(self) -> str:
@@ -109,6 +124,11 @@ class Volume(ClientFactory):
             headers=opts.get("headers"),
             logger=opts.get("logger"),
             proxy=opts.get("proxy") if opts.get("proxy") is not None else self._proxy,
+            http_version=(
+                opts.get("http_version")
+                if opts.get("http_version") is not None
+                else self._http_version
+            ),
         )
 
     @classmethod
@@ -149,6 +169,7 @@ class Volume(ClientFactory):
             domain=domain or config.domain,
             debug=config.debug,
             proxy=config.proxy,
+            http_version=config.http_version,
         )
         return vol
 
@@ -170,6 +191,7 @@ class Volume(ClientFactory):
             domain=info.domain or config.domain,
             debug=config.debug,
             proxy=config.proxy,
+            http_version=config.http_version,
         )
 
     @classmethod
@@ -480,7 +502,7 @@ class Volume(ClientFactory):
     def read_file(
         self,
         path: str,
-        format: Literal["text", "bytes", "stream"] = "text",
+        format: ReadFormat = "text",
         stream_idle_timeout: Optional[float] = None,
         **opts: Unpack[VolumeApiParams],
     ) -> Union[str, bytes, Iterator[bytes]]:
@@ -499,12 +521,15 @@ class Volume(ClientFactory):
         :param opts: Connection options
 
         :return: File content as string, bytes, or iterator of bytes
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
+        validate_read_format(format)
         config = self._get_volume_config(**opts)
         api_client = get_volume_api_client(config)
 
         params = {"path": path}
-        timeout = VolumeConnectionConfig._get_request_timeout(
+        timeout = ConnectionConfig._get_request_timeout(
             FILE_TIMEOUT, opts.get("request_timeout")
         )
 
@@ -516,7 +541,7 @@ class Volume(ClientFactory):
             # deadline). A stalled stream is instead bounded by the
             # transport-wide idle read timeout (see `get_streaming_transport`), which
             # resets on every chunk without limiting total transfer time.
-            stream_timeout = VolumeConnectionConfig._get_request_timeout(
+            stream_timeout = ConnectionConfig._get_request_timeout(
                 None, opts.get("request_timeout")
             )
             # The streaming transport carries the idle read timeout; the
@@ -598,7 +623,7 @@ class Volume(ClientFactory):
         :return: Information about the written file
         """
         config = self._get_volume_config(**opts)
-        upload_timeout = VolumeConnectionConfig._get_request_timeout(
+        upload_timeout = ConnectionConfig._get_request_timeout(
             FILE_TIMEOUT, opts.get("request_timeout")
         )
         api_client = get_volume_api_client(config)
@@ -621,7 +646,8 @@ class Volume(ClientFactory):
 
         res = put_file.sync_detailed(
             self._volume_id,
-            body=FilePayload(payload=content),  # type: ignore[arg-type]  # httpx accepts bytes and streamable content directly
+            # httpx accepts bytes and streamable content directly
+            body=FilePayload(payload=cast(BinaryIO, content)),
             path=path,
             uid=uid if uid is not None else UNSET,
             gid=gid if gid is not None else UNSET,

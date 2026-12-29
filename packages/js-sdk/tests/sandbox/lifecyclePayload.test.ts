@@ -1,6 +1,6 @@
-import { assert, expect, test, vi } from 'vitest'
+import { assert, test, vi } from 'vitest'
 
-import { InvalidArgumentError, Sandbox } from '../../src'
+import { Sandbox } from '../../src'
 import {
   corsHttpServerCmd,
   isDebug,
@@ -23,46 +23,6 @@ async function waitForState(
     { timeout: 30_000, interval: 500 }
   )
 }
-
-function withRequestSource(url: string): string {
-  const source = process.env.E2B_USER_AGENT_SOURCE
-  return source ? `${url}?source=${encodeURIComponent(source)}` : url
-}
-
-test.skipIf(isDebug)(
-  'filesystem-only auto-pause cannot be combined with auto-resume',
-  async () => {
-    // A filesystem-only auto-pause snapshot can only be resumed explicitly, so
-    // keepMemory:false with autoResume is rejected client-side.
-    await expect(
-      Sandbox.create(template, {
-        timeoutMs: 3_000,
-        lifecycle: {
-          onTimeout: { action: 'pause', keepMemory: false },
-          autoResume: true,
-        },
-      })
-    ).rejects.toThrowError(InvalidArgumentError)
-  }
-)
-
-test.skipIf(isDebug)(
-  'keepMemory is not allowed when onTimeout action is kill',
-  async () => {
-    // The discriminated union forbids keepMemory on `action: 'kill'` at compile
-    // time (asserted by @ts-expect-error). The runtime guard below additionally
-    // rejects it for untyped (JS) callers that bypass the type.
-    await expect(
-      Sandbox.create(template, {
-        timeoutMs: 3_000,
-        lifecycle: {
-          // @ts-expect-error keepMemory is not allowed with action: 'kill'
-          onTimeout: { action: 'kill', keepMemory: false },
-        },
-      })
-    ).rejects.toThrowError(InvalidArgumentError)
-  }
-)
 
 test.skipIf(isDebug)(
   'auto-pause without auto-resume requires connect to wake',
@@ -93,11 +53,11 @@ test.skipIf(isDebug)(
 test.skipIf(isDebug)(
   'filesystem-only auto-pause reboots on connect',
   async () => {
-    // keepMemory:false makes the timeout auto-pause filesystem-only, so resuming
+    // mode: 'filesystem' makes the timeout auto-pause filesystem-only, so resuming
     // cold-boots the sandbox from disk.
     const sandbox = await Sandbox.create(template, {
       timeoutMs: 3_000,
-      lifecycle: { onTimeout: { action: 'pause', keepMemory: false } },
+      lifecycle: { onTimeout: { action: 'pause', mode: 'filesystem' } },
     })
 
     try {
@@ -146,16 +106,20 @@ sandboxTest.skipIf(isDebug)(
     })
 
     try {
-      await sandbox.commands.run(corsHttpServerCmd(8000), {
+      const server = await sandbox.commands.run(corsHttpServerCmd(8000), {
         background: true,
       })
+      // An attached handle's stream ends when the sandbox pauses, and the SDK
+      // probes envd's /health on that error, which wakes an auto-resume
+      // sandbox before the test can observe it paused.
+      await server.disconnect()
 
       await waitForState(sandbox, 'paused')
 
       // Each request is a wake signal; keep sending them until the guest
       // server answers, since a request that races the pause finalizing or
       // times out at the gateway while the sandbox resumes may not wake it.
-      const url = withRequestSource(`https://${sandbox.getHost(8000)}`)
+      const url = `https://${sandbox.getHost(8000)}`
       await waitForHttpStatus(url, 200, { timeoutMs: 60_000 })
       await waitForState(sandbox, 'running')
       assert.isTrue(await sandbox.isRunning())

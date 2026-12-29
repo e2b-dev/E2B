@@ -1,12 +1,17 @@
 import logging
 import os
 
-from typing import Dict, Optional, TypedDict
+from typing import Dict, Optional, Unpack
 
-from typing_extensions import Unpack
+from typing_extensions import TypedDict
 
 from e2b.api.metadata import package_version
-from e2b.connection_config import ProxyTypes
+from e2b.connection_config import (
+    ConnectionConfig,
+    HttpVersion,
+    ProxyTypes,
+    resolve_http_version,
+)
 
 REQUEST_TIMEOUT: float = 60.0  # 60 seconds
 
@@ -27,7 +32,7 @@ FILE_TIMEOUT: float = 3600.0  # 1 hour
 READ_TIMEOUT: float = 60.0  # 60 seconds
 
 
-class VolumeApiParams(TypedDict, total=False):
+class VolumeApiParams(TypedDict, total=False, closed=True):
     """
     Parameters for requests made to the volume content API.
     """
@@ -53,6 +58,11 @@ class VolumeApiParams(TypedDict, total=False):
     proxy: Optional[ProxyTypes]
     """Proxy to use for the request."""
 
+    http_version: Optional[HttpVersion]
+    """HTTP version for requests to the volume content API, defaults to
+    `E2B_HTTP_VERSION` environment variable or `"2"` (see
+    `e2b.connection_config.ApiParams.http_version`)."""
+
     logger: Optional[logging.Logger]
     """Logger used for request and response logging. Accepts a standard library `logging.Logger`."""
 
@@ -65,28 +75,8 @@ class VolumeConnectionConfig:
     """
 
     @staticmethod
-    def _domain():
-        return os.getenv("E2B_DOMAIN") or "e2b.app"
-
-    @staticmethod
-    def _debug():
-        return os.getenv("E2B_DEBUG", "false").lower() == "true"
-
-    @staticmethod
     def _volume_api_url():
         return os.getenv("E2B_VOLUME_API_URL")
-
-    @staticmethod
-    def _get_request_timeout(
-        default_timeout: Optional[float],
-        request_timeout: Optional[float],
-    ):
-        if request_timeout == 0:
-            return None
-        elif request_timeout is not None:
-            return request_timeout
-        else:
-            return default_timeout
 
     def __init__(
         self,
@@ -98,10 +88,12 @@ class VolumeConnectionConfig:
         headers: Optional[Dict[str, str]] = None,
         proxy: Optional[ProxyTypes] = None,
         logger: Optional[logging.Logger] = None,
+        *,
+        http_version: Optional[HttpVersion] = None,
     ):
         self.logger = logger
-        self.domain = domain or self._domain()
-        self.debug = debug if debug is not None else self._debug()
+        self.domain = domain or ConnectionConfig._domain()
+        self.debug = debug if debug is not None else ConnectionConfig._debug()
 
         self.api_url = (
             api_url
@@ -111,16 +103,19 @@ class VolumeConnectionConfig:
         self.access_token = token
         self.token = self.access_token
         self.proxy = proxy
+        self.http_version: HttpVersion = resolve_http_version(http_version)
 
         self.headers = dict(headers) if headers else {}
         self.headers["User-Agent"] = f"e2b-python-sdk/{package_version}"
 
-        self.request_timeout = self._get_request_timeout(
+        self.request_timeout = ConnectionConfig._get_request_timeout(
             REQUEST_TIMEOUT, request_timeout
         )
 
     def get_request_timeout(self, request_timeout: Optional[float] = None):
-        return self._get_request_timeout(self.request_timeout, request_timeout)
+        return ConnectionConfig._get_request_timeout(
+            self.request_timeout, request_timeout
+        )
 
     def get_api_params(
         self,
@@ -136,6 +131,7 @@ class VolumeConnectionConfig:
         token = opts.get("token")
         api_url = opts.get("api_url")
         proxy = opts.get("proxy")
+        http_version = opts.get("http_version")
         logger = opts.get("logger")
 
         req_headers = self.headers.copy()
@@ -151,6 +147,9 @@ class VolumeConnectionConfig:
                 request_timeout=self.get_request_timeout(request_timeout),
                 headers=req_headers,
                 proxy=proxy if proxy is not None else self.proxy,
+                http_version=(
+                    http_version if http_version is not None else self.http_version
+                ),
                 logger=logger if logger is not None else self.logger,
             )
         )

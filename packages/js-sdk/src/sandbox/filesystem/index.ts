@@ -15,9 +15,11 @@ import {
   Username,
   wrapStreamWithConnectionCleanup,
 } from '../../connectionConfig'
+import { createEnvdUploadFetch } from '../../envd/http2'
 
 import {
   checkSandboxHealth,
+  EnvdApiClient,
   handleEnvdApiError,
   handleEnvdApiFetchError,
   handleWatchDirStartEvent,
@@ -27,8 +29,6 @@ import {
   handleRpcErrorWithHealthCheck,
   SandboxHealthCheck,
 } from '../../envd/rpc'
-
-import { EnvdApiClient } from '../../envd/api'
 import {
   EntryInfo as FsEntryInfo,
   Filesystem as FilesystemService,
@@ -38,7 +38,7 @@ import {
 import { FilesystemEvent, WatchHandle } from './watchHandle'
 
 import type { Timestamp } from '@bufbuild/protobuf/wkt'
-import { compareVersions } from 'compare-versions'
+import { compareVersions } from '../../version'
 import {
   ENVD_DEFAULT_USER,
   ENVD_FILE_METADATA,
@@ -52,8 +52,15 @@ import {
   InvalidArgumentError,
   TemplateError,
 } from '../../errors'
-import { isReadableStreamLike } from '../../is'
-import { runtime, toBlob, toUploadBody } from '../../utils'
+import {
+  assertReadFormat,
+  BufferedUploadData,
+  isStreamableData,
+  type ReadFormat,
+  toBlob,
+  toUploadBody,
+  UploadData,
+} from '../../utils'
 
 const FILESYSTEM_HTTP_ERROR_MAP: Record<number, (message: string) => Error> = {
   404: (message: string) => new FileNotFoundError(message),
@@ -143,6 +150,14 @@ export interface EntryInfo extends WriteInfo {
    * If the filesystem object is a symlink, this is the target of the symlink.
    */
   symlinkTarget?: string
+
+  /**
+   * If the filesystem object is a symlink, the type of the object it points to
+   * (`FileType.FILE` or `FileType.DIR`). `undefined` when the object is not a
+   * symlink, when the target does not exist, or when the sandbox runs an envd
+   * that does not report target types.
+   */
+  symlinkTargetType?: FileType.FILE | FileType.DIR
 }
 
 /**
@@ -165,7 +180,7 @@ export enum FileType {
 
 export type WriteEntry = {
   path: string
-  data: string | ArrayBuffer | Blob | ReadableStream
+  data: UploadData
 }
 
 function mapFileType(fileType: FsFileType) {
@@ -235,12 +250,30 @@ function metadataHeaders(
 }
 
 /**
+ * The type of a symlink's target, as reported by envd. Newer envd puts it in
+ * `type` when it sets `isSymlink`; older envd reports only FILE_TYPE_SYMLINK.
+ */
+function mapSymlinkTargetType(
+  entry: FsEntryInfo
+): FileType.FILE | FileType.DIR | undefined {
+  if (!entry.isSymlink) return undefined
+  switch (entry.type) {
+    case FsFileType.DIRECTORY:
+      return FileType.DIR
+    case FsFileType.FILE:
+      return FileType.FILE
+  }
+}
+
+/**
  * Map a protobuf `EntryInfo` to the SDK `EntryInfo`.
  */
 export function mapEntryInfo(entry: FsEntryInfo): EntryInfo {
   return {
     name: entry.name,
-    type: mapFileType(entry.type),
+    // Newer envd reports a symlink's target type in `type` and marks the link
+    // itself with `isSymlink`; older envd reports FILE_TYPE_SYMLINK in `type`.
+    type: entry.isSymlink ? FileType.SYMLINK : mapFileType(entry.type),
     path: entry.path,
     size: Number(entry.size),
     mode: entry.mode,
@@ -249,6 +282,7 @@ export function mapEntryInfo(entry: FsEntryInfo): EntryInfo {
     group: entry.group,
     modifiedTime: mapModifiedTime(entry.modifiedTime),
     symlinkTarget: entry.symlinkTarget,
+    symlinkTargetType: mapSymlinkTargetType(entry),
     metadata: mapMetadata(entry.metadata),
   }
 }
@@ -272,7 +306,8 @@ export interface FilesystemRequestOpts extends Partial<
 export interface FilesystemWriteOpts extends FilesystemRequestOpts {
   /**
    * When true, the upload will be gzip-compressed. Implies the
-   * `application/octet-stream` upload.
+   * `application/octet-stream` upload, so combining it with
+   * `useOctetStream: false` throws an `InvalidArgumentError`.
    *
    * Requires envd 0.5.7 or later — when not supported by the sandbox's envd
    * version, the upload falls back to uncompressed `multipart/form-data`.
@@ -280,14 +315,15 @@ export interface FilesystemWriteOpts extends FilesystemRequestOpts {
   gzip?: boolean
   /**
    * When true, the upload uses `application/octet-stream` instead of `multipart/form-data`.
-   * Outside the browser, `ReadableStream` data is then streamed to the sandbox
+   * `ReadableStream` and `AsyncIterable` data is then streamed to the sandbox
    * instead of being buffered in memory.
    *
    * Defaults to `undefined`, which uses octet-stream when any entry is a
-   * `ReadableStream` (so streamed uploads aren't buffered) and
-   * `multipart/form-data` otherwise; browsers always use `multipart/form-data`
-   * since they can't stream request bodies. Requires envd 0.5.7 or later — when
-   * not supported by the sandbox's envd version, the upload falls back to
+   * `ReadableStream` or an `AsyncIterable` and `multipart/form-data` otherwise.
+   * Stream data is only uploaded with octet-stream: `false`, or an envd older
+   * than 0.5.7, throws for it. Stream data is never buffered: in a browser that
+   * can't stream request bodies it throws `InvalidArgumentError` (pass a `Blob`). Requires envd 0.5.7 or later — when
+   * not supported by the sandbox's envd version, other data falls back to
    * `multipart/form-data`.
    */
   useOctetStream?: boolean
@@ -339,6 +375,9 @@ export interface WatchOpts extends FilesystemRequestOpts {
   timeoutMs?: number
   /**
    * Callback to call when the watch operation stops.
+   *
+   * `err` is `undefined` after {@link WatchHandle.stop} or a clean stream end,
+   * and is set only when the watch fails.
    */
   onExit?: (err?: Error) => void | Promise<void>
   /**
@@ -376,11 +415,16 @@ export class Filesystem {
   private readonly defaultWatchRecursive = false
   private readonly checkHealth: SandboxHealthCheck
 
+  /** `/files` uploads go over HTTP/1.1, see {@link createEnvdUploadFetch}. */
+  private readonly uploadFetch: (request: Request) => Promise<Response>
+
   constructor(
     transport: Transport,
     private readonly envdApi: EnvdApiClient,
     private readonly connectionConfig: ConnectionConfig
   ) {
+    const uploadFetch = createEnvdUploadFetch({ proxy: connectionConfig.proxy })
+    this.uploadFetch = (request) => uploadFetch(request)
     this.rpc = createClient(FilesystemService, transport)
     this.checkHealth = () => checkSandboxHealth(this.envdApi)
   }
@@ -395,6 +439,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`text` by default.
    *
    * @returns file content as string
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -410,6 +455,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`bytes`.
    *
    * @returns file content as `Uint8Array`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -425,6 +471,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`blob`.
    *
    * @returns file content as `Blob`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -445,6 +492,7 @@ export class Filesystem {
    * @param [opts.format] format of the file content—`stream`.
    *
    * @returns file content as `ReadableStream`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async read(
     path: string,
@@ -453,10 +501,11 @@ export class Filesystem {
   async read(
     path: string,
     opts?: FilesystemReadOpts & {
-      format?: 'text' | 'bytes' | 'blob' | 'stream'
+      format?: ReadFormat
     }
   ): Promise<unknown> {
-    const format = opts?.format ?? 'text'
+    const format = opts?.format === undefined ? 'text' : opts.format
+    assertReadFormat(format)
 
     let user = opts?.user
     if (
@@ -504,13 +553,6 @@ export class Filesystem {
 
         const err = await handleFilesystemEnvdApiError(res)
         if (err) {
-          // Cancel the unconsumed error body so the pooled connection is
-          // released before we propagate, matching the Python stream path's
-          // `r.close()`. `cleanup()`'s abort would also release it, but
-          // cancelling is explicit and independent of runtime abort semantics.
-          if (res.response.body && !res.response.bodyUsed) {
-            await res.response.body.cancel().catch(() => {})
-          }
           cleanup()
           throw err
         }
@@ -581,14 +623,14 @@ export class Filesystem {
    * Writing to a file at path that doesn't exist creates the necessary directories.
    *
    * @param path path to file.
-   * @param data data to write to the file. Data can be a string, `ArrayBuffer`, `Blob`, or `ReadableStream`.
+   * @param data data to write to the file. Data can be a string, `ArrayBuffer`, `Uint8Array` (e.g. a Node.js `Buffer`), `Blob`, `ReadableStream`, or an `AsyncIterable` of byte chunks (e.g. an async generator or a Node.js `Readable`).
    * @param opts connection options.
    *
    * @returns information about the written file
    */
   async write(
     path: string,
-    data: string | ArrayBuffer | Blob | ReadableStream,
+    data: UploadData,
     opts?: FilesystemWriteOpts
   ): Promise<WriteInfo>
   async write(
@@ -597,8 +639,7 @@ export class Filesystem {
   ): Promise<WriteInfo[]>
   async write(
     pathOrFiles: string | WriteEntry[],
-    dataOrOpts?:
-      string | ArrayBuffer | Blob | ReadableStream | FilesystemWriteOpts,
+    dataOrOpts?: UploadData | FilesystemWriteOpts,
     opts?: FilesystemWriteOpts
   ): Promise<WriteInfo | WriteInfo[]> {
     if (typeof pathOrFiles !== 'string' && !Array.isArray(pathOrFiles)) {
@@ -618,8 +659,7 @@ export class Filesystem {
             writeOpts: opts as FilesystemWriteOpts,
             writeFiles: [
               {
-                data: dataOrOpts as
-                  string | ArrayBuffer | Blob | ReadableStream,
+                data: dataOrOpts as UploadData,
               },
             ],
           }
@@ -640,21 +680,35 @@ export class Filesystem {
     }
 
     const useGzip = writeOpts?.gzip === true
+    if (useGzip && writeOpts?.useOctetStream === false) {
+      throw new InvalidArgumentError(
+        "`gzip` requires the octet-stream upload and can't be combined with `useOctetStream: false`."
+      )
+    }
 
     const supportsOctetStream =
       compareVersions(this.envdApi.version, ENVD_OCTET_STREAM_UPLOAD) >= 0
     // Streaming a request body only happens on the octet-stream path; the
-    // multipart path buffers via `toBlob`. So default to octet-stream when any
-    // entry is a `ReadableStream`, otherwise a streamed upload would be
-    // silently buffered. Browsers can't stream request bodies, so they stay on
-    // multipart. Gzip also implies octet-stream (the Content-Encoding header
-    // applies to the whole request body). An explicit `useOctetStream` wins.
-    const hasStreamableData =
-      runtime !== 'browser' &&
-      writeFiles.some((file) => isReadableStreamLike(file.data))
+    // multipart path would buffer via `toBlob`. So stream data always uses
+    // octet-stream and refuses multipart rather than being silently buffered.
+    // Gzip also implies octet-stream (the Content-Encoding header applies to
+    // the whole request body). Otherwise an explicit `useOctetStream` wins.
+    const hasStreamableData = writeFiles.some((file) =>
+      isStreamableData(file.data)
+    )
     const useOctetStream =
       ((writeOpts?.useOctetStream ?? hasStreamableData) || useGzip) &&
       supportsOctetStream
+    if (hasStreamableData && !useOctetStream) {
+      if (!supportsOctetStream) {
+        throw new TemplateError(
+          `Uploading stream data requires envd ${ENVD_OCTET_STREAM_UPLOAD} or later.`
+        )
+      }
+      throw new InvalidArgumentError(
+        'Stream data (`ReadableStream` / `AsyncIterable`) is only uploaded with octet-stream; `useOctetStream: false` is not supported for it.'
+      )
+    }
 
     const metadata = writeOpts?.metadata
     validateMetadata(metadata)
@@ -683,7 +737,10 @@ export class Filesystem {
       const uploadResults = await Promise.all(
         writeFiles.map(async (file) => {
           const filePath = path ?? (file as WriteEntry).path
-          const { body, streamed } = await toUploadBody(file.data, useGzip)
+          const { body, streamed, sourceError } = await toUploadBody(
+            file.data,
+            useGzip
+          )
           // A streamed upload carries no client-side timeout: the socket-write
           // "wire" isn't observable through fetch, and a stalled producer is
           // the caller's own code, so a stuck streamed upload is bounded
@@ -704,16 +761,22 @@ export class Filesystem {
                   username: user,
                 },
               },
-              bodySerializer: () => body,
+              body,
               headers,
               signal,
-              body: {},
+              fetch: this.uploadFetch,
               // Streaming request bodies require half-duplex mode.
               ...(streamed && {
                 duplex: 'half' as const,
               }),
             })
             .catch(async (err) => {
+              // fetch reports an error raised while reading a streamed body as
+              // its own `TypeError`; surface the SDK's own validation error.
+              const invalidChunk = sourceError()
+              if (invalidChunk) {
+                throw invalidChunk
+              }
               throw await handleEnvdApiFetchError(err, this.checkHealth)
             })
 
@@ -745,7 +808,7 @@ export class Filesystem {
       for (const file of writeFiles) {
         formData.append(
           'file',
-          await toBlob(file.data),
+          await toBlob(file.data as BufferedUploadData),
           (file as WriteEntry).path ?? path!
         )
       }
@@ -758,13 +821,13 @@ export class Filesystem {
               username: user,
             },
           },
-          bodySerializer: () => formData,
+          body: formData,
           headers: extraHeaders,
           signal: this.connectionConfig.getSignal(
             writeOpts?.requestTimeoutMs,
             writeOpts?.signal
           ),
-          body: {},
+          fetch: this.uploadFetch,
         })
         .catch(async (err) => {
           throw await handleEnvdApiFetchError(err, this.checkHealth)
@@ -880,10 +943,8 @@ export class Filesystem {
 
       return true
     } catch (err) {
-      if (err instanceof ConnectError) {
-        if (err.code === Code.AlreadyExists) {
-          return false
-        }
+      if (err instanceof ConnectError && err.code === Code.AlreadyExists) {
+        return false
       }
 
       throw await handleFilesystemRpcError(err, this.checkHealth)
@@ -976,10 +1037,8 @@ export class Filesystem {
 
       return true
     } catch (err) {
-      if (err instanceof ConnectError) {
-        if (err.code === Code.NotFound) {
-          return false
-        }
+      if (err instanceof ConnectError && err.code === Code.NotFound) {
+        return false
       }
 
       throw await handleFilesystemRpcError(err, this.checkHealth)

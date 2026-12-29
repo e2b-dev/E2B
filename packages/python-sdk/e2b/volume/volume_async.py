@@ -1,11 +1,21 @@
 import asyncio
 
-from typing import AsyncIterator, IO, List, Literal, Optional, Union, cast, overload
+from typing import (
+    BinaryIO,
+    AsyncIterator,
+    IO,
+    List,
+    Literal,
+    Optional,
+    Self,
+    Union,
+    Unpack,
+    cast,
+    overload,
+)
 from http import HTTPStatus
 
 import httpx
-
-from typing_extensions import Self, Unpack
 
 from e2b.api import handle_api_exception
 from e2b.api.client.api.volumes import (
@@ -24,6 +34,7 @@ from e2b.connection_config import (
     ApiParams,
     ClientFactory,
     ConnectionConfig,
+    HttpVersion,
     ProxyTypes,
 )
 from e2b.exceptions import (
@@ -32,6 +43,7 @@ from e2b.exceptions import (
     VolumeNotFoundException,
     VolumePathNotFoundException,
 )
+from e2b.sandbox.filesystem.filesystem import ReadFormat, validate_read_format
 from e2b.volume.client.api.volumes import (
     get_volumecontent_volume_id_path as get_path,
     get_volumecontent_volume_id_dir as get_dir,
@@ -78,6 +90,8 @@ class AsyncVolume(ClientFactory):
         domain: Optional[str] = None,
         debug: Optional[bool] = None,
         proxy: Optional[ProxyTypes] = None,
+        *,
+        http_version: Optional[HttpVersion] = None,
     ):
         self._volume_id = volume_id
         self._name = name
@@ -85,6 +99,7 @@ class AsyncVolume(ClientFactory):
         self._domain = domain
         self._debug = debug
         self._proxy = proxy
+        self._http_version = http_version
 
     @property
     def volume_id(self) -> str:
@@ -110,6 +125,11 @@ class AsyncVolume(ClientFactory):
             headers=opts.get("headers"),
             logger=opts.get("logger"),
             proxy=opts.get("proxy") if opts.get("proxy") is not None else self._proxy,
+            http_version=(
+                opts.get("http_version")
+                if opts.get("http_version") is not None
+                else self._http_version
+            ),
         )
 
     @classmethod
@@ -150,6 +170,7 @@ class AsyncVolume(ClientFactory):
             domain=domain or config.domain,
             debug=config.debug,
             proxy=config.proxy,
+            http_version=config.http_version,
         )
         return vol
 
@@ -171,6 +192,7 @@ class AsyncVolume(ClientFactory):
             domain=info.domain or config.domain,
             debug=config.debug,
             proxy=config.proxy,
+            http_version=config.http_version,
         )
 
     @classmethod
@@ -481,7 +503,7 @@ class AsyncVolume(ClientFactory):
     async def read_file(
         self,
         path: str,
-        format: Literal["text", "bytes", "stream"] = "text",
+        format: ReadFormat = "text",
         stream_idle_timeout: Optional[float] = None,
         **opts: Unpack[VolumeApiParams],
     ) -> Union[str, bytes, AsyncIterator[bytes]]:
@@ -502,12 +524,15 @@ class AsyncVolume(ClientFactory):
         :param opts: Connection options
 
         :return: File content as string, bytes, or async iterator of bytes
+
+        :raises InvalidArgumentException: If `format` is not one of `text`, `bytes`, or `stream`
         """
+        validate_read_format(format)
         config = self._get_volume_config(**opts)
         api_client = get_volume_api_client(config)
 
         params = {"path": path}
-        timeout = VolumeConnectionConfig._get_request_timeout(
+        timeout = ConnectionConfig._get_request_timeout(
             FILE_TIMEOUT, opts.get("request_timeout")
         )
 
@@ -517,7 +542,7 @@ class AsyncVolume(ClientFactory):
             # streamed read is sent with one only when the caller set
             # `request_timeout` explicitly (making it the total-transfer
             # deadline).
-            stream_timeout = VolumeConnectionConfig._get_request_timeout(
+            stream_timeout = ConnectionConfig._get_request_timeout(
                 None, opts.get("request_timeout")
             )
             # By default a stalled stream is bounded by the streaming
@@ -572,7 +597,7 @@ class AsyncVolume(ClientFactory):
                             yield chunk
                     finally:
                         await stream_cm.__aexit__(None, None, None)
-                except asyncio.TimeoutError as e:
+                except TimeoutError as e:
                     raise httpx.ReadTimeout(str(e)) from e
 
             return stream_file()
@@ -628,7 +653,7 @@ class AsyncVolume(ClientFactory):
         :return: Information about the written file
         """
         config = self._get_volume_config(**opts)
-        upload_timeout = VolumeConnectionConfig._get_request_timeout(
+        upload_timeout = ConnectionConfig._get_request_timeout(
             FILE_TIMEOUT, opts.get("request_timeout")
         )
         api_client = get_volume_api_client(config)
@@ -649,7 +674,8 @@ class AsyncVolume(ClientFactory):
 
         res = await put_file.asyncio_detailed(
             self._volume_id,
-            body=FilePayload(payload=content),  # type: ignore[arg-type]  # httpx accepts bytes and streamable content directly
+            # httpx accepts bytes and streamable content directly
+            body=FilePayload(payload=cast(BinaryIO, content)),
             path=path,
             uid=uid if uid is not None else UNSET,
             gid=gid if gid is not None else UNSET,

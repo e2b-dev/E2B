@@ -16,7 +16,7 @@ import socket
 import struct
 import threading
 import time
-from typing import Iterator, List, Optional
+from typing import Generator, List, Optional
 
 import h2.config
 import h2.connection
@@ -171,7 +171,7 @@ def frame_recording_server(
     server_ends_stream: bool,
     respond: bool = True,
     plain_error: Optional[tuple[int, str, bytes]] = None,
-) -> Iterator[FrameRecordingServer]:
+) -> Generator[FrameRecordingServer, None, None]:
     server = FrameRecordingServer(server_ends_stream, respond, plain_error)
     server.start()
     try:
@@ -313,7 +313,7 @@ class SharedPoolServer(threading.Thread):
 
 
 @contextlib.contextmanager
-def shared_pool_server(fault: str) -> Iterator[SharedPoolServer]:
+def shared_pool_server(fault: str) -> Generator[SharedPoolServer, None, None]:
     server = SharedPoolServer(fault)
     server.start()
     try:
@@ -428,7 +428,7 @@ class StreamCapacityServer(threading.Thread):
 @contextlib.contextmanager
 def stream_capacity_server(
     max_concurrent_streams: int,
-) -> Iterator[StreamCapacityServer]:
+) -> Generator[StreamCapacityServer, None, None]:
     server = StreamCapacityServer(max_concurrent_streams)
     server.start()
     try:

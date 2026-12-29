@@ -1,10 +1,15 @@
 import json
 import logging
 import os
-import zlib
 from dataclasses import dataclass
 from types import TracebackType
-from typing import NamedTuple, Optional, Protocol, Tuple, Union
+from typing import (
+    NamedTuple,
+    Optional,
+    Protocol,
+    Tuple,
+    Union,
+)
 from urllib.parse import quote
 
 import httpx
@@ -17,6 +22,7 @@ from e2b.api.metadata import default_headers
 from e2b.connection_config import ConnectionConfig, ProxyTypes
 from e2b.exceptions import (
     AuthenticationException,
+    GuestUnresponsiveException,
     InvalidArgumentException,
     RateLimitException,
     ServiceBusyException,
@@ -36,58 +42,40 @@ def encode_path_param(value: str) -> str:
     return quote(value, safe="")
 
 
-def make_logging_event_hooks(
-    log: Optional[logging.Logger], include_diagnostics: bool = False
-) -> dict:
+def make_logging_event_hooks(log: Optional[logging.Logger]) -> dict:
     """Build synchronous httpx ``event_hooks`` that log requests and responses
     to the given ``logging.Logger``. Requests log at ``INFO``, successful
     responses at ``INFO`` and responses with status >= 400 at ``ERROR``.
 
-    Returns no hooks when ``log`` is ``None`` unless CI diagnostics are enabled;
-    that mode logs failed responses only."""
-    if log is None and not include_diagnostics:
+    Returns no hooks when ``log`` is ``None`` so that nothing is logged unless a
+    logger was explicitly supplied."""
+    if log is None:
         return {}
 
-    response_log = log or logging.getLogger("e2b.ci")
-
     def on_request(request) -> None:
-        if log is not None:
-            log.info(f"Request {request.method} {request.url}")
+        log.info(f"Request {request.method} {request.url}")
 
     def on_response(response: Response) -> None:
         if response.status_code >= 400:
-            trace_id = (
-                response.headers.get("X-E2B-Trace-ID") if include_diagnostics else None
-            )
-            trace_suffix = f" trace_id={trace_id}" if trace_id else ""
-            response_log.error(f"Response {response.status_code}{trace_suffix}")
-        elif log is not None:
+            log.error(f"Response {response.status_code}")
+        else:
             log.info(f"Response {response.status_code}")
 
     return {"request": [on_request], "response": [on_response]}
 
 
-def make_async_logging_event_hooks(
-    log: Optional[logging.Logger], include_diagnostics: bool = False
-) -> dict:
+def make_async_logging_event_hooks(log: Optional[logging.Logger]) -> dict:
     """Asynchronous counterpart of :func:`make_logging_event_hooks`."""
-    if log is None and not include_diagnostics:
+    if log is None:
         return {}
 
-    response_log = log or logging.getLogger("e2b.ci")
-
     async def on_request(request) -> None:
-        if log is not None:
-            log.info(f"Request {request.method} {request.url}")
+        log.info(f"Request {request.method} {request.url}")
 
     async def on_response(response: Response) -> None:
         if response.status_code >= 400:
-            trace_id = (
-                response.headers.get("X-E2B-Trace-ID") if include_diagnostics else None
-            )
-            trace_suffix = f" trace_id={trace_id}" if trace_id else ""
-            response_log.error(f"Response {response.status_code}{trace_suffix}")
-        elif log is not None:
+            log.error(f"Response {response.status_code}")
+        else:
             log.info(f"Response {response.status_code}")
 
     return {"request": [on_request], "response": [on_response]}
@@ -98,31 +86,17 @@ connection_retries = int(os.getenv("E2B_CONNECTION_RETRIES") or "3")
 # Pool tuning for the pyqwest transports, shared by the REST API, envd RPC,
 # and envd HTTP API stacks. `pool_max_idle_per_host` is per host rather than
 # the global idle cap the httpx transports took, which suits both: API traffic
-# goes to a single host and each sandbox is its own host. `E2B_MAX_CONNECTIONS`
-# has no counterpart left — reqwest does not cap concurrent connections — so it
-# is no longer read.
+# goes to a single host and each sandbox is its own host.
 pool_idle_timeout = float(os.getenv("E2B_KEEPALIVE_EXPIRY") or "300")
 pool_max_idle_per_host = int(os.getenv("E2B_MAX_KEEPALIVE_CONNECTIONS") or "20")
-envd_pool_shards = max(1, int(os.getenv("E2B_ENVD_POOL_SHARDS") or "4"))
 
-
-def envd_pool_shard(config: ConnectionConfig) -> int:
-    """Return the stable connection-pool shard for a sandbox's envd traffic.
-
-    Production envd requests share one origin, whose HTTP/2 connection has a
-    finite concurrent-stream limit. Long-running commands hold those streams,
-    so one process-wide connection becomes a bottleneck even though the edge
-    and account can run more sandboxes. A small bounded set of pools provides
-    additional connections without returning to one connection per sandbox.
-
-    The sandbox ID is carried on every envd request and CRC32 is stable across
-    processes, unlike Python's randomized ``hash``. Configs without a sandbox
-    ID (including control-plane clients) stay on shard zero.
-    """
-    sandbox_id = config.sandbox_headers.get("E2b-Sandbox-Id")
-    if not sandbox_id:
-        return 0
-    return zlib.crc32(sandbox_id.encode()) % envd_pool_shards
+# pyqwest spreads an origin's HTTP/2 streams over as many connections as the
+# server's concurrent-stream limit requires (envd's edge, which all sandboxes
+# share, advertises 100), dialing another once every connection is full, so
+# long-running commands never queue behind one connection. `max_connections`
+# caps the connections to each address an origin resolves to; past it, a
+# request waits on the least loaded connection for a stream to free up.
+max_connections = max(1, int(os.getenv("E2B_MAX_CONNECTIONS") or "200"))
 
 
 class ProxyConfig(NamedTuple):
@@ -225,7 +199,12 @@ def handle_api_exception(
     except json.JSONDecodeError:
         body = {}
 
-    message = body["message"] if "message" in body else None
+    message = body.get("message")
+    if body.get("error_code") == GuestUnresponsiveException.code:
+        return GuestUnresponsiveException(
+            f'{message}. Resume the sandbox with on_resume="reboot".'
+        ).with_traceback(stack_trace)
+
     if message is None and e.status_code not in (401, 429, 503):
         err = default_exception_class(f"{e.status_code}: {e.content}").with_traceback(
             stack_trace
@@ -236,10 +215,7 @@ def handle_api_exception(
         return err
 
     return api_exception_from_code(
-        e.status_code,
-        message,
-        default_exception_class,
-        stack_trace,
+        e.status_code, message, default_exception_class, stack_trace
     )
 
 
@@ -270,19 +246,34 @@ class ApiClient(AuthenticatedClient):
     ):
         self._proxy = config.proxy
 
-        if config.api_key is None:
+        # An `Authorization` header (e.g. an OAuth access token passed through
+        # `api_headers`) authenticates the request in place of an API key.
+        authorization = next(
+            (
+                (name, value)
+                for name, value in (config.headers or {}).items()
+                if name.lower() == "authorization"
+            ),
+            None,
+        )
+
+        # Like the JS SDK, an empty E2B_API_KEY counts as unset.
+        if config.api_key:
+            token = config.api_key
+            auth_header_name = "X-API-KEY"
+        elif authorization is not None:
+            # The generated client always writes `token` to `auth_header_name`;
+            # point it at the caller's own header so it isn't sent twice.
+            auth_header_name, token = authorization
+        else:
             raise AuthenticationException(
                 "API key is required, please visit the API Keys tab at https://e2b.dev/dashboard?tab=keys to get your API key. "
                 "You can either set the environment variable `E2B_API_KEY` "
                 'or you can pass it directly to the method like api_key="e2b_..."',
             )
-
-        token = config.api_key
-        auth_header_name = "X-API-KEY"
         prefix = ""
 
         self._logger = config.logger
-        self._include_diagnostics = config.request_source == "ci"
 
         headers = {
             **default_headers,
@@ -323,14 +314,10 @@ class ApiClient(AuthenticatedClient):
         )
 
     def _logging_event_hooks(self) -> dict:
-        return make_logging_event_hooks(
-            self._logger, include_diagnostics=self._include_diagnostics
-        )
+        return make_logging_event_hooks(self._logger)
 
 
 # We need to override the logging hooks for the async usage
 class AsyncApiClient(ApiClient):
     def _logging_event_hooks(self) -> dict:
-        return make_async_logging_event_hooks(
-            self._logger, include_diagnostics=self._include_diagnostics
-        )
+        return make_async_logging_event_hooks(self._logger)

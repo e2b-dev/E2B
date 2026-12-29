@@ -20,13 +20,24 @@ T = TypeVar("T", bound="SandboxNetworkConfig")
 class SandboxNetworkConfig:
     """
     Attributes:
-        allow_public_traffic (Union[Unset, bool]): Specify if the sandbox URLs should be accessible only with
-            authentication. Default: True.
+        allow_public_traffic (Union[None, Unset, bool]): Whether sandbox URLs accept traffic without the sandbox's
+            traffic access token. When omitted or null on create, the project's default applies, which is true unless the
+            project changed it.
+        expose_localhost_ports (Union[None, Unset, bool]): Whether services listening only on loopback (127.0.0.1,
+            localhost, ::1) inside the sandbox are reachable through sandbox URLs. Services listening on all interfaces are
+            reachable either way. When omitted or null on create, the project's default applies, which is true unless the
+            project changed it. A sandbox keeps the value it was created with through pause and resume. Setting it to false
+            needs a template built with a recent envd: for an older template the create is refused until the template is
+            rebuilt, and a project default of false does not apply, so its sandboxes keep exposing them.
         allow_out (Union[Unset, list[str]]): List of allowed destinations for egress traffic. Each entry can be a CIDR
             block (e.g. "8.8.8.8/32"), a bare IP address (e.g. "8.8.8.8"), or a domain name (e.g. "example.com",
-            "*.example.com"). Allowed entries always take precedence over denied entries.
+            "*.example.com"). Allowed entries always take precedence over denied entries. When allowOut contains a domain,
+            the servers in dnsServers (8.8.8.8 by default) are also allowed.
         deny_out (Union[Unset, list[str]]): List of denied CIDR blocks or IP addresses for egress traffic. Domain names
             are not supported for deny rules.
+        dns_servers (Union[Unset, list[str]]): DNS servers the sandbox can reach when allowOut contains a domain. Each
+            entry must be an IPv4 address, and all traffic to it is allowed. Omit it to allow the default nameserver
+            8.8.8.8, or pass an empty list to allow none. This does not change the sandbox's /etc/resolv.conf.
         egress_proxy (Union['SandboxEgressProxyConfigType0', None, Unset]): SOCKS5 proxy for sandbox egress. Outbound
             TCP is tunneled through the proxy after allow/deny filtering; the sandbox is unaware. Domain-matched flows use
             remote DNS (ATYP=domain).
@@ -43,9 +54,11 @@ class SandboxNetworkConfig:
             configure allowOut separately to permit the destination.
     """
 
-    allow_public_traffic: Union[Unset, bool] = True
+    allow_public_traffic: Union[None, Unset, bool] = UNSET
+    expose_localhost_ports: Union[None, Unset, bool] = UNSET
     allow_out: Union[Unset, list[str]] = UNSET
     deny_out: Union[Unset, list[str]] = UNSET
+    dns_servers: Union[Unset, list[str]] = UNSET
     egress_proxy: Union["SandboxEgressProxyConfigType0", None, Unset] = UNSET
     mask_request_host: Union[Unset, str] = UNSET
     https_ports: Union[Unset, list[int]] = UNSET
@@ -57,7 +70,17 @@ class SandboxNetworkConfig:
             SandboxEgressProxyConfigType0,
         )
 
-        allow_public_traffic = self.allow_public_traffic
+        allow_public_traffic: Union[None, Unset, bool]
+        if isinstance(self.allow_public_traffic, Unset):
+            allow_public_traffic = UNSET
+        else:
+            allow_public_traffic = self.allow_public_traffic
+
+        expose_localhost_ports: Union[None, Unset, bool]
+        if isinstance(self.expose_localhost_ports, Unset):
+            expose_localhost_ports = UNSET
+        else:
+            expose_localhost_ports = self.expose_localhost_ports
 
         allow_out: Union[Unset, list[str]] = UNSET
         if not isinstance(self.allow_out, Unset):
@@ -66,6 +89,10 @@ class SandboxNetworkConfig:
         deny_out: Union[Unset, list[str]] = UNSET
         if not isinstance(self.deny_out, Unset):
             deny_out = self.deny_out
+
+        dns_servers: Union[Unset, list[str]] = UNSET
+        if not isinstance(self.dns_servers, Unset):
+            dns_servers = self.dns_servers
 
         egress_proxy: Union[None, Unset, dict[str, Any]]
         if isinstance(self.egress_proxy, Unset):
@@ -90,10 +117,14 @@ class SandboxNetworkConfig:
         field_dict.update({})
         if allow_public_traffic is not UNSET:
             field_dict["allowPublicTraffic"] = allow_public_traffic
+        if expose_localhost_ports is not UNSET:
+            field_dict["exposeLocalhostPorts"] = expose_localhost_ports
         if allow_out is not UNSET:
             field_dict["allowOut"] = allow_out
         if deny_out is not UNSET:
             field_dict["denyOut"] = deny_out
+        if dns_servers is not UNSET:
+            field_dict["dnsServers"] = dns_servers
         if egress_proxy is not UNSET:
             field_dict["egressProxy"] = egress_proxy
         if mask_request_host is not UNSET:
@@ -113,11 +144,34 @@ class SandboxNetworkConfig:
         from ..models.sandbox_network_config_rules import SandboxNetworkConfigRules
 
         d = dict(src_dict)
-        allow_public_traffic = d.pop("allowPublicTraffic", UNSET)
+
+        def _parse_allow_public_traffic(data: object) -> Union[None, Unset, bool]:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(Union[None, Unset, bool], data)
+
+        allow_public_traffic = _parse_allow_public_traffic(
+            d.pop("allowPublicTraffic", UNSET)
+        )
+
+        def _parse_expose_localhost_ports(data: object) -> Union[None, Unset, bool]:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(Union[None, Unset, bool], data)
+
+        expose_localhost_ports = _parse_expose_localhost_ports(
+            d.pop("exposeLocalhostPorts", UNSET)
+        )
 
         allow_out = cast(list[str], d.pop("allowOut", UNSET))
 
         deny_out = cast(list[str], d.pop("denyOut", UNSET))
+
+        dns_servers = cast(list[str], d.pop("dnsServers", UNSET))
 
         def _parse_egress_proxy(
             data: object,
@@ -153,8 +207,10 @@ class SandboxNetworkConfig:
 
         sandbox_network_config = cls(
             allow_public_traffic=allow_public_traffic,
+            expose_localhost_ports=expose_localhost_ports,
             allow_out=allow_out,
             deny_out=deny_out,
+            dns_servers=dns_servers,
             egress_proxy=egress_proxy,
             mask_request_host=mask_request_host,
             https_ports=https_ports,

@@ -2,16 +2,25 @@ import fs from 'node:fs'
 import stream from 'node:stream'
 
 import { ApiClient, handleApiError, components } from '../api'
-import { buildRequestSignal } from '../connectionConfig'
+import { createApiFetch } from '../api/http2'
+import { buildRequestSignal, type HttpVersion } from '../connectionConfig'
 import { loadUndici } from '../undici'
-import { BuildError, FileUploadError, TemplateError } from '../errors'
+import {
+  BuildError,
+  FileUploadError,
+  InvalidArgumentError,
+  TemplateError,
+  TemplateNotFoundError,
+} from '../errors'
 import { FILE_UPLOAD_TIMEOUT_MS } from './consts'
 import { LogEntry } from './logger'
-import { getBuildStepIndex, spoolTarArchive } from './utils'
+import { getBuildStepIndex, isTemplateNotFound, spoolTarArchive } from './utils'
 import {
   BuildStatusReason,
+  convertTemplateDetail,
   TemplateBuildStatus,
   TemplateBuildStatusResponse,
+  TemplateDetail,
   TemplateTag,
   TemplateTagInfo,
 } from './types'
@@ -20,7 +29,9 @@ type RequestBuildInput = {
   name: string
   tags?: string[]
   cpuCount?: number
+  maxCpuCount?: number
   memoryMB?: number
+  maxMemoryMB?: number
   minFreeDiskMb?: number
 }
 
@@ -51,7 +62,15 @@ export type TriggerBuildTemplate = components['schemas']['TemplateBuildStartV2']
 
 export async function requestBuild(
   client: ApiClient,
-  { name, tags, cpuCount, memoryMB, minFreeDiskMb }: RequestBuildInput,
+  {
+    name,
+    tags,
+    cpuCount,
+    maxCpuCount,
+    memoryMB,
+    maxMemoryMB,
+    minFreeDiskMb,
+  }: RequestBuildInput,
   signal?: AbortSignal
 ) {
   const requestBuildRes = await client.api.POST('/v3/templates', {
@@ -59,7 +78,9 @@ export async function requestBuild(
       name,
       tags,
       cpuCount,
+      maxCpuCount,
       memoryMB,
+      maxMemoryMB,
       minFreeDiskMb,
     },
     signal,
@@ -117,6 +138,8 @@ export async function uploadFile(
     ignorePatterns: string[]
     resolveSymlinks: boolean
     gzip: boolean
+    proxy?: string
+    httpVersion?: HttpVersion
   },
   stackTrace: string | undefined,
   // Uploads (PUT to S3 presigned URL) can take a long time for large
@@ -134,7 +157,13 @@ export async function uploadFile(
     ignorePatterns,
     resolveSymlinks,
     gzip,
+    proxy,
+    httpVersion,
   } = options
+  // Resolve the proxy-aware fetcher before spooling the archive so
+  // unsupported runtimes fail fast with `InvalidArgumentError`.
+  const proxyFetch = proxy ? createApiFetch({ proxy, httpVersion }) : undefined
+
   // Spool the archive to a temporary file and stream it from disk instead of
   // buffering it in memory. S3 presigned PUT URLs reject Transfer-Encoding:
   // chunked with 501 NotImplemented (see e2b-dev/e2b#1243), so the upload
@@ -156,7 +185,14 @@ export async function uploadFile(
       abortOpts?.signal
     )
 
-    const res = await putFileStream(url, tar.path, tar.size, signal, headers)
+    const res = await putFileStream(
+      url,
+      tar.path,
+      tar.size,
+      signal,
+      headers,
+      proxyFetch
+    )
 
     if (!res.ok) {
       throw new FileUploadError(
@@ -165,7 +201,10 @@ export async function uploadFile(
       )
     }
   } catch (error) {
-    if (error instanceof FileUploadError) {
+    if (
+      error instanceof FileUploadError ||
+      error instanceof InvalidArgumentError
+    ) {
       throw error
     }
     throw new FileUploadError(`Failed to upload file: ${error}`, stackTrace)
@@ -179,16 +218,18 @@ async function putFileStream(
   filePath: string,
   size: number,
   signal: AbortSignal | undefined,
-  headers?: Record<string, string>
+  headers?: Record<string, string>,
+  proxyFetch?: typeof fetch
 ): Promise<{ ok: boolean; statusText: string }> {
-  // Prefer undici's fetch: it honors the explicit Content-Length on stream
-  // bodies on every runtime, while Deno's native fetch ignores the header and
-  // falls back to chunked. Where undici isn't resolvable (e.g. bundled apps),
-  // fall back to the global fetch — Node's and Bun's native fetch also honor
-  // Content-Length on stream bodies. loadUndici tries undici 8 first and
-  // falls back to undici 7 where 8 doesn't import (Bun).
-  const undici = await loadUndici()
-  const fetchImpl = (undici?.fetch as typeof fetch | undefined) ?? fetch
+  // When no proxy is configured, prefer undici's fetch: it honors the explicit
+  // Content-Length on stream bodies on every runtime, while Deno's native
+  // fetch ignores the header and falls back to chunked. Where undici doesn't
+  // load (e.g. bundled apps), the global fetch is used — Node's and Bun's
+  // native fetch also honor Content-Length on stream bodies.
+  const fetchImpl =
+    proxyFetch ??
+    ((await loadUndici())?.fetch as typeof fetch | undefined) ??
+    fetch
 
   return await fetchImpl(url, {
     method: 'PUT',
@@ -486,4 +527,60 @@ export async function getTemplateTags(
     buildId: item.buildID,
     createdAt: new Date(item.createdAt),
   }))
+}
+
+export async function getTemplateInfo(
+  client: ApiClient,
+  { templateID }: { templateID: string },
+  signal?: AbortSignal
+): Promise<TemplateDetail> {
+  const res = await client.api.GET('/v2/templates/{templateID}', {
+    params: {
+      path: {
+        templateID,
+      },
+    },
+    signal,
+  })
+
+  if (isTemplateNotFound(res.error)) {
+    throw new TemplateNotFoundError(`Template '${templateID}' not found`)
+  }
+
+  const error = handleApiError(res, TemplateError)
+  if (error) {
+    throw error
+  }
+
+  if (!res.data) {
+    throw new TemplateError('Failed to get template info')
+  }
+
+  return convertTemplateDetail(res.data)
+}
+
+export async function deleteTemplate(
+  client: ApiClient,
+  { templateID }: { templateID: string },
+  signal?: AbortSignal
+): Promise<boolean> {
+  const res = await client.api.DELETE('/templates/{templateID}', {
+    params: {
+      path: {
+        templateID,
+      },
+    },
+    signal,
+  })
+
+  if (res.response.status === 404) {
+    return false
+  }
+
+  const error = handleApiError(res, TemplateError)
+  if (error) {
+    throw error
+  }
+
+  return true
 }

@@ -21,7 +21,7 @@ import pytest
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from envd_frame_server import make_config
-from packaging.version import Version
+from e2b.envd.versions import Version
 
 import e2b.sandbox_async.commands.command as command_async
 from e2b.envd.client_async import first_event
@@ -49,6 +49,21 @@ async def test_no_request_timeout_means_unbounded():
 
 
 async def test_timeout_raises_timeout_exception():
+    start = time.monotonic()
+    with pytest.raises(TimeoutException, match="request_timeout"):
+        await first_event(connectrpc_style_stream(30), 0.1)
+    assert time.monotonic() - start < 5
+
+
+async def test_timeout_with_preexisting_pending_cancellation():
+    task = asyncio.current_task()
+    assert task is not None
+    task.cancel()
+    try:
+        await asyncio.sleep(0)
+    except asyncio.CancelledError:
+        pass
+
     start = time.monotonic()
     with pytest.raises(TimeoutException, match="request_timeout"):
         await first_event(connectrpc_style_stream(30), 0.1)

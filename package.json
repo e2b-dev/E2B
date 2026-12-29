@@ -11,6 +11,7 @@
     "fetch:api-spec": "./scripts/fetch-spec.sh api-spec",
     "fetch:envd-spec": "./scripts/fetch-spec.sh envd-spec",
     "fetch:volume-spec": "./scripts/fetch-spec.sh volume-api-spec",
+    "fetch:workspace-spec": "./scripts/fetch-spec.sh workspace-api-spec",
     "lint": "pnpm --if-present --recursive run lint",
     "typecheck": "pnpm --dir packages/js-sdk build && pnpm --if-present --recursive run typecheck",
     "format": "pnpm --if-present --recursive run format",
@@ -22,7 +23,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",
-    "@cloudflare/vitest-pool-workers": "^0.18.7",
+    "@cloudflare/vitest-plugin": "^1.4.11",
     "@types/node": "catalog:",
     "dotenv": "^16.4.5",
     "oxlint": "^1.81.0",

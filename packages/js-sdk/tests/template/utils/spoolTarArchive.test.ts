@@ -10,6 +10,7 @@ import {
 } from 'fs/promises'
 import { join, dirname } from 'path'
 import { tmpdir } from 'os'
+import { createServer } from 'net'
 import { spoolTarArchive } from '../../../src/template/utils'
 import * as tar from 'tar'
 import { ReadEntry } from 'tar'
@@ -233,6 +234,45 @@ describe('spoolTarArchive', () => {
     expect(link.type).toBe('SymbolicLink')
     expect(link.linkpath).toBe('original.txt')
   })
+
+  test('should reject dangling symlinks when resolveSymlinks is enabled', async () => {
+    await writeFile(join(testDir, 'good.txt'), 'good content')
+
+    try {
+      await symlink('nonexistent.txt', join(testDir, 'dangling.txt'))
+    } catch (error: any) {
+      if (error.code === 'ENOSYS' || error.code === 'EPERM') {
+        return
+      }
+      throw error
+    }
+
+    await expect(
+      spoolTarArchive('*.txt', testDir, [], true, true)
+    ).rejects.toThrow()
+  })
+
+  test.skipIf(process.platform === 'win32')(
+    'should skip unsupported entries such as Unix sockets',
+    async () => {
+      await writeFile(join(testDir, 'good.txt'), 'good content')
+      const sockPath = join(testDir, 'app.sock')
+      const server = createServer()
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(sockPath, () => resolve())
+      })
+
+      try {
+        const archive = await spoolTarArchive('*', testDir, [], false, true)
+        const contents = await extractTarContents(archive)
+        expect(contents.get('good.txt')?.toString()).toBe('good content')
+        expect(contents.has('app.sock')).toBe(false)
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()))
+      }
+    }
+  )
 
   test('cleanup removes the spooled archive and its temp dir', async () => {
     await writeFile(join(testDir, 'file1.txt'), 'content1')

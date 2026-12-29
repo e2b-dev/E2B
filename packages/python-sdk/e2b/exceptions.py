@@ -1,9 +1,38 @@
 from typing import Optional
 
 
-def format_sandbox_timeout_exception(message: str):
-    return TimeoutException(
-        f"{message}: This error is likely due to sandbox timeout. You can modify the sandbox timeout by passing 'timeout' when starting the sandbox or calling '.set_timeout' on the sandbox with the desired timeout."
+# Messages of the 502 the proxy in front of envd answers with when the sandbox does
+# not exist anymore (killed or reached its timeout) or when it is running but envd's
+# port is not open (e.g. its network is down).
+SANDBOX_NOT_FOUND_MESSAGE = "was not found"
+SANDBOX_PORT_NOT_OPEN_MESSAGE = "port is not open"
+
+
+def is_sandbox_not_found_message(message: str) -> bool:
+    return SANDBOX_NOT_FOUND_MESSAGE in message
+
+
+def is_sandbox_port_not_open_message(message: str) -> bool:
+    return SANDBOX_PORT_NOT_OPEN_MESSAGE in message
+
+
+def format_sandbox_unavailable_exception(message: str) -> Exception:
+    """Map a 502/UNAVAILABLE answered by the proxy in front of envd: the sandbox was
+    not found (killed or reached its timeout) is a ``SandboxNotRunningException``;
+    the sandbox running but envd's port not open (e.g. its network is down) a
+    ``SandboxUnreachableException``; any other message (e.g. envd ending a stream
+    because the connection to the sandbox was lost) a ``SandboxUnreachableException``
+    too, with the sandbox state reported as unknown."""
+    if is_sandbox_not_found_message(message):
+        return SandboxNotRunningException(
+            f"{message}: The sandbox was killed or reached its timeout. You can modify the sandbox timeout by passing 'timeout' when starting the sandbox or calling '.set_timeout' on the sandbox with the desired timeout."
+        )
+    if is_sandbox_port_not_open_message(message):
+        return SandboxUnreachableException(
+            f"{message}: The sandbox is running but envd inside it could not be reached (e.g. its network is down). Check the sandbox state with 'Sandbox.get_info()'."
+        )
+    return SandboxUnreachableException(
+        f"{message}: The sandbox could not be reached and its state is unknown — it may have been killed or reached its timeout, or the connection to it was lost. Check the sandbox state with 'Sandbox.get_info()'."
     )
 
 
@@ -41,23 +70,17 @@ class TimeoutException(SandboxException):
     The `unknown` exception type is sometimes caused by the sandbox timeout when the request is not processed correctly.\n
     """
 
-    pass
-
 
 class InvalidArgumentException(SandboxException):
     """
     Raised when an invalid argument is provided.
     """
 
-    pass
-
 
 class NotEnoughSpaceException(SandboxException):
     """
     Raised when there is not enough disk space.
     """
-
-    pass
 
 
 class NotFoundException(SandboxException):
@@ -69,15 +92,11 @@ class NotFoundException(SandboxException):
         This class will be removed in the next major version.
     """
 
-    pass
-
 
 class FileNotFoundException(NotFoundException):
     """
     Raised when a file or directory is not found inside a sandbox.
     """
-
-    pass
 
 
 class SandboxNotFoundException(NotFoundException):
@@ -85,15 +104,50 @@ class SandboxNotFoundException(NotFoundException):
     Raised when a sandbox is not found (e.g. it doesn't exist or is no longer running).
     """
 
-    pass
+
+class SandboxNotRunningException(TimeoutException):
+    """
+    Raised when the sandbox is not running anymore: the proxy in front of it
+    answered a request (or the health probe run after a request failed at the
+    connection level) with the sandbox not found -- it was killed, paused or
+    reached its timeout. Retrying the request will not help; create or resume a
+    sandbox.
+
+    The split from ``SandboxUnreachableException`` is only as good as the proxy's
+    answer and the health probe: a sandbox that is gone but could not be asked
+    about is a ``SandboxUnreachableException``. Handlers that want every "sandbox
+    is gone" case should catch both this class and ``SandboxNotFoundException``
+    (the control-plane API's answer for a sandbox that does not exist).
+
+    Subclass of ``TimeoutException``, which this case surfaced as before.
+    """
+
+
+class SandboxUnreachableException(TimeoutException):
+    """
+    Raised when the sandbox could not be reached while it is not confirmed to be
+    stopped: the proxy in front of the sandbox reports it running but envd's port
+    not open (e.g. the sandbox's network is down), the proxy or envd answered with
+    an unavailability the health probe could not resolve (e.g. the connection to
+    the sandbox was lost mid-stream while the probe found it running), or a
+    request failed at the connection level (the connection could not be
+    established or was dropped mid-request) and the follow-up health probe got no
+    answer from the sandbox either. A sandbox confirmed stopped (or paused) is a
+    ``SandboxNotRunningException`` -- but only as far as the probe can tell: a
+    sandbox that is gone and could not be asked about surfaces here.
+
+    This usually means the sandbox's network is down, envd inside it is not up
+    (yet), or a network issue between the client and the sandbox. Check the
+    sandbox state with ``Sandbox.get_info()``.
+
+    Subclass of ``TimeoutException``, which these cases surfaced as before.
+    """
 
 
 class AuthenticationException(Exception):
     """
     Raised when authentication fails.
     """
-
-    pass
 
 
 class GitAuthException(AuthenticationException):
@@ -103,8 +157,6 @@ class GitAuthException(AuthenticationException):
     :deprecated: Run git with `sandbox.commands.run()` instead. The git module will be removed in the next major version.
     """
 
-    pass
-
 
 class GitUpstreamException(SandboxException):
     """
@@ -113,13 +165,20 @@ class GitUpstreamException(SandboxException):
     :deprecated: Run git with `sandbox.commands.run()` instead. The git module will be removed in the next major version.
     """
 
-    pass
-
 
 class TemplateException(SandboxException):
     """
     Exception raised when the template uses old envd version. It isn't compatible with the new SDK.
     """
+
+
+class TemplateNotFoundException(TemplateException):
+    """
+    Raised when a template is not found.
+    """
+
+    def __init__(self, *args):
+        super().__init__(*args, status_code=404)
 
 
 class RateLimitException(SandboxException):
@@ -129,6 +188,22 @@ class RateLimitException(SandboxException):
 
     def __init__(self, *args):
         super().__init__(*args, status_code=429)
+
+
+class GuestUnresponsiveException(SandboxException):
+    """
+    Raised when a paused sandbox cannot be resumed with its memory because its
+    snapshot was taken while the sandbox's guest agent (envd) was not
+    responding (`envd_unresponsive_at_pause` in sandbox info). Restoring that
+    memory would bring the unresponsive agent back; resume the sandbox with
+    `on_resume="reboot"`, which cold-boots it from disk.
+    """
+
+    code = "sandbox_snapshot_guest_agent_unresponsive"
+    """The API's `error_code` for this exception."""
+
+    def __init__(self, *args):
+        super().__init__(*args, status_code=409)
 
 
 class ServiceBusyException(Exception):

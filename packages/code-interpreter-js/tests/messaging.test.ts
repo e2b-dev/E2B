@@ -1,52 +1,85 @@
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 
-import { NotFoundError, SandboxError, TimeoutError } from '../src'
-import { extractError } from '../src/messaging'
+import { SandboxError } from '../src'
+import {
+  Execution,
+  OutputMessage,
+  extractError,
+  parseOutput,
+} from '../src/messaging'
 
-test('preserves response details and trace ID for CI server errors', async () => {
+test('includes the response body in server errors', async () => {
   const error = await extractError(
-    new Response('R context failed to initialize', {
+    new Response('  R context failed to initialize  ', {
       status: 500,
       statusText: 'Internal Server Error',
-      headers: { 'X-E2B-Trace-ID': 'trace-123' },
-    }),
-    true
+    })
   )
 
   expect(error).toEqual(
     new SandboxError(
-      '500 Internal Server Error: R context failed to initialize (trace_id=trace-123)'
+      '500 Internal Server Error: R context failed to initialize'
     )
   )
 })
 
-test('keeps the existing message outside CI even when diagnostics are available', async () => {
-  const response = new Response('R context failed to initialize', {
-    status: 500,
-    statusText: 'Internal Server Error',
-    headers: { 'X-E2B-Trace-ID': 'trace-123' },
-  })
-  const text = vi.spyOn(response, 'text')
-
-  const error = await extractError(response, false)
+test('falls back to the status text for an empty body', async () => {
+  const error = await extractError(
+    new Response('', { status: 500, statusText: 'Internal Server Error' })
+  )
 
   expect(error).toEqual(new SandboxError('500 Internal Server Error'))
-  expect(text).not.toHaveBeenCalled()
 })
 
-test.each([
-  [404, '  missing  ', NotFoundError, '  missing  '],
-  [
-    502,
-    '  timed out  ',
-    TimeoutError,
-    "  timed out  : This error is likely due to sandbox timeout. You can modify the sandbox timeout by passing 'timeoutMs' when starting the sandbox or calling '.setTimeout' on the sandbox with the desired timeout.",
-  ],
-])(
-  'preserves the non-CI %s response body exactly',
-  async (status, body, ErrorClass, message) => {
-    const error = await extractError(new Response(body, { status }), false)
+test('stdout output carries the backend timestamp, not the client clock', async () => {
+  const backendTimestamp = '1762095600123456789'
+  const execution = new Execution()
+  let received: OutputMessage | undefined
 
-    expect(error).toEqual(new ErrorClass(message))
+  await parseOutput(
+    execution,
+    `{"type":"stdout","text":"hello","timestamp":${backendTimestamp}}`,
+    (msg) => {
+      received = msg
+    }
+  )
+
+  expect(received?.timestamp).toBe(Number(backendTimestamp))
+  expect(received?.error).toBe(false)
+})
+
+test('stderr output carries the backend timestamp, not the client clock', async () => {
+  const backendTimestamp = '1762095600123456789'
+  const execution = new Execution()
+  let received: OutputMessage | undefined
+
+  await parseOutput(
+    execution,
+    `{"type":"stderr","text":"boom","timestamp":${backendTimestamp}}`,
+    undefined,
+    (msg) => {
+      received = msg
+    }
+  )
+
+  expect(received?.timestamp).toBe(Number(backendTimestamp))
+  expect(received?.error).toBe(true)
+})
+
+test('backend nanosecond timestamps are rounded to the nearest representable number', async () => {
+  const timestamps: number[] = []
+
+  for (const ts of ['1762095600123456789', '1762095600123456790']) {
+    await parseOutput(
+      new Execution(),
+      `{"type":"stdout","text":"x","timestamp":${ts}}`,
+      (msg) => {
+        timestamps.push(msg.timestamp)
+      }
+    )
   }
-)
+
+  expect(timestamps[0]).toBe(timestamps[1])
+  const drift = BigInt(timestamps[0]) - 1762095600123456789n
+  expect(drift >= -128n && drift <= 128n).toBe(true)
+})

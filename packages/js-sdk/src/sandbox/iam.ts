@@ -10,9 +10,11 @@ import { InvalidArgumentError } from '../errors'
  * leaves `'b}'` as literal text, and `{` lets a name close its own placeholder
  * and open another one, minting a token the caller never referenced. Control
  * characters are rejected separately because they cannot appear in an HTTP
- * header value at all — the API would answer with an opaque 400.
+ * header value at all — the API would answer with an opaque 400. The class is
+ * the Unicode Control category (`\p{Cc}`), spelled out because engines without
+ * ICU, like StarlingMonkey under Jco, reject property escapes.
  */
-const INVALID_IAM_TOKEN_NAME_CHARS = /[{}\p{Cc}]/u
+const INVALID_IAM_TOKEN_NAME_CHARS = /[{}\u0000-\u001f\u007f-\u009f]/
 
 /**
  * Properties the language and the runtime read off any object they serialize,

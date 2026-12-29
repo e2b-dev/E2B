@@ -10,6 +10,7 @@ import {
   ClientFactory,
   ConnectionConfig,
   ConnectionOpts,
+  HttpVersion,
   setupRequestController,
   wrapStreamWithConnectionCleanup,
 } from '../connectionConfig'
@@ -19,7 +20,7 @@ import {
   VolumeNotFoundError,
   VolumePathNotFoundError,
 } from '../errors'
-import { toUploadBody } from '../utils'
+import { toUploadBody, assertReadFormat, type ReadFormat } from '../utils'
 import { VolumeFileType } from './types'
 import type {
   VolumeAndToken,
@@ -83,6 +84,11 @@ export class Volume extends ClientFactory {
   readonly proxy?: string
 
   /**
+   * HTTP version used for requests to the volume content API.
+   */
+  readonly httpVersion?: HttpVersion
+
+  /**
    * Create a local Volume instance with no API call.
    *
    * @param volumeId volume ID.
@@ -91,6 +97,7 @@ export class Volume extends ClientFactory {
    * @param domain domain for the volume API.
    * @param debug whether to use debug mode.
    * @param proxy proxy URL for the volume content API.
+   * @param opts connection options kept for the volume content API.
    */
   constructor(
     volumeId: string,
@@ -98,7 +105,8 @@ export class Volume extends ClientFactory {
     token: string,
     domain?: string,
     debug?: boolean,
-    proxy?: string
+    proxy?: string,
+    opts?: Pick<ConnectionOpts, 'httpVersion'>
   ) {
     super()
     this.volumeId = volumeId
@@ -107,6 +115,7 @@ export class Volume extends ClientFactory {
     this.domain = domain
     this.debug = debug
     this.proxy = proxy
+    this.httpVersion = opts?.httpVersion
   }
 
   /**
@@ -148,7 +157,8 @@ export class Volume extends ClientFactory {
       res.data.token,
       res.data.domain || config.domain,
       config.debug,
-      config.proxy
+      config.proxy,
+      { httpVersion: config.httpVersion }
     ) as InstanceType<V>
   }
 
@@ -174,7 +184,8 @@ export class Volume extends ClientFactory {
       token,
       domain ?? config.domain,
       config.debug,
-      config.proxy
+      config.proxy,
+      { httpVersion: config.httpVersion }
     ) as InstanceType<V>
   }
 
@@ -500,6 +511,7 @@ export class Volume extends ClientFactory {
    * @param [opts.format] format of the file content—`text` by default.
    *
    * @returns file content as string
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async readFile(
     path: string,
@@ -515,6 +527,7 @@ export class Volume extends ClientFactory {
    * @param [opts.format] format of the file content—`bytes`.
    *
    * @returns file content as `Uint8Array`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async readFile(
     path: string,
@@ -530,6 +543,7 @@ export class Volume extends ClientFactory {
    * @param [opts.format] format of the file content—`blob`.
    *
    * @returns file content as `Blob`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async readFile(
     path: string,
@@ -545,6 +559,7 @@ export class Volume extends ClientFactory {
    * @param [opts.format] format of the file content—`stream`.
    *
    * @returns file content as `ReadableStream`
+   * @throws {InvalidArgumentError} if `opts.format` is not `text`, `bytes`, `blob`, or `stream`.
    */
   async readFile(
     path: string,
@@ -553,10 +568,11 @@ export class Volume extends ClientFactory {
   async readFile(
     path: string,
     opts?: VolumeReadOpts & {
-      format?: 'text' | 'stream' | 'bytes' | 'blob'
+      format?: ReadFormat
     }
   ): Promise<unknown> {
-    const format = opts?.format ?? 'text'
+    const format = opts?.format === undefined ? 'text' : opts.format
+    assertReadFormat(format)
     const config = new VolumeConnectionConfig(this, {
       ...opts,
       requestTimeoutMs: opts?.requestTimeoutMs ?? FILE_TIMEOUT_MS,
@@ -584,20 +600,12 @@ export class Volume extends ClientFactory {
         })
 
         if (res.response.status === 404) {
-          // Cancel the unconsumed body so the pooled connection is released
-          // before we propagate.
-          if (res.response.body && !res.response.bodyUsed) {
-            await res.response.body.cancel().catch(() => {})
-          }
           cleanup()
           throw new VolumePathNotFoundError(`Path ${path} not found`)
         }
 
         const err = handleApiError(res, VolumeError)
         if (err) {
-          if (res.response.body && !res.response.bodyUsed) {
-            await res.response.body.cancel().catch(() => {})
-          }
           cleanup()
           throw err
         }
@@ -662,7 +670,7 @@ export class Volume extends ClientFactory {
    * Writing to a file that already exists overwrites the file.
    *
    * @param path path to the file.
-   * @param data data to write to the file. Data can be a string, `ArrayBuffer`, `Blob`, or `ReadableStream`. Outside the browser, `ReadableStream` data is streamed to the API instead of being buffered in memory.
+   * @param data data to write to the file. Data can be a string, `ArrayBuffer`, `Uint8Array` (e.g. a Node.js `Buffer`), `Blob`, or `ReadableStream`. `ReadableStream` data is streamed to the API instead of being buffered in memory (a browser that can't stream request bodies throws `InvalidArgumentError`; pass a `Blob`).
    * @param options file creation options.
    * @param opts connection options.
    *
@@ -670,7 +678,7 @@ export class Volume extends ClientFactory {
    */
   async writeFile(
     path: string,
-    data: string | ArrayBuffer | Blob | ReadableStream<Uint8Array>,
+    data: string | ArrayBuffer | Uint8Array | Blob | ReadableStream<Uint8Array>,
     opts?: VolumeWriteOpts & VolumeApiOpts
   ): Promise<VolumeEntryStat> {
     const config = new VolumeConnectionConfig(this, {
@@ -679,8 +687,7 @@ export class Volume extends ClientFactory {
     })
     const client = new VolumeApiClient(config)
 
-    // `toUploadBody` streams only for non-browser stream input; otherwise it
-    // buffers into a Blob.
+    // `toUploadBody` streams stream input; other data is sent as a Blob.
     const { body, streamed } = await toUploadBody(data)
 
     // A streamed upload carries no client-side timeout: the socket-write
@@ -702,8 +709,7 @@ export class Volume extends ClientFactory {
           force: opts?.force,
         },
       },
-      bodySerializer: () => body,
-      body: {} as any,
+      body,
       headers: {
         'Content-Type': 'application/octet-stream',
       },
