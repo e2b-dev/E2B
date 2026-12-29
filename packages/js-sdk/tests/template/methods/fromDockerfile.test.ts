@@ -455,6 +455,65 @@ COPY --chmod=\${UNSET:-755} c /c`
 )
 
 buildTemplateTest(
+  'fromDockerfile resolves ARG and ENV values in COPY and ADD sources',
+  () => {
+    const dockerfile = `FROM node:24
+ARG JAR=target/*.jar
+ENV DIR=src
+COPY \${JAR} /app.jar
+COPY $DIR/a "\${DIR}/b c" $DIR/
+ADD \${UNSET:-lib}/ /lib/
+COPY \\$DIR /literal`
+
+    const template = Template().fromDockerfile(dockerfile)
+    const copies = Template.toDockerfile(template)
+      .split('\n')
+      .filter((line) => line.startsWith('COPY '))
+
+    assert.deepEqual(copies, [
+      'COPY target/*.jar /app.jar',
+      'COPY src/a $DIR/',
+      'COPY src/b c $DIR/',
+      'COPY lib/ /lib/',
+      'COPY $DIR /literal',
+    ])
+  }
+)
+
+buildTemplateTest(
+  'fromDockerfile scopes ARG and ENV values in COPY sources like Docker',
+  () => {
+    const dockerfile = `ARG VERSION=1.0
+ARG JAR=app-\${VERSION}.jar
+ARG UNUSED=global
+FROM node:24
+ARG JAR
+COPY \${JAR} /app.jar
+COPY \${UNUSED:-stage} /unused
+ENV DIR=old
+ARG DIR
+COPY $DIR /bare
+ARG DIR=arg
+COPY $DIR /arg
+ENV DIR=new SUB=$DIR/sub
+COPY $SUB /sub`
+
+    const template = Template().fromDockerfile(dockerfile)
+    const copies = Template.toDockerfile(template)
+      .split('\n')
+      .filter((line) => line.startsWith('COPY '))
+
+    assert.deepEqual(copies, [
+      'COPY app-1.0.jar /app.jar',
+      'COPY stage /unused',
+      'COPY old /bare',
+      'COPY arg /arg',
+      'COPY arg/sub /sub',
+    ])
+  }
+)
+
+buildTemplateTest(
   'fromDockerfile COPY heredoc with a shell-unsafe name',
   () => {
     const dockerfile = `FROM node:24

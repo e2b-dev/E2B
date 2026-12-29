@@ -225,6 +225,8 @@ class DockerfileConverter {
   /** Expands the `ARG` / `ENV` values declared earlier in the Dockerfile. */
   private readonly envLex: ShellLex
   private readonly vars = new Map<string, string>()
+  /** `ARG` values declared before `FROM`; a stage has to redeclare them. */
+  private readonly globalArgs = new Map<string, string>()
   private userChanged = false
   private workdirChanged = false
   private cmd?: StartCommand
@@ -263,6 +265,8 @@ class DockerfileConverter {
 
     for (const instruction of instructions) {
       if (instruction.name === 'FROM') {
+        this.vars.forEach((value, key) => this.globalArgs.set(key, value))
+        this.vars.clear()
         continue
       }
       if (
@@ -553,7 +557,9 @@ class DockerfileConverter {
         this.copyHeredoc(content, dest, user, mode, instruction.startLine)
         continue
       }
-      const src = this.expand(instruction, rawSrc)
+      // Sources are read from the local context, before the build can resolve
+      // variables.
+      const src = this.expand(instruction, rawSrc, this.envLex)
       if (instruction.name === 'ADD' && /^[a-z][a-z0-9+.-]*:\/\//i.test(src)) {
         throw new DockerfileSyntaxError(
           `ADD from a remote URL is not supported: ${src}`,
@@ -611,6 +617,8 @@ class DockerfileConverter {
       )
     }
     const envs: Record<string, string> = {}
+    // Values can't see the other assignments of the same instruction.
+    const vars = new Map<string, string>()
     for (let i = 0; i + 2 < args.length; i += 3) {
       const key = this.expand(instruction, args[i])
       if (key === '') {
@@ -620,8 +628,9 @@ class DockerfileConverter {
         )
       }
       envs[key] = this.expand(instruction, args[i + 1])
-      this.vars.set(key, this.expand(instruction, args[i + 1], this.envLex))
+      vars.set(key, this.expand(instruction, args[i + 1], this.envLex))
     }
+    vars.forEach((value, key) => this.vars.set(key, value))
     this.templateBuilder.setEnvs(envs)
   }
 
@@ -646,10 +655,13 @@ class DockerfileConverter {
       }
       const value = arg.slice(eq + 1)
       envs[key] = eq === -1 ? '' : this.expand(instruction, value)
-      this.vars.set(
-        key,
-        eq === -1 ? '' : this.expand(instruction, value, this.envLex)
-      )
+      const resolved =
+        eq === -1
+          ? this.globalArgs.get(key)
+          : this.expand(instruction, value, this.envLex)
+      if (resolved !== undefined) {
+        this.vars.set(key, resolved)
+      }
     }
     this.templateBuilder.setEnvs(envs)
   }

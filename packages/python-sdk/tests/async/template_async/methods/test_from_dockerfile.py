@@ -357,6 +357,65 @@ COPY --chmod=${UNSET:-755} c /c"""
 
 
 @pytest.mark.skip_debug()
+async def test_from_dockerfile_resolves_arg_and_env_values_in_copy_sources():
+    dockerfile = """FROM node:24
+ARG JAR=target/*.jar
+ENV DIR=src
+COPY ${JAR} /app.jar
+COPY $DIR/a "${DIR}/b c" $DIR/
+ADD ${UNSET:-lib}/ /lib/
+COPY \\$DIR /literal"""
+
+    template = AsyncTemplate().from_dockerfile(dockerfile)
+    copies = [
+        line
+        for line in AsyncTemplate.to_dockerfile(template).splitlines()
+        if line.startswith("COPY ")
+    ]
+
+    assert copies == [
+        "COPY target/*.jar /app.jar",
+        "COPY src/a $DIR/",
+        "COPY src/b c $DIR/",
+        "COPY lib/ /lib/",
+        "COPY $DIR /literal",
+    ]
+
+
+@pytest.mark.skip_debug()
+async def test_from_dockerfile_scopes_arg_and_env_values_in_copy_sources_like_docker():
+    dockerfile = """ARG VERSION=1.0
+ARG JAR=app-${VERSION}.jar
+ARG UNUSED=global
+FROM node:24
+ARG JAR
+COPY ${JAR} /app.jar
+COPY ${UNUSED:-stage} /unused
+ENV DIR=old
+ARG DIR
+COPY $DIR /bare
+ARG DIR=arg
+COPY $DIR /arg
+ENV DIR=new SUB=$DIR/sub
+COPY $SUB /sub"""
+
+    template = AsyncTemplate().from_dockerfile(dockerfile)
+    copies = [
+        line
+        for line in AsyncTemplate.to_dockerfile(template).splitlines()
+        if line.startswith("COPY ")
+    ]
+
+    assert copies == [
+        "COPY app-1.0.jar /app.jar",
+        "COPY stage /unused",
+        "COPY old /bare",
+        "COPY arg /arg",
+        "COPY arg/sub /sub",
+    ]
+
+
+@pytest.mark.skip_debug()
 async def test_from_dockerfile_copy_heredoc_with_shell_unsafe_name():
     dockerfile = """FROM node:24
 COPY <<FOO;BAR /etc/
