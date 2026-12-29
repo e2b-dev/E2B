@@ -775,6 +775,8 @@ export interface SandboxForkOpts extends ConnectionOpts {
   /**
    * Timeout for the forked sandboxes in **milliseconds**.
    * Maximum time a sandbox can be kept alive is 24 hours (86_400_000 milliseconds) for Pro users and 1 hour (3_600_000 milliseconds) for Hobby users.
+   *
+   * @default 300_000 // 5 minutes
    */
   timeoutMs?: number
 }
@@ -786,6 +788,8 @@ export interface SandboxForkOpts extends ConnectionOpts {
  * API errors (e.g. 429 to `RateLimitError`).
  */
 const MAX_FORK_COUNT = 20
+
+const DEFAULT_FORK_TIMEOUT_MS = 300_000 // 5 minutes
 
 function validateForkCount(count: number | undefined) {
   if (count === undefined) {
@@ -2275,8 +2279,11 @@ export class SandboxApi extends ClientFactory {
         },
       },
       body: {
-        timeout:
-          timeoutMs === undefined ? undefined : timeoutToSeconds(timeoutMs),
+        // Unlike create and connect, the fork endpoint has no v2 route: an
+        // omitted timeout falls back to the legacy 15-second default, which is
+        // not a usable sandbox lifetime. Send the 5 minutes the SDK documents
+        // until the API's own fork default matches it.
+        timeout: timeoutToSeconds(timeoutMs ?? DEFAULT_FORK_TIMEOUT_MS),
         count,
       },
       signal: config.getSignal(apiOpts?.requestTimeoutMs, apiOpts?.signal),
