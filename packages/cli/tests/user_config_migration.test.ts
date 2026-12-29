@@ -102,4 +102,19 @@ describe('getUserConfig', () => {
     expect(fs.existsSync(configPath)).toBe(true)
     expect(consoleError).toHaveBeenCalledWith(DEPRECATED_USER_CONFIG_MESSAGE)
   })
+
+  it('treats a config that is not valid JSON as signed out without deleting it', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {
+      /* silence unreadable-config message */
+    })
+    const configPath = path.join(mockHome, '.e2b', 'config.json')
+    fs.mkdirSync(path.dirname(configPath), { recursive: true })
+    fs.writeFileSync(configPath, '{ truncated')
+
+    const { getUserConfig, UNREADABLE_USER_CONFIG_MESSAGE } =
+      await import('../src/user')
+    expect(getUserConfig()).toBeNull()
+    expect(fs.existsSync(configPath)).toBe(true)
+    expect(consoleError).toHaveBeenCalledWith(UNREADABLE_USER_CONFIG_MESSAGE)
+  })
 })
