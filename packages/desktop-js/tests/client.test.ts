@@ -252,3 +252,23 @@ test('the top-level Sandbox keeps using the environment configuration', async ()
   assert.equal(lastRequest().apiKey, ENV_API_KEY)
   assert.equal(sandbox.sandboxDomain, DOMAIN_ENV)
 })
+
+test('open and launch quote user-provided shell arguments', async () => {
+  const client = new E2B({ apiKey: API_KEY_A, domain: DOMAIN_A, apiUrl })
+  const sandbox = await client.Sandbox.create()
+  const run = vi
+    .spyOn(sandbox.commands, 'run')
+    .mockResolvedValue({ disconnect: vi.fn() } as never)
+
+  await sandbox.open('/tmp/report final; touch /tmp/pwned')
+  assert.equal(
+    run.mock.calls[0][0],
+    "xdg-open '/tmp/report final; touch /tmp/pwned'"
+  )
+
+  await sandbox.launch('vlc', 'file:///tmp/report final.mp4')
+  assert.equal(
+    run.mock.calls[1][0],
+    "gtk-launch vlc 'file:///tmp/report final.mp4'"
+  )
+})
