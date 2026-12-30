@@ -210,6 +210,9 @@ export class Result {
    */
   formats(): string[] {
     const formats = []
+    if (this.text) {
+      formats.push('text')
+    }
     if (this.html) {
       formats.push('html')
     }
@@ -240,6 +243,9 @@ export class Result {
     if (this.data) {
       formats.push('data')
     }
+    if (this.chart) {
+      formats.push('chart')
+    }
 
     for (const key of Object.keys(this.extra)) {
       formats.push(key)
@@ -263,6 +269,8 @@ export class Result {
       latex: this.latex,
       json: this.json,
       javascript: this.javascript,
+      data: this.data,
+      chart: this.chart,
       ...(Object.keys(this.extra).length > 0 ? { extra: this.extra } : {}),
     }
   }
