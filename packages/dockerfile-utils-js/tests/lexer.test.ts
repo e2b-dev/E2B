@@ -53,6 +53,12 @@ describe('ShellLex', () => {
     assert.deepEqual(lex.processWords('<<EOF cat'), ['<<EOF', 'cat'])
   })
 
+  test('empty quoted strings are not words', () => {
+    assert.deepEqual(lex.processWords('""'), [])
+    assert.deepEqual(lex.processWords("a '' b"), ['a', 'b'])
+    assert.deepEqual(lex.processWords('a""b'), ['ab'])
+  })
+
   test('honours the escape token', () => {
     assert.equal(new ShellLex('`').processWord('a`"b'), 'a"b')
   })

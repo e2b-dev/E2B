@@ -103,6 +103,7 @@ def test_parse_heredoc():
     assert parse_heredoc("<<" + " " * 50_000 + "<") is None
     assert parse_heredoc("<<" + " " * 50_000) is None
     assert parse_heredoc("\u00b2<<EOF") is None
+    assert parse_heredoc('<<""') is None
     assert parse_heredoc("<<-EOF") == DockerfileHeredoc(
         name="EOF", content="", chomp=True, expand=True, file_descriptor=0
     )

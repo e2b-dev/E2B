@@ -39,6 +39,12 @@ def test_keeps_heredoc_markers_intact():
     assert lex.process_words("<<EOF cat") == ["<<EOF", "cat"]
 
 
+def test_empty_quoted_strings_are_not_words():
+    assert lex.process_words('""') == []
+    assert lex.process_words("a '' b") == ["a", "b"]
+    assert lex.process_words('a""b') == ["ab"]
+
+
 def test_honours_the_escape_token():
     assert ShellLex("`").process_word('a`"b') == 'a"b'
 

@@ -70,7 +70,10 @@ class _Words:
             self.add_char(ch)
 
     def add_raw_string(self, text: str) -> None:
-        self._buf.append(text)
+        # An empty quoted string adds nothing, so `_buf` stays falsy and no
+        # empty word is emitted, as in BuildKit
+        if text:
+            self._buf.append(text)
         self._in_word = True
 
     def get_words(self) -> List[str]:
