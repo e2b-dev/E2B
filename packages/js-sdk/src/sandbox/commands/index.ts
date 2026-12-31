@@ -25,11 +25,17 @@ import {
   killProcess,
   SandboxHealthCheck,
 } from '../../envd/rpc'
-import { ENVD_COMMANDS_STDIN, ENVD_ENVD_CLOSE } from '../../envd/versions'
+import {
+  ENVD_COMMANDS_DESCENDANTS,
+  ENVD_COMMANDS_STDIN,
+  ENVD_ENVD_CLOSE,
+} from '../../envd/versions'
 import { InvalidArgumentError, SandboxError } from '../../errors'
 import { CommandHandle, CommandOutput, CommandResult } from './commandHandle'
 import { CommandInputHandle, CommandStreamInputOpts } from './inputHandle'
+import { CommandKillScope, validateCommandKillScope } from './kill'
 export { Pty } from './pty'
+export type { CommandKillScope } from './kill'
 
 const DEFAULT_SHELL = ['/bin/bash', '-l', '-c']
 
@@ -39,6 +45,18 @@ const DEFAULT_SHELL = ['/bin/bash', '-l', '-c']
 export interface CommandRequestOpts extends Partial<
   Pick<ConnectionOpts, 'requestTimeoutMs' | 'signal'>
 > {}
+
+/**
+ * Options for killing a command.
+ */
+export interface CommandKillOpts extends CommandRequestOpts {
+  /**
+   * Selects whether to kill only the managed process or its process group.
+   *
+   * @default 'process'
+   */
+  scope?: CommandKillScope
+}
 
 /**
  * Options for starting a new command.
@@ -333,12 +351,23 @@ export class Commands {
    *
    * @returns `true` if the command was killed, `false` if the command was not found.
    */
-  async kill(pid: number, opts?: CommandRequestOpts): Promise<boolean> {
+  async kill(pid: number, opts?: CommandKillOpts): Promise<boolean> {
+    validateCommandKillScope(opts?.scope)
+    if (
+      opts?.scope === 'group' &&
+      compareVersions(this.envdVersion, ENVD_COMMANDS_DESCENDANTS) < 0
+    ) {
+      throw new SandboxError(
+        `Sandbox envd version ${this.envdVersion} doesn't support group-scoped command termination. Please rebuild your template to pick up the latest sandbox version.`
+      )
+    }
+
     return killProcess(
       this.rpc,
       pid,
       this.connectionConfig.getSignal(opts?.requestTimeoutMs, opts?.signal),
-      this.checkHealth
+      this.checkHealth,
+      opts?.scope === 'group'
     )
   }
 
@@ -522,7 +551,7 @@ export class Commands {
       return new CommandHandle<Output>(
         pid,
         cleanup,
-        () => this.kill(pid),
+        (killOpts) => this.kill(pid, killOpts),
         events,
         opts?.onStdout,
         opts?.onStderr,

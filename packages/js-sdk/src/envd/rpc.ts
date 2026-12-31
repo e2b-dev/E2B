@@ -252,7 +252,8 @@ export async function killProcess(
   rpc: Client<typeof ProcessService>,
   pid: number,
   signal: AbortSignal | undefined,
-  checkHealth: SandboxHealthCheck
+  checkHealth: SandboxHealthCheck,
+  descendants = false
 ): Promise<boolean> {
   try {
     await rpc.sendSignal(
@@ -264,6 +265,7 @@ export async function killProcess(
           },
         },
         signal: Signal.SIGKILL,
+        descendants,
       },
       { signal }
     )

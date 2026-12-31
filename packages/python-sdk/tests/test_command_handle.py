@@ -5,7 +5,15 @@ import pytest
 
 from protobuf import Oneof
 
+from types import SimpleNamespace
+
 from e2b.envd.process import process_pb
+from e2b.envd.versions import Version
+from e2b.exceptions import InvalidArgumentException, SandboxException
+from e2b.sandbox_async.commands.command import Commands as AsyncCommands
+from e2b.sandbox_async.commands.pty import Pty as AsyncPty
+from e2b.sandbox_sync.commands.command import Commands as SyncCommands
+from e2b.sandbox_sync.commands.pty import Pty as SyncPty
 from e2b.sandbox.commands.command_handle import CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 from e2b.sandbox_sync.commands.command_handle import CommandHandle
@@ -47,7 +55,7 @@ def _end_event(exit_code: int = 0) -> process_pb.StartResponse:
     )
 
 
-async def _kill() -> bool:
+async def _kill(_scope="process", _timeout=None) -> bool:
     return True
 
 
@@ -128,7 +136,9 @@ def test_sync_has_no_background_subscription():
         yield _stdout_event(b"a")
         yield _end_event()
 
-    handle = CommandHandle(pid=1, handle_kill=lambda: True, events=events())
+    handle = CommandHandle(
+        pid=1, handle_kill=lambda _scope="process", _timeout=None: True, events=events()
+    )
 
     # Nothing is consumed until the caller iterates.
     assert consumed == []
@@ -146,7 +156,9 @@ def test_sync_records_result_before_yielding_flushed_chunk():
         yield _stdout_event(b"a" + EMOJI_BYTES[:2])
         yield _end_event(0)
 
-    handle = CommandHandle(pid=1, handle_kill=lambda: True, events=events())
+    handle = CommandHandle(
+        pid=1, handle_kill=lambda _scope="process", _timeout=None: True, events=events()
+    )
     iterator = iter(handle)
     assert next(iterator) == ("a", None, None)
     # The end event flushes a trailing replacement character; pull just that
@@ -168,7 +180,9 @@ def test_sync_decodes_multibyte_chars_split_across_chunks():
         yield _end_event()
 
     chunks = []
-    handle = CommandHandle(pid=1, handle_kill=lambda: True, events=events())
+    handle = CommandHandle(
+        pid=1, handle_kill=lambda _scope="process", _timeout=None: True, events=events()
+    )
     result = handle.wait(on_stdout=chunks.append)
 
     assert result.stdout == f"a{EMOJI}b"
@@ -183,7 +197,9 @@ def test_sync_replaces_incomplete_trailing_utf8():
         yield _stdout_event(b"a" + EMOJI_BYTES[:2])
         yield _end_event()
 
-    handle = CommandHandle(pid=1, handle_kill=lambda: True, events=events())
+    handle = CommandHandle(
+        pid=1, handle_kill=lambda _scope="process", _timeout=None: True, events=events()
+    )
     result = handle.wait()
 
     assert result.stdout == "a�"
@@ -229,7 +245,9 @@ def test_sync_flushes_incomplete_trailing_utf8_without_end_event():
         yield _stdout_event(b"a" + EMOJI_BYTES[:2])
 
     chunks = []
-    handle = CommandHandle(pid=1, handle_kill=lambda: True, events=events())
+    handle = CommandHandle(
+        pid=1, handle_kill=lambda _scope="process", _timeout=None: True, events=events()
+    )
     for stdout, _, _ in handle:
         if stdout is not None:
             chunks.append(stdout)
@@ -259,7 +277,9 @@ def test_sync_flushes_incomplete_trailing_utf8_on_stream_error():
         raise RuntimeError("stream died")
 
     chunks = []
-    handle = CommandHandle(pid=1, handle_kill=lambda: True, events=events())
+    handle = CommandHandle(
+        pid=1, handle_kill=lambda _scope="process", _timeout=None: True, events=events()
+    )
 
     # The stream raises before an end event, but the buffered bytes must still
     # be flushed as a replacement character before the error is surfaced.
@@ -300,7 +320,10 @@ def test_sync_does_not_retain_output():
     stdout = []
     stderr = []
     handle = CommandHandle(
-        pid=1, handle_kill=lambda: True, events=events(), retain_output=False
+        pid=1,
+        handle_kill=lambda _scope="process", _timeout=None: True,
+        events=events(),
+        retain_output=False,
     )
     result = handle.wait(on_stdout=stdout.append, on_stderr=stderr.append)
 
@@ -317,7 +340,10 @@ def test_sync_exit_exception_without_retained_output():
         yield _end_event(1)
 
     handle = CommandHandle(
-        pid=1, handle_kill=lambda: True, events=events(), retain_output=False
+        pid=1,
+        handle_kill=lambda _scope="process", _timeout=None: True,
+        events=events(),
+        retain_output=False,
     )
     with pytest.raises(CommandExitException) as exc_info:
         handle.wait()
@@ -365,3 +391,229 @@ async def test_async_exit_exception_without_retained_output():
 
     assert exc_info.value.stdout is None
     assert exc_info.value.stderr is None
+
+
+def test_sync_commands_kill_sends_descendants_flag():
+    requests = []
+    commands = object.__new__(SyncCommands)
+    commands._rpc = cast(
+        Any,
+        SimpleNamespace(
+            send_signal=lambda request, **_kwargs: requests.append(request)
+        ),
+    )
+    commands._connection_config = cast(
+        Any,
+        SimpleNamespace(get_request_timeout=lambda request_timeout: request_timeout),
+    )
+    commands._check_health = lambda: True
+    commands._envd_version = Version("0.14.1")
+
+    assert commands.kill(42, scope="group") is True
+    assert len(requests) == 1
+    assert requests[0].descendants is True
+
+
+async def test_async_commands_kill_sends_descendants_flag():
+    requests = []
+
+    async def send_signal(request, **_kwargs):
+        requests.append(request)
+
+    commands = object.__new__(AsyncCommands)
+    commands._rpc = cast(Any, SimpleNamespace(send_signal=send_signal))
+    commands._connection_config = cast(
+        Any,
+        SimpleNamespace(get_request_timeout=lambda request_timeout: request_timeout),
+    )
+
+    async def _check_health():
+        return True
+
+    commands._check_health = _check_health
+    commands._envd_version = Version("0.14.1")
+
+    assert await commands.kill(42, scope="group") is True
+    assert len(requests) == 1
+    assert requests[0].descendants is True
+
+
+def test_sync_pty_kill_sends_descendants_flag():
+    requests = []
+    pty = object.__new__(SyncPty)
+    pty._rpc = cast(
+        Any,
+        SimpleNamespace(
+            send_signal=lambda request, **_kwargs: requests.append(request)
+        ),
+    )
+    pty._connection_config = cast(
+        Any,
+        SimpleNamespace(get_request_timeout=lambda request_timeout: request_timeout),
+    )
+    pty._check_health = lambda: True
+    pty._envd_version = Version("0.14.1")
+
+    assert pty.kill(43, scope="group") is True
+    assert len(requests) == 1
+    assert requests[0].descendants is True
+
+
+async def test_async_pty_kill_sends_descendants_flag():
+    requests = []
+
+    async def send_signal(request, **_kwargs):
+        requests.append(request)
+
+    pty = object.__new__(AsyncPty)
+    pty._rpc = cast(Any, SimpleNamespace(send_signal=send_signal))
+    pty._connection_config = cast(
+        Any,
+        SimpleNamespace(get_request_timeout=lambda request_timeout: request_timeout),
+    )
+
+    async def _check_health():
+        return True
+
+    pty._check_health = _check_health
+    pty._envd_version = Version("0.14.1")
+
+    assert await pty.kill(43, scope="group") is True
+    assert len(requests) == 1
+    assert requests[0].descendants is True
+
+
+def test_sync_handle_kill_forwards_scope_and_timeout():
+    calls = []
+
+    def _empty():
+        if False:
+            yield _end_event()
+
+    handle = CommandHandle(
+        pid=42,
+        handle_kill=lambda scope="process", request_timeout=None: (
+            calls.append((scope, request_timeout)) or True
+        ),
+        events=_empty(),
+    )
+    assert handle.kill(scope="group", request_timeout=5.0) is True
+    assert calls == [("group", 5.0)]
+
+
+async def test_async_handle_kill_forwards_scope_and_timeout():
+    calls = []
+
+    async def _handle_kill(scope="process", request_timeout=None):
+        calls.append((scope, request_timeout))
+        return True
+
+    async def _empty():
+        if False:
+            yield _end_event()
+
+    handle = AsyncCommandHandle(
+        pid=42,
+        handle_kill=_handle_kill,
+        events=_empty(),
+    )
+    assert await handle.kill(scope="group", request_timeout=5.0) is True
+    assert calls == [("group", 5.0)]
+
+
+def test_sync_commands_kill_rejects_invalid_scope_before_rpc():
+    requests = []
+    commands = object.__new__(SyncCommands)
+    commands._rpc = cast(
+        Any,
+        SimpleNamespace(
+            send_signal=lambda request, **_kwargs: requests.append(request)
+        ),
+    )
+    commands._connection_config = cast(
+        Any,
+        SimpleNamespace(get_request_timeout=lambda request_timeout: request_timeout),
+    )
+    commands._envd_version = Version("0.14.1")
+
+    with pytest.raises(InvalidArgumentException, match="scope must be one of"):
+        commands.kill(42, scope=cast(Any, "groups"))
+    assert requests == []
+
+
+async def test_async_commands_kill_rejects_invalid_scope_before_rpc():
+    requests = []
+
+    async def send_signal(request, **_kwargs):
+        requests.append(request)
+
+    commands = object.__new__(AsyncCommands)
+    commands._rpc = cast(Any, SimpleNamespace(send_signal=send_signal))
+    commands._connection_config = cast(
+        Any,
+        SimpleNamespace(get_request_timeout=lambda request_timeout: request_timeout),
+    )
+    commands._envd_version = Version("0.14.1")
+
+    with pytest.raises(InvalidArgumentException, match="scope must be one of"):
+        await commands.kill(42, scope=cast(Any, "groups"))
+    assert requests == []
+
+
+def test_sync_pty_kill_rejects_invalid_scope_before_rpc():
+    requests = []
+    pty = object.__new__(SyncPty)
+    pty._rpc = cast(
+        Any,
+        SimpleNamespace(
+            send_signal=lambda request, **_kwargs: requests.append(request)
+        ),
+    )
+    pty._connection_config = cast(
+        Any,
+        SimpleNamespace(get_request_timeout=lambda request_timeout: request_timeout),
+    )
+    pty._envd_version = Version("0.14.1")
+
+    with pytest.raises(InvalidArgumentException, match="scope must be one of"):
+        pty.kill(43, scope=cast(Any, "groups"))
+    assert requests == []
+
+
+async def test_async_pty_kill_rejects_invalid_scope_before_rpc():
+    requests = []
+
+    async def send_signal(request, **_kwargs):
+        requests.append(request)
+
+    pty = object.__new__(AsyncPty)
+    pty._rpc = cast(Any, SimpleNamespace(send_signal=send_signal))
+    pty._connection_config = cast(
+        Any,
+        SimpleNamespace(get_request_timeout=lambda request_timeout: request_timeout),
+    )
+    pty._envd_version = Version("0.14.1")
+
+    with pytest.raises(InvalidArgumentException, match="scope must be one of"):
+        await pty.kill(43, scope=cast(Any, "groups"))
+    assert requests == []
+
+
+def test_sync_commands_kill_rejects_descendant_scope_for_old_envd():
+    commands = object.__new__(SyncCommands)
+    commands._envd_version = Version("0.14.0")
+
+    with pytest.raises(
+        SandboxException, match="doesn't support group-scoped command termination"
+    ):
+        commands.kill(42, scope="group")
+
+
+async def test_async_commands_kill_rejects_descendant_scope_for_old_envd():
+    commands = object.__new__(AsyncCommands)
+    commands._envd_version = Version("0.14.0")
+
+    with pytest.raises(
+        SandboxException, match="doesn't support group-scoped command termination"
+    ):
+        await commands.kill(42, scope="group")
