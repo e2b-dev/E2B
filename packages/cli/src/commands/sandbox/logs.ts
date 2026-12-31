@@ -152,7 +152,7 @@ export const logsCommand = new commander.Command('logs')
     }
   })
 
-function printLog(
+export function printLog(
   timestamp: string,
   line: string,
   allowedLevel: LogLevel,
@@ -178,21 +178,6 @@ function printLog(
     return
   }
 
-  switch (level) {
-    case LogLevel.DEBUG:
-      level = chalk.default.black(chalk.default.bgWhite(level))
-      break
-    case LogLevel.INFO:
-      level = chalk.default.black(chalk.default.bgGreen(level) + ' ')
-      break
-    case LogLevel.WARN:
-      level = chalk.default.black(chalk.default.bgYellow(level) + ' ')
-      break
-    case LogLevel.ERROR:
-      level = chalk.default.white(chalk.default.bgRed(level))
-      break
-  }
-
   delete log['traceID']
   delete log['instanceID']
   delete log['source_type']
@@ -210,21 +195,37 @@ function printLog(
         ...log,
       })
     )
-  } else {
-    const time = `[${new Date(timestamp).toISOString().replace(/T/, ' ')}]`
-    delete log['level']
-    console.log(
-      `${asTimestamp(time)} ${level} ` +
-        util.inspect(log, {
-          colors: true,
-          depth: null,
-          maxArrayLength: Infinity,
-          sorted: true,
-          compact: true,
-          breakLength: Infinity,
-        })
-    )
+    return
   }
+
+  switch (level) {
+    case LogLevel.DEBUG:
+      level = chalk.default.black(chalk.default.bgWhite(level))
+      break
+    case LogLevel.INFO:
+      level = chalk.default.black(chalk.default.bgGreen(level) + ' ')
+      break
+    case LogLevel.WARN:
+      level = chalk.default.black(chalk.default.bgYellow(level) + ' ')
+      break
+    case LogLevel.ERROR:
+      level = chalk.default.white(chalk.default.bgRed(level))
+      break
+  }
+
+  const time = `[${new Date(timestamp).toISOString().replace(/T/, ' ')}]`
+  delete log['level']
+  console.log(
+    `${asTimestamp(time)} ${level} ` +
+      util.inspect(log, {
+        colors: true,
+        depth: null,
+        maxArrayLength: Infinity,
+        sorted: true,
+        compact: true,
+        breakLength: Infinity,
+      })
+  )
 }
 
 async function listSandboxLogs({
