@@ -205,10 +205,11 @@ async def ahandle_rpc_exception_with_health(
     return handle_rpc_exception(e, error_map, sandbox_running)
 
 
-def _kill_request(pid: int) -> process_pb.SendSignalRequest:
+def _kill_request(pid: int, descendants: bool = False) -> process_pb.SendSignalRequest:
     return process_pb.SendSignalRequest(
         process=process_pb.ProcessSelector(selector=Oneof("pid", pid)),
         signal=process_pb.Signal.SIGKILL,
+        descendants=descendants,
     )
 
 
@@ -217,13 +218,18 @@ def kill_process(
     pid: int,
     timeout: Optional[float],
     check_health: Callable[[], Optional[bool]],
+    *,
+    descendants: bool = False,
 ) -> bool:
     """Kill the process with the given PID with ``SIGKILL``.
 
     :return: ``True`` if the process was killed, ``False`` if it was not found
     """
     try:
-        rpc.send_signal(_kill_request(pid), timeout_ms=timeout_to_ms(timeout))
+        rpc.send_signal(
+            _kill_request(pid, descendants=descendants),
+            timeout_ms=timeout_to_ms(timeout),
+        )
         return True
     except Exception as e:
         if isinstance(e, ConnectError) and e.code == Code.NOT_FOUND:
@@ -236,10 +242,15 @@ async def akill_process(
     pid: int,
     timeout: Optional[float],
     check_health: Callable[[], Awaitable[Optional[bool]]],
+    *,
+    descendants: bool = False,
 ) -> bool:
     """Async version of :func:`kill_process`."""
     try:
-        await rpc.send_signal(_kill_request(pid), timeout_ms=timeout_to_ms(timeout))
+        await rpc.send_signal(
+            _kill_request(pid, descendants=descendants),
+            timeout_ms=timeout_to_ms(timeout),
+        )
         return True
     except Exception as e:
         if isinstance(e, ConnectError) and e.code == Code.NOT_FOUND:

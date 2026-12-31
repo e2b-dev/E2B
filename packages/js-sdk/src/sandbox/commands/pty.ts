@@ -9,7 +9,12 @@ import {
   KEEPALIVE_PING_INTERVAL_SEC,
   setupRequestController,
 } from '../../connectionConfig'
+import { compareVersions } from '../../version'
+import { ENVD_COMMANDS_DESCENDANTS } from '../../envd/versions'
+import { SandboxError } from '../../errors'
 import { CommandHandle } from './commandHandle'
+import type { CommandKillOpts } from '.'
+import { validateCommandKillScope } from './kill'
 import { CommandInputHandle, CommandStreamInputOpts } from './inputHandle'
 import {
   authenticationHeader,
@@ -146,7 +151,7 @@ export class Pty {
       return new CommandHandle(
         pid,
         cleanup,
-        () => this.kill(pid),
+        (killOpts) => this.kill(pid, killOpts),
         events,
         undefined,
         undefined,
@@ -203,7 +208,7 @@ export class Pty {
       return new CommandHandle(
         pid,
         cleanup,
-        () => this.kill(pid),
+        (killOpts) => this.kill(pid, killOpts),
         events,
         undefined,
         undefined,
@@ -344,15 +349,23 @@ export class Pty {
    *
    * @returns `true` if the PTY was killed, `false` if the PTY was not found.
    */
-  async kill(
-    pid: number,
-    opts?: Pick<ConnectionOpts, 'requestTimeoutMs' | 'signal'>
-  ): Promise<boolean> {
+  async kill(pid: number, opts?: CommandKillOpts): Promise<boolean> {
+    validateCommandKillScope(opts?.scope)
+    if (
+      opts?.scope === 'group' &&
+      compareVersions(this.envdVersion, ENVD_COMMANDS_DESCENDANTS) < 0
+    ) {
+      throw new SandboxError(
+        `Sandbox envd version ${this.envdVersion} doesn't support group-scoped command termination. Please rebuild your template to pick up the latest sandbox version.`
+      )
+    }
+
     return killProcess(
       this.rpc,
       pid,
       this.connectionConfig.getSignal(opts?.requestTimeoutMs, opts?.signal),
-      this.checkHealth
+      this.checkHealth,
+      opts?.scope === 'group'
     )
   }
 }

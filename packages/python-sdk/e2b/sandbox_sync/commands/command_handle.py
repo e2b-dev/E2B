@@ -9,6 +9,7 @@ from e2b.envd.process import process_pb
 from e2b.exceptions import SandboxException
 from e2b.sandbox.commands.command_handle import (
     CommandExitException,
+    CommandKillScope,
     CommandResult,
     OutputT,
     join_output,
@@ -35,7 +36,7 @@ class CommandHandle(Generic[OutputT]):
     def __init__(
         self,
         pid: int,
-        handle_kill: Callable[[], bool],
+        handle_kill: Callable[[CommandKillScope, Optional[float]], bool],
         events: Generator[
             Union[process_pb.StartResponse, process_pb.ConnectResponse], Any, None
         ],
@@ -216,15 +217,22 @@ class CommandHandle(Generic[OutputT]):
 
         return self._result
 
-    def kill(self) -> bool:
+    def kill(
+        self,
+        *,
+        scope: CommandKillScope = "process",
+        request_timeout: Optional[float] = None,
+    ) -> bool:
         """
         Kills the command.
 
         It uses `SIGKILL` signal to kill the command.
 
+        :param scope: Whether to kill only the managed process or its process group
+        :param request_timeout: Timeout for the request in **seconds**
         :return: Whether the command was killed successfully
         """
-        return self._handle_kill()
+        return self._handle_kill(scope, request_timeout)
 
     def send_stdin(
         self,
