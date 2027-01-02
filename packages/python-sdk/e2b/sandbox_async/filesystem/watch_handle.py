@@ -30,6 +30,7 @@ class AsyncWatchHandle:
         self._on_event = on_event
         self._on_exit = on_exit
         self._check_health = check_health
+        self._closing = False
 
         self._wait = asyncio.create_task(self._handle_events())
 
@@ -37,12 +38,20 @@ class AsyncWatchHandle:
         """
         Stop watching the directory.
         """
-        self._wait.cancel()
+        # Cancelling an in-progress aclose() would interrupt cleanup and skip on_exit.
+        if not self._closing:
+            self._wait.cancel()
         await asyncio.wait([self._wait])
+        await self._close_events()
+
+    async def _close_events(self):
+        self._closing = True
         try:
             await self._events.aclose()
         except Exception:
             pass
+        finally:
+            self._closing = False
 
     async def _iterate_events(self):
         try:
@@ -92,6 +101,9 @@ class AsyncWatchHandle:
             raise
         except Exception as e:
             error = e
+            # If on_event fails, the RPC stream is still suspended at yield.
+            # Release it before notifying on_exit, even if stop() is never called.
+            await self._close_events()
 
         # `on_exit` fires exactly once when the watch ends — with the error when
         # the stream failed, or with `None` on a clean end. This matches the JS

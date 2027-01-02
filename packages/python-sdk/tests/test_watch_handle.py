@@ -131,6 +131,61 @@ async def test_async_on_exit_fires_with_error_on_stream_error():
     assert exit_calls == [error]
 
 
+async def test_async_on_event_error_closes_stream_before_on_exit():
+    error = RuntimeError("callback failed")
+    closed = asyncio.Event()
+    exited = asyncio.Event()
+    exit_calls = []
+
+    async def events():
+        try:
+            yield _fs_event("a.txt")
+        finally:
+            closed.set()
+
+    async def on_event(event):
+        raise error
+
+    def on_exit(exc):
+        exit_calls.append((exc, closed.is_set()))
+        exited.set()
+
+    handle = AsyncWatchHandle(events=events(), on_event=on_event, on_exit=on_exit)
+    try:
+        await asyncio.wait_for(exited.wait(), timeout=2)
+    finally:
+        await handle.stop()
+    assert exit_calls == [(error, True)]
+
+
+async def test_async_stop_during_error_cleanup_preserves_on_exit():
+    error = RuntimeError("callback failed")
+    closing = asyncio.Event()
+    closed = asyncio.Event()
+    exit_calls = []
+
+    async def events():
+        try:
+            yield _fs_event("a.txt")
+        finally:
+            closing.set()
+            await asyncio.sleep(0)  # Let stop() run while aclose() is suspended.
+            closed.set()
+
+    def on_event(event):
+        raise error
+
+    handle = AsyncWatchHandle(
+        events=events(), on_event=on_event, on_exit=exit_calls.append
+    )
+    async with asyncio.timeout(2):
+        await closing.wait()
+    await handle.stop()
+
+    assert closed.is_set()
+    assert exit_calls == [error]
+
+
 async def test_async_on_exit_fires_on_stop():
     started = asyncio.Event()
 
