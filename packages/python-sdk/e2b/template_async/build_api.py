@@ -8,6 +8,7 @@ from pyqwest import HTTPTransport
 from pyqwest.httpx import AsyncPyqwestTransport
 
 from e2b.api import encode_path_param, handle_api_exception, proxy_to_config
+from e2b.connection_config import ConnectionConfig
 from e2b.io_utils import aiter_io_chunks
 from e2b.api.client.api.templates import (
     post_v3_templates,
@@ -138,10 +139,10 @@ async def upload_file(
 ):
     # Uploading a large build-context archive can take far longer than the 60s
     # general API timeout, so default to a 1-hour upload timeout unless the
-    # caller set an explicit request_timeout. Matches the JS SDK
-    # (FILE_UPLOAD_TIMEOUT_MS).
-    upload_timeout = (
-        request_timeout if request_timeout is not None else FILE_UPLOAD_TIMEOUT_SECONDS
+    # caller set an explicit request_timeout (0 disables it). Matches the JS
+    # SDK (FILE_UPLOAD_TIMEOUT_MS).
+    upload_timeout = ConnectionConfig._get_request_timeout(
+        FILE_UPLOAD_TIMEOUT_SECONDS, request_timeout
     )
     upload_proxy = proxy_to_config(getattr(api_client, "_proxy", None))
     try:

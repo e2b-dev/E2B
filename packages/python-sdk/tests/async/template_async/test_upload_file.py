@@ -183,6 +183,15 @@ async def test_upload_file_honors_explicit_request_timeout(tmp_path):
     assert timeout == httpx.Timeout(5.0)
 
 
+@pytest.mark.parametrize("request_timeout", [0, 0.0])
+async def test_upload_file_disables_timeout_when_request_timeout_is_zero(
+    tmp_path, request_timeout
+):
+    # request_timeout=0 disables the timeout across the SDK (matches JS).
+    timeout = await _capture_upload_timeout(tmp_path, request_timeout=request_timeout)
+    assert timeout == httpx.Timeout(None)
+
+
 async def test_upload_file_ignores_post_upload_close_failure(tmp_path):
     # Regression test: once S3 has accepted the archive, closing the spooled
     # temp file in the `finally` block can raise. That failure must not be
