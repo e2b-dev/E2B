@@ -1190,9 +1190,10 @@ class TemplateBase(ClientFactory):
                 continue
 
             if instruction["type"] == InstructionType.COPY:
-                dockerfile += (
-                    f"COPY {instruction['args'][0]} {instruction['args'][1]}\n"
-                )
+                src, dest, user, mode = instruction["args"]
+                chown = f" --chown={user}" if user else ""
+                chmod = f" --chmod={mode}" if mode else ""
+                dockerfile += f"COPY{chown}{chmod} {src} {dest}\n"
                 continue
 
             if instruction["type"] == InstructionType.ENV:
