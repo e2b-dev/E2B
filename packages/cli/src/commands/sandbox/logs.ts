@@ -10,7 +10,7 @@ import { handleE2BRequestError } from '../../utils/errors'
 import { Format, parseFormat } from 'src/options'
 import { zodParser } from 'src/validation'
 import { z } from 'zod'
-import { waitForSandboxEnd, formatEnum, isRunning } from './utils'
+import { formatEnum, isRunning } from './utils'
 
 enum LogLevel {
   DEBUG = 'DEBUG',
@@ -91,10 +91,6 @@ export const logsCommand = new commander.Command('logs')
       // A bare `--loggers` (no value) yields `true`: don't filter by logger.
       const loggers = Array.isArray(opts.loggers) ? opts.loggers : undefined
 
-      const getIsRunning = opts.follow
-        ? waitForSandboxEnd(sandboxID)
-        : () => false
-
       let start: number | undefined
       let isFirstRun = true
       let firstLogsPrinted = false
@@ -145,7 +141,7 @@ export const logsCommand = new commander.Command('logs')
 
         await wait(400)
         isFirstRun = false
-      } while (getIsRunning() && opts.follow)
+      } while (opts.follow)
     } catch (err: any) {
       console.error(err)
       process.exit(1)
