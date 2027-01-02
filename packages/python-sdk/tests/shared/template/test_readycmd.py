@@ -1,3 +1,8 @@
+import os
+import subprocess
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+
 from e2b.template.readycmd import (
     wait_for_file,
     wait_for_port,
@@ -15,7 +20,7 @@ def test_wait_for_port_matches_the_exact_listening_port():
 def test_wait_for_url_quotes_the_url():
     cmd = wait_for_url("http://localhost:3000/health?ready=1&x=y").get_cmd()
     assert cmd == (
-        'curl -s -o /dev/null -w "%{http_code}" '
+        'curl -s --globoff -o /dev/null -w "%{http_code}" '
         "'http://localhost:3000/health?ready=1&x=y' | grep -q \"200\""
     )
 
@@ -23,9 +28,36 @@ def test_wait_for_url_quotes_the_url():
 def test_wait_for_url_keeps_simple_urls_unquoted():
     cmd = wait_for_url("http://localhost:3000/health").get_cmd()
     assert cmd == (
-        'curl -s -o /dev/null -w "%{http_code}" '
+        'curl -s --globoff -o /dev/null -w "%{http_code}" '
         'http://localhost:3000/health | grep -q "200"'
     )
+
+
+def test_wait_for_url_preserves_bracketed_query_keys():
+    paths = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            paths.append(self.path)
+            self.send_response(204)
+            self.end_headers()
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, args=(0.01,))
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/health?check[db]=yes"
+            subprocess.run(
+                ["sh", "-c", wait_for_url(url, 204).get_cmd()],
+                check=True,
+                timeout=5,
+                env={**os.environ, "no_proxy": "127.0.0.1"},
+            )
+        finally:
+            server.shutdown()
+            thread.join()
+
+    assert paths == ["/health?check[db]=yes"]
 
 
 def test_wait_for_process_quotes_the_process_name():
