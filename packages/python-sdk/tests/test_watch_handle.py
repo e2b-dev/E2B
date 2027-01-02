@@ -1,14 +1,17 @@
 import asyncio
 from typing import cast
 
-from e2b.envd.versions import Version
-
-from e2b.connection_config import ConnectionConfig
+import envd_frame_server
 from protobuf import Oneof
+from pyqwest import HTTPTransport, HTTPVersion
 
+from e2b import AsyncSandbox
+from e2b.connection_config import ConnectionConfig
+from e2b.envd import client_async
+from e2b.envd.client_shared import ENVD_JSON_CODEC
 from e2b.envd.filesystem import filesystem_pb
 from e2b.envd.filesystem.filesystem_connect import FilesystemClientSync
-from e2b.envd.versions import ENVD_DEFAULT_USER
+from e2b.envd.versions import ENVD_DEFAULT_USER, Version
 from e2b.sandbox_async.filesystem.watch_handle import AsyncWatchHandle
 from e2b.sandbox_sync.filesystem.watch_handle import WatchHandle
 
@@ -131,31 +134,51 @@ async def test_async_on_exit_fires_with_error_on_stream_error():
     assert exit_calls == [error]
 
 
-async def test_async_on_event_error_closes_stream_before_on_exit():
+async def test_async_watch_dir_resets_stream_on_event_error(monkeypatch, test_api_key):
     error = RuntimeError("callback failed")
-    closed = asyncio.Event()
     exited = asyncio.Event()
     exit_calls = []
 
-    async def events():
-        try:
-            yield _fs_event("a.txt")
-        finally:
-            closed.set()
+    def watch_envelopes():
+        response = filesystem_pb.WatchDirResponse
+        start = response(event=Oneof("start", response.StartEvent()))
+        return b"".join(
+            envd_frame_server.envelope(0, ENVD_JSON_CODEC.encode(message))
+            for message in (start, _fs_event("a.txt"))
+        )
 
     async def on_event(event):
         raise error
 
     def on_exit(exc):
-        exit_calls.append((exc, closed.is_set()))
+        exit_calls.append(exc)
         exited.set()
 
-    handle = AsyncWatchHandle(events=events(), on_event=on_event, on_exit=on_exit)
-    try:
-        await asyncio.wait_for(exited.wait(), timeout=2)
-    finally:
-        await handle.stop()
-    assert exit_calls == [(error, True)]
+    # The loopback server speaks plaintext HTTP/2, without TLS negotiation.
+    transport = HTTPTransport(http_version=HTTPVersion.HTTP2)
+    monkeypatch.setattr(
+        client_async, "get_pyqwest_transport", lambda *a, **kw: transport
+    )
+    monkeypatch.setattr(envd_frame_server, "event_envelope", watch_envelopes)
+    with envd_frame_server.frame_recording_server(server_ends_stream=False) as server:
+        sandbox = AsyncSandbox(
+            sandbox_id="sandbox-id",
+            sandbox_domain=None,
+            envd_version=Version("0.6.4"),
+            envd_access_token=None,
+            traffic_access_token=None,
+            connection_config=ConnectionConfig(
+                api_key=test_api_key, sandbox_url=f"http://127.0.0.1:{server.port}"
+            ),
+        )
+        handle = await sandbox.files.watch_dir("/tmp", on_event, on_exit, timeout=0)
+        try:
+            await asyncio.wait_for(exited.wait(), timeout=2)
+            # Retain the handle: neither GC nor stop() should be needed to reset.
+            await asyncio.to_thread(server.assert_reset_sent)
+        finally:
+            await handle.stop()
+        assert exit_calls == [error]
 
 
 async def test_async_stop_during_error_cleanup_preserves_on_exit():
