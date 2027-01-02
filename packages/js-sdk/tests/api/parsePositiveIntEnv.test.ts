@@ -1,27 +1,39 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { parsePositiveIntEnv } from '../../src/api/metadata'
+import { http, HttpResponse } from 'msw'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setupMockApi } from '../mockApi'
 
-const ENV_KEY = 'E2B_TEST_POSITIVE_INT'
-
-describe('parsePositiveIntEnv', () => {
+describe('E2B_API_CONNECTIONS validation', () => {
   afterEach(() => {
-    delete process.env[ENV_KEY]
+    vi.unstubAllEnvs()
+    vi.resetModules()
   })
 
-  it('returns the default when unset', () => {
-    expect(parsePositiveIntEnv(ENV_KEY, 5)).toBe(5)
-  })
+  it('accepts a positive integer with an explicit plus sign', async () => {
+    const server = setupMockApi(
+      http.get('https://api.e2b.app/v2/sandboxes', () => HttpResponse.json([]))
+    )
+    await server.listen()
+    try {
+      vi.stubEnv('E2B_API_CONNECTIONS', '+8')
+      const { Sandbox } = await import('../../src')
 
-  it('parses valid positive integers', () => {
-    process.env[ENV_KEY] = '42'
-    expect(parsePositiveIntEnv(ENV_KEY, 5)).toBe(42)
+      await expect(
+        Sandbox.list({ apiKey: 'e2b_test' }).nextItems()
+      ).resolves.toEqual([])
+    } finally {
+      await server.close()
+    }
   })
 
   it.each(['10abc', '10.5', 'abc', '0', '-3'])(
-    'rejects invalid value %s',
-    (value) => {
-      process.env[ENV_KEY] = value
-      expect(() => parsePositiveIntEnv(ENV_KEY, 5)).toThrow()
+    'rejects invalid E2B_API_CONNECTIONS value %s on API requests',
+    async (value) => {
+      vi.stubEnv('E2B_API_CONNECTIONS', value)
+      const { Sandbox } = await import('../../src')
+
+      await expect(
+        Sandbox.list({ apiKey: 'e2b_test' }).nextItems()
+      ).rejects.toThrow(/E2B_API_CONNECTIONS/)
     }
   )
 })
