@@ -777,12 +777,13 @@ class Filesystem:
                 events, self._connection_config.get_request_timeout(request_timeout)
             )
 
-            match start_event.event:
+            match start_event.event if start_event is not None else None:
                 case Oneof(field="start"):
                     pass
                 case _:
+                    got = "end of stream" if start_event is None else start_event
                     raise SandboxException(
-                        f"Failed to start watch: expected start event, got {start_event}",
+                        f"Failed to start watch: expected start event, got {got}",
                     )
 
             return AsyncWatchHandle(

@@ -112,7 +112,7 @@ def _request_timeout_exception(request_timeout: float) -> TimeoutException:
 
 async def first_event(
     events: AsyncGenerator[RES, Any], request_timeout: Optional[float]
-) -> RES:
+) -> Optional[RES]:
     """Wait for the event that opens a server stream (start/connect/watch),
     bounding the wait — connection setup, request write, and envd sending the
     event — by ``request_timeout``. This mirrors the JS SDK's
@@ -123,11 +123,16 @@ async def first_event(
     unwinds connectrpc's response scope).
     """
     if not request_timeout:
-        return await events.__anext__()
+        try:
+            return await events.__anext__()
+        except StopAsyncIteration:
+            return None
     task = asyncio.current_task()
     cancelling_before = task.cancelling() if task is not None else 0
     try:
         return await asyncio.wait_for(events.__anext__(), request_timeout)
+    except StopAsyncIteration:
+        return None
     except TimeoutError as e:
         raise _request_timeout_exception(request_timeout) from e
     except ConnectError as e:
