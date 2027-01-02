@@ -37,8 +37,9 @@ function parseIntEnv(name: string, defaultValue: number): number {
   const raw = getEnvVar(name)
   if (!raw) return defaultValue
 
-  const parsed = Number.parseInt(raw, 10)
-  if (!Number.isFinite(parsed)) {
+  const trimmed = raw.trim()
+  const parsed = /^[+-]?\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN
+  if (!Number.isSafeInteger(parsed)) {
     throw new Error(
       `Invalid ${name}=${JSON.stringify(raw)}: expected an integer.`
     )
