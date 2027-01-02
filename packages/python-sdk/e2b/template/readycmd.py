@@ -63,7 +63,8 @@ def wait_for_url(url: str, status_code: int = 200):
     )
     ```
     """
-    cmd = f'curl -s -o /dev/null -w "%{{http_code}}" {shlex.quote(url)} | grep -q "{status_code}"'
+    # Shell quoting alone does not prevent curl from expanding URL ranges.
+    cmd = f'curl -s --globoff -o /dev/null -w "%{{http_code}}" {shlex.quote(url)} | grep -q "{status_code}"'
     return ReadyCmd(cmd)
 
 

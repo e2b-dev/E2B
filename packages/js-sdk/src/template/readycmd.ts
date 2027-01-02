@@ -57,7 +57,8 @@ export function waitForPort(port: number): ReadyCmd {
  * ```
  */
 export function waitForURL(url: string, statusCode: number = 200): ReadyCmd {
-  const cmd = `curl -s -o /dev/null -w "%{http_code}" ${shellQuote(url)} | grep -q "${statusCode}"`
+  // Shell quoting alone does not prevent curl from expanding URL ranges.
+  const cmd = `curl -s --globoff -o /dev/null -w "%{http_code}" ${shellQuote(url)} | grep -q "${statusCode}"`
   return new ReadyCmd(cmd)
 }
 

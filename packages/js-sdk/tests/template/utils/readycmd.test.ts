@@ -16,14 +16,24 @@ describe('readycmd', () => {
   test('waitForURL quotes the url', () => {
     const cmd = waitForURL('http://localhost:3000/health?ready=1&x=y').getCmd()
     expect(cmd).toBe(
-      'curl -s -o /dev/null -w "%{http_code}" \'http://localhost:3000/health?ready=1&x=y\' | grep -q "200"'
+      'curl -s --globoff -o /dev/null -w "%{http_code}" \'http://localhost:3000/health?ready=1&x=y\' | grep -q "200"'
     )
   })
 
   test('waitForURL keeps simple urls unquoted', () => {
     const cmd = waitForURL('http://localhost:3000/health').getCmd()
     expect(cmd).toBe(
-      'curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/health | grep -q "200"'
+      'curl -s --globoff -o /dev/null -w "%{http_code}" http://localhost:3000/health | grep -q "200"'
+    )
+  })
+
+  test('waitForURL preserves bracketed query keys', () => {
+    const cmd = waitForURL(
+      'http://localhost/health?check[db]=yes',
+      204
+    ).getCmd()
+    expect(cmd).toBe(
+      'curl -s --globoff -o /dev/null -w "%{http_code}" \'http://localhost/health?check[db]=yes\' | grep -q "204"'
     )
   })
 

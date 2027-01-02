@@ -15,7 +15,7 @@ def test_wait_for_port_matches_the_exact_listening_port():
 def test_wait_for_url_quotes_the_url():
     cmd = wait_for_url("http://localhost:3000/health?ready=1&x=y").get_cmd()
     assert cmd == (
-        'curl -s -o /dev/null -w "%{http_code}" '
+        'curl -s --globoff -o /dev/null -w "%{http_code}" '
         "'http://localhost:3000/health?ready=1&x=y' | grep -q \"200\""
     )
 
@@ -23,8 +23,16 @@ def test_wait_for_url_quotes_the_url():
 def test_wait_for_url_keeps_simple_urls_unquoted():
     cmd = wait_for_url("http://localhost:3000/health").get_cmd()
     assert cmd == (
-        'curl -s -o /dev/null -w "%{http_code}" '
+        'curl -s --globoff -o /dev/null -w "%{http_code}" '
         'http://localhost:3000/health | grep -q "200"'
+    )
+
+
+def test_wait_for_url_preserves_bracketed_query_keys():
+    cmd = wait_for_url("http://localhost/health?check[db]=yes", 204).get_cmd()
+    assert cmd == (
+        'curl -s --globoff -o /dev/null -w "%{http_code}" '
+        "'http://localhost/health?check[db]=yes' | grep -q \"204\""
     )
 
 
