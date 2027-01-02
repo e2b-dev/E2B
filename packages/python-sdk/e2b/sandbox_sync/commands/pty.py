@@ -178,7 +178,7 @@ class Pty:
         )
 
         try:
-            start_event = events.__next__()
+            start_event = next(events, None)
 
             pid = extract_start_pid(start_event, "start process")
             return CommandHandle(
@@ -222,7 +222,7 @@ class Pty:
         )
 
         try:
-            start_event = events.__next__()
+            start_event = next(events, None)
 
             pid = extract_start_pid(start_event, "connect to process")
             return CommandHandle(

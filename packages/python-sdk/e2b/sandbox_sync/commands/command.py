@@ -548,7 +548,7 @@ class Commands:
         retain_output: bool,
     ) -> CommandHandle[Optional[str]]:
         try:
-            start_event = events.__next__()
+            start_event = next(events, None)
 
             pid = extract_start_pid(start_event, action)
             return CommandHandle(

@@ -25,19 +25,24 @@ def timeout_to_ms(timeout: Optional[float]) -> Optional[int]:
 
 
 def extract_start_pid(
-    start_event: Union[process_pb.StartResponse, process_pb.ConnectResponse],
+    start_event: Optional[Union[process_pb.StartResponse, process_pb.ConnectResponse]],
     action: str,
 ) -> int:
     """Return the pid carried by the ``start`` event that must open a process
     stream (start/connect), raising :class:`SandboxException` when the stream
     opened with anything else."""
     # `event.event` is the ProcessEvent; its `event` oneof holds the payload.
-    match start_event.event.event if start_event.event is not None else None:
+    match (
+        start_event.event.event
+        if start_event is not None and start_event.event is not None
+        else None
+    ):
         case Oneof(field="start", value=start):
             return start.pid
         case _:
+            got = "end of stream" if start_event is None else start_event
             raise SandboxException(
-                f"Failed to {action}: expected start event, got {start_event}"
+                f"Failed to {action}: expected start event, got {got}"
             )
 
 
