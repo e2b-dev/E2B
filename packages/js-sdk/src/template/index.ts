@@ -1143,7 +1143,10 @@ export class TemplateBase
         continue
       }
       if (instruction.type === InstructionType.COPY) {
-        dockerfile += `COPY ${instruction.args[0]} ${instruction.args[1]}\n`
+        const [src, dest, user, mode] = instruction.args
+        const chown = user ? ` --chown=${user}` : ''
+        const chmod = mode ? ` --chmod=${mode}` : ''
+        dockerfile += `COPY${chown}${chmod} ${src} ${dest}\n`
         continue
       }
       if (instruction.type === InstructionType.ENV) {
